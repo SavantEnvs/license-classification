@@ -11,7 +11,7 @@ from license_classification.evidence import ROLES, Role, Snapshot
 SCHEMA_VERSION = 1
 
 Status = Literal["determined", "undetermined"]
-OpenItemKind = Literal["license", "text", "role"]
+OpenItemKind = Literal["license", "text", "role", "file"]
 
 
 @dataclass(frozen=True)

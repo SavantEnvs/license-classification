@@ -321,11 +321,16 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
     contents = _contents(evidence)
     blockers: set[OpenKey] = set()
 
+    errors = {f.path: f.errors for f in evidence.files if f.errors}
     counted: list[str] = []
     for path in sorted(roles):
         role = roles[path][0]
         if role in combination.roles_counted:
             counted.append(path)
+            if path in errors:
+                tools = " and ".join(sorted({e.tool.name for e in errors[path]}))
+                question = f"What license does {path} carry, since {tools} could not read it?"
+                blockers.add(items.add(dt.OpenItem("file", path, TOPIC_LICENSE, (path,), question)))
         elif role == "unclear":
             question = f"What is the role of the code that {path} covers?"
             blockers.add(items.add(dt.OpenItem("role", path, "role", (path,), question)))

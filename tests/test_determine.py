@@ -511,6 +511,35 @@ def test_determination(case: Case) -> None:
         case.check(result)
 
 
+def _unreadable(path: str, files: Mapping[str, tuple[str, Sequence[Detection]]]) -> dict[str, Any]:
+    document = evidence(files)
+    [entry] = [f for f in document["files"] if f["path"] == path]
+    entry["errors"] = [{"tool": {"name": "scancode-toolkit", "version": "33.0.0"}, "message": "timeout"}]
+    return document
+
+
+def test_a_counted_file_a_tool_could_not_read_is_an_open_item() -> None:
+    result = run(_unreadable("src/big.c", {"LICENSE": ("project", ["MIT"]), "src/big.c": ("project", [])}), ruleset())
+    assert result["status"] == "undetermined"
+    assert result["concluded"] == {"class": None, "expression": None}
+    assert result["open_items"] == [
+        {
+            "kind": "file",
+            "subject": "src/big.c",
+            "topic": "license",
+            "paths": ["src/big.c"],
+            "question": "What license does src/big.c carry, since scancode-toolkit could not read it?",
+        }
+    ]
+    assert [e["subject"]["license"] for e in result["licenses"]] == ["MIT"]
+
+
+def test_an_excluded_file_a_tool_could_not_read_does_not_count() -> None:
+    result = run(_unreadable("test/big.c", {"LICENSE": ("project", ["MIT"]), "test/big.c": ("test", [])}), ruleset())
+    assert (result["status"], result["concluded"]) == ("determined", {"class": "permissive", "expression": "MIT"})
+    assert result["open_items"] == []
+
+
 def test_same_evidence_reinterpreted_under_another_authority_order() -> None:
     files = evidence({"LICENSE": ("project", ["Foo"])})
     entries = {("spdx", "Foo"): "osi-approved", ("fsf", "Foo"): "nonfree", ("scancode", "Foo"): "Permissive"}

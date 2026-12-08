@@ -163,7 +163,8 @@
           "enum": [
             "license",
             "text",
-            "role"
+            "role",
+            "file"
           ]
         },
         "paths": {
@@ -178,7 +179,7 @@
           "type": "string"
         },
         "subject": {
-          "description": "The license, the text's SHA-256 digest, or the path.",
+          "description": "The license, the text's SHA-256 digest, or the path, for a role or a file a tool could not read.",
           "minLength": 1,
           "type": "string"
         },
