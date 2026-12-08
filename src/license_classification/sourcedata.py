@@ -3,7 +3,7 @@
 import hashlib
 import os
 import re
-import tempfile
+import secrets
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -63,6 +63,8 @@ def _read_verified(path: Path, file: SourceFile) -> bytes | None:
         data = path.read_bytes()
     except FileNotFoundError:
         return None
+    except OSError as error:
+        raise SourceDataUnavailable(f"{path}: cannot be read: {error.strerror}") from None
     return data if _digest(data) == file.sha256 else None
 
 
@@ -78,7 +80,9 @@ def _download(url: str) -> bytes:
 
 def _store(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".partial-")
+    temporary = path.parent / f".partial-{secrets.token_hex(8)}"
+    # Mode 0o666 lets the process umask decide who may read the cache, unlike mkstemp's 0o600.
+    handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
     try:
         with os.fdopen(handle, "wb") as stream:
             stream.write(data)

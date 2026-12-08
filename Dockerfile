@@ -26,9 +26,7 @@ RUN uv sync --frozen --no-dev --extra scan --no-editable
 ENV PATH=/opt/license-classification/bin:$PATH \
     LICENSE_CLASSIFICATION_CACHE_DIR=/usr/share/license-classification/sources
 # ScanCode builds its license index on first use; building it here keeps every scan from paying for it.
-# The cache writes its files readable by their owner only, and the image runs as any user.
 RUN license-classification fetch reference \
-    && chmod -R a+rX /usr/share/license-classification \
     && license-classification validate reference \
     && mkdir /tmp/warm && echo 'SPDX-License-Identifier: MIT' > /tmp/warm/a.c \
     && scancode --license --quiet --json /tmp/warm.json /tmp/warm \

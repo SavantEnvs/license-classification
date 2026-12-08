@@ -263,6 +263,38 @@ def test_missing_data_names_the_fetch_command(tmp_path: Path) -> None:
         sourcedata.open_index(ruleset, tmp_path)
 
 
+def test_cached_files_follow_the_umask(tmp_path: Path) -> None:
+    previous = os.umask(0o022)
+    try:
+        _prefetched(tmp_path)
+    finally:
+        os.umask(previous)
+    modes = {p.stat().st_mode & 0o777 for p in tmp_path.rglob("*") if p.is_file()}
+    assert modes == {0o644}
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root reads files regardless of their mode")
+def test_an_unreadable_cached_file_is_unavailable_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(sourcedata.CACHE_ENV, raising=False)
+    cache = tmp_path / "cache"
+    ruleset = _prefetched(cache)
+    unreadable = next(p for p in cache.rglob("*") if p.is_file())
+    unreadable.chmod(0)
+    try:
+        with pytest.raises(sourcedata.SourceDataUnavailable, match="cannot be read"):
+            sourcedata.open_index(ruleset, cache)
+        path = tmp_path / "ruleset.json"
+        document = ruleset.to_json()
+        document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
+        canonical.write(path, document)
+        assert cli.main(["--cache-dir", str(cache), "validate", str(path)]) == cli.EXIT_UNAVAILABLE
+        assert "cannot be read" in capsys.readouterr().err
+    finally:
+        unreadable.chmod(0o644)
+
+
 def test_values_outside_the_vocabulary_fail(tmp_path: Path) -> None:
     ruleset = _prefetched(tmp_path)
     osadl = ruleset.sources["osadl"]
