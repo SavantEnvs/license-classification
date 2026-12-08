@@ -111,7 +111,7 @@ the second is asked at all.
 | `ranking` | Every class, most restrictive first. |
 | `and` | How `A AND B` combines: `most-restrictive` takes the class ranked first, `least-restrictive` the class ranked last. |
 | `or` | How `A OR B` combines, with the same two algorithms. |
-| `exceptions` | How a license with an exception, `X WITH Y`, is classified: a `rule` and the `reason` for it. |
+| `exceptions` | How a question about a license with an exception, `X WITH Y`, is answered: the `walks` to try, in order, and the `reason` for them. |
 | `roles_counted` | The roles whose licenses combine into the concluded license. |
 
 These are the reference ruleset's class rules and ranking:
@@ -132,9 +132,31 @@ The rules are tried in order. A rule is skipped when one of its conditions is an
 rule that is not skipped depends on an open question, the class is open until that question is answered. When every
 rule is skipped, the class itself is an open item.
 
-The exception rule is either `class_of_base_license` or `per_pair`. Under `class_of_base_license`, which the reference
-ruleset uses, each source is asked for its entry for `X WITH Y` and, when it has none, for its entry for `X`; a
-default may likewise be given for either. Under `per_pair`, sources and defaults answer only for the pair itself.
+A license with an exception, `X WITH Y`, is answered by walks. A walk goes through a question's authorities in their
+order, first-applicable, as for any license, but each walk asks them about a different license. The `pair` walk asks
+about `X WITH Y` itself, and the `base` walk asks about `X`, the license the exception modifies. The exception `Y` is
+never asked about on its own, because it is a clause added to a license and not a license, so it has no class. `walks`
+lists the walks to try, in order, and each is tried only when the ones before it gave no answer. A ruleset can therefore
+express four policies:
+
+| `walks` | A question about `X WITH Y` is answered by |
+| --- | --- |
+| `["pair"]` | the sources' entries for the pair, and nothing else |
+| `["base"]` | the sources' entries for `X`, as though the exception were absent |
+| `["pair", "base"]` | the entries for the pair, and when no source has one that answers, the entries for `X` |
+| `["base", "pair"]` | the entries for `X`, and when no source has one that answers, the entries for the pair |
+
+Each walk ends with the ruleset's defaults on its subject, as [Defaults](#defaults) describes.
+
+The reference ruleset uses `["pair", "base"]`. A source that lists a license together with its exception has judged what
+the exception changes, so its entry is preferred. Where no source lists the pair, the base license decides, since SPDX
+defines an exception as additional permissions granted on top of the license it modifies. For example, OSADL lists
+`GPL-2.0-only WITH Classpath-exception-2.0` as `Yes (restricted)`, so the pair walk answers its copyleft question with
+weak, and its class is weak. No source in the copyleft order lists `GPL-2.0-or-later WITH Classpath-exception-2.0`, so
+the pair walk gets no answer, the base walk asks about `GPL-2.0-or-later`, and the Blue Oak Council's copyleft guide,
+which lists it as strong, decides. A walk answers each question separately: Fedora lists the `GPL-2.0-or-later` pair as
+allowed, so its open-source question is answered by the pair walk while its copyleft question falls through to the base
+walk. The determination records which walk produced each answer.
 
 The concluded expression is the `AND` of the expressions found in all files of the counted roles, with each unknown
 text named `LicenseRef-sha256-<digest>`. Its class is the classes of those licenses and texts combined with the `and`
@@ -159,11 +181,20 @@ reading can settle it. A default on a location gives the role of code whose role
 reading settles, in one repository. It has no effect on a path whose role the scan or a reading already gives, and of
 several defaults that cover a path, the one with the longest path applies.
 
-This is the essential property of a ruleset: **a default answers only what no authority answers.** A default on a
-license fails validation when any source in that question's order gives a value the ruleset maps for that license, or,
-under `class_of_base_license`, for the license its exception modifies. The owner can therefore fill the gaps in the
-published data, but never contradict it. To depart from an authority, the owner changes the order of the sources or
-their maps, which every reader of the ruleset sees, rather than slipping in an exception.
+This is the essential property of a ruleset: **a default answers only what no authority answers for its subject.** A
+default on a license fails validation when any source in that question's order gives a value the ruleset maps for that
+license. The owner can therefore fill the gaps in the published data, but never contradict it. To depart from an
+authority, the owner changes the order of the sources or their maps, which every reader of the ruleset sees, rather than
+slipping in an exception.
+
+For a license with an exception, `X WITH Y`, each walk ends with the defaults on its own subject: the `pair` walk with
+the defaults on `X WITH Y`, and the `base` walk with the defaults on `X`. Under `["pair", "base"]`, a question about `X
+WITH Y` is thus answered by the sources' entries for the pair, then a default on the pair, then the entries for `X`, and
+then a default on `X`. A default on `X WITH Y` is checked only against the entries for the pair. For example, a default
+that makes `GPL-2.0-or-later WITH Classpath-exception-2.0` weak copyleft passes validation under the reference ruleset,
+because no copyleft source lists that pair, and it decides before the base walk reaches the Blue Oak Council's strong
+for `GPL-2.0-or-later`. A default on a pair is consulted only if the ruleset has a `pair` walk, and a default on `X`
+answers for `X WITH Y` only if the ruleset has a `base` walk.
 
 ## Validation
 
@@ -176,7 +207,8 @@ their maps, which every reader of the ruleset sees, rather than slipping in an e
 - every class that a class rule gives is in the ranking;
 - default ids are unique, no two defaults answer the same question for the same subject, each answer is one of the
   question's answers, and each license a default names is a valid SPDX expression;
-- no default on a license covers what an authority answers, which needs the ruleset's source data in the cache.
+- no default on a license covers what an authority answers for that same license, which needs the ruleset's source
+  data in the cache.
 
 `determine` performs the same checks before applying a ruleset. When it opens the source data, it verifies every
 file against its digest, and it fails when a source gives a value that the source's declared vocabulary does not

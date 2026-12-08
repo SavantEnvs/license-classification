@@ -32,15 +32,45 @@ Each answer records:
   mapped that value (the value itself, or `*`), or a default, with its id and `reference`;
 - `dissent`, each later source in the authority's order whose answer differs from the decided one, with its version,
   its value, and its answer, which is `null` when the ruleset does not map that value.
+- `walk`, only for a license with an exception, `X WITH Y`, and only when the question is answered: `pair` when the
+  answer came from asking about `X WITH Y` itself, or from a default on it, and `base` when it came from asking about
+  `X`, or from a default on `X`. Dissent comes only from the sources of that walk.
 
 A question that its `ask_when` condition rules out is not listed. A question that is listed with a `null` answer but
 named by no open item did not affect the class.
 
-The examples that follow come from a fixture of one-line C files, each carrying an `SPDX-License-Identifier` tag,
-determined under the reference ruleset. The first shows dissent and an exception. The Blue Oak Council's copyleft
-guide has no entry for the pair `GPL-2.0-only WITH Classpath-exception-2.0`, so it answers for `GPL-2.0-only`, which
-it lists as strong copyleft. OSADL has an entry for the pair itself, `Yes (restricted)`, which maps to weak, and the
-determination records that disagreement without changing the answer:
+The examples that follow are entries for one-line C files, each carrying an `SPDX-License-Identifier` tag, determined
+under the reference ruleset, which asks the sources about a license together with its exception first, and about the
+base license only when no source answers for the pair. The first shows such a pair. Fedora allows `GPL-2.0-only WITH
+Classpath-exception-2.0` and OSADL lists it as `Yes (restricted)`, so both questions are answered by the `pair` walk,
+and the pair is weak copyleft. The Blue Oak Council lists `GPL-2.0-only` as strong copyleft, but the `base` walk that
+would ask it is never taken, so it appears neither as the answer nor as dissent:
+
+```json
+{
+  "answers": {
+    "copyleft": {
+      "answer": "weak",
+      "decided_by": {"kind": "source", "map_key": "Yes (restricted)", "source": "osadl", "value": "Yes (restricted)", "version": "2026-10-22T15:26:00+0000"},
+      "dissent": [],
+      "walk": "pair"
+    },
+    "open-source": {
+      "answer": "yes",
+      "decided_by": {"kind": "source", "map_key": "allowed", "source": "fedora", "value": "allowed", "version": "1.76"},
+      "dissent": [],
+      "walk": "pair"
+    }
+  },
+  "class": "weak",
+  "paths": ["src/f2.c"],
+  "subject": {"kind": "license", "license": "GPL-2.0-only WITH Classpath-exception-2.0"}
+}
+```
+
+No copyleft source lists `GPL-2.0-or-later WITH Classpath-exception-2.0`, so its copyleft question falls through to the
+`base` walk, and the Blue Oak Council's entry for `GPL-2.0-or-later` decides. Fedora does list the pair, so its
+open-source question is still answered by the `pair` walk:
 
 ```json
 {
@@ -48,23 +78,25 @@ determination records that disagreement without changing the answer:
     "copyleft": {
       "answer": "strong",
       "decided_by": {"kind": "source", "map_key": "strong", "source": "blue-oak-copyleft", "value": "strong", "version": "11"},
-      "dissent": [{"answer": "weak", "source": "osadl", "value": "Yes (restricted)", "version": "2026-10-22T15:26:00+0000"}]
+      "dissent": [],
+      "walk": "base"
     },
     "open-source": {
       "answer": "yes",
-      "decided_by": {"kind": "source", "map_key": "osi-approved", "source": "spdx", "value": "osi-approved", "version": "3.29.0"},
-      "dissent": []
+      "decided_by": {"kind": "source", "map_key": "allowed", "source": "fedora", "value": "allowed", "version": "1.76"},
+      "dissent": [],
+      "walk": "pair"
     }
   },
   "class": "strong",
-  "paths": ["src/f2.c"],
-  "subject": {"kind": "license", "license": "GPL-2.0-only WITH Classpath-exception-2.0"}
+  "paths": ["src/f3.c"],
+  "subject": {"kind": "license", "license": "GPL-2.0-or-later WITH Classpath-exception-2.0"}
 }
 ```
 
-The second shows the walk moving past a source. The SPDX License List lists `CC0-1.0` but does not mark it as
-OSI-approved, which the reference ruleset does not map, so the FSF decides. Fedora allows CC0-1.0 only for content,
-which the ruleset does not map either, so Fedora appears as dissent with a `null` answer:
+The next example shows the order moving past a source, and dissent. The SPDX License List lists `CC0-1.0` but does not
+mark it as OSI-approved, which the reference ruleset does not map, so the FSF decides. Fedora allows CC0-1.0 only for
+content, which the ruleset does not map either, so Fedora appears as dissent with a `null` answer:
 
 ```json
 {

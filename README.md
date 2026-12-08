@@ -300,7 +300,7 @@ the status, the concluded license, and the open items.
     }
   ],
   "open_items": [],
-  "ruleset": {"name": "reference", "sha256": "d140bc64ec8470af08a1558fe8963035059a9c4a1192fdbd9dd29319fdf1b5c0", "version": "1.0.0"},
+  "ruleset": {"name": "reference", "sha256": "9fae6ad35f9edcd5fc0d9324f02af805fd76d2be979bb86abaab7bd2ec349725", "version": "1.0.0"},
   "status": "determined"
 }
 ```
@@ -459,11 +459,17 @@ Otherwise its copyleft answer names its class, and `none` and `public-domain` ar
 
 Licenses combine by their SPDX expression. `A AND B` takes the more restrictive class of the two, and `A OR B` takes
 the less restrictive one, since the recipient may choose either. The licenses of all counted files combine as if
-joined by `AND`. A license with an exception, such as `GPL-2.0-only WITH Classpath-exception-2.0`, takes the class of
-the license it modifies, because SPDX defines an exception as additional permissions granted on top of that license.
-A source that has an entry for the license together with its exception is still asked for that entry first. The
-roles counted are `project`, `vendored`, and `assets`. The reference ruleset has no defaults, so whatever the
-authorities leave open stays open.
+joined by `AND`. The roles counted are `project`, `vendored`, and `assets`. The reference ruleset has no defaults,
+so whatever the authorities leave open stays open.
+
+A license with an exception, such as `GPL-2.0-only WITH Classpath-exception-2.0`, is asked each question in two
+walks. The first walk asks every source in the question's order about the license together with its exception. Only
+when no source answers does the second walk ask them all about the license the exception modifies. The exception on
+its own is never asked about, because it is a clause added to a license and not a license, so it has no class.
+`GPL-2.0-only WITH Classpath-exception-2.0` is weak copyleft, because OSADL lists that pair as `Yes (restricted)`.
+No copyleft source lists `GPL-2.0-or-later WITH Classpath-exception-2.0`, so its copyleft answer is the one for
+`GPL-2.0-or-later`, which the Blue Oak Council lists as strong. The determination records for each such answer
+whether it came from the pair or from the base license.
 
 These combination rules are choices of the reference ruleset, not rules of the tool. Another ruleset can rank the
 classes differently, ask other questions, consult other sources in another order, or count other roles.
@@ -474,12 +480,13 @@ The simplest way to start is to copy the reference ruleset, give it a new name a
 A ruleset whose source data the cache lacks needs one `fetch`; `determine` never downloads anything.
 
 `validate` checks a ruleset against its schema, and then it checks what the schema cannot express: that every source,
-question, answer, and class the ruleset refers to exists; that every value a mapping lists is in its source's
-declared vocabulary; that no question depends on itself; and that the defaults are unique and well formed. Above all,
-it checks that **a default covers only what no authority answers**. For each default on a license, `validate` reads
-the ruleset's source data and fails if any source in that question's order gives a value the ruleset maps, either for
-that license or for the license its exception modifies. A default can therefore fill a gap in the published data,
-but it can never silently override it.
+question, answer, and class the ruleset refers to exists; that every value a mapping lists is in its source's declared
+vocabulary; that no question depends on itself; and that the defaults are unique and well formed. Above all, it checks
+that **a default covers only what no authority answers**. For each default on a license, `validate` reads the ruleset's
+source data and fails if any source in that question's order gives a value the ruleset maps for that license. A default
+on a license with an exception is checked against the sources' entries for that pair, and it is consulted right after
+them, before the walk that asks about the license the exception modifies. A default can therefore fill a gap in the
+published data, but it can never silently override it.
 
 `determine` repeats these checks before it applies a ruleset. When it reads the cached source data, it also checks
 each file against its pinned SHA-256 digest, and it fails if a source gives a value that its declared vocabulary does
