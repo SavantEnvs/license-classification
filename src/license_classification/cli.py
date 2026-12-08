@@ -5,7 +5,9 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from license_classification import __version__, sourcedata, validate
+from license_classification import __version__, canonical, determine, schema, sourcedata, validate
+from license_classification import evidence as ev
+from license_classification import ruleset as rs
 
 EXIT_OK = 0
 EXIT_INVALID = 1
@@ -35,6 +37,36 @@ def _validate(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _determine(args: argparse.Namespace) -> int:
+    try:
+        evidence = ev.read(args.evidence)
+        ruleset = rs.read(args.ruleset)
+    except OSError as error:
+        print(f"{error.filename}: cannot be read: {error.strerror}", file=sys.stderr)
+        return EXIT_INVALID
+    except (schema.DocumentError, rs.RulesetError) as error:
+        for problem in error.problems:
+            print(f"{error.source}: {problem}", file=sys.stderr)
+        return EXIT_INVALID
+    try:
+        index = sourcedata.open_index(ruleset)
+    except sourcedata.SourceDataUnavailable as error:
+        print(f"{args.ruleset}: cannot read the data of the ruleset's sources: {error}", file=sys.stderr)
+        return EXIT_UNAVAILABLE
+    found = validate.coverage_problems(ruleset, index)
+    for problem in found:
+        print(f"{args.ruleset}: {problem}", file=sys.stderr)
+    if found:
+        return EXIT_INVALID
+    result = determine.determine(evidence, ruleset, index).to_json()
+    output: Path | None = args.output
+    if output is None:
+        sys.stdout.buffer.write(canonical.dumps(result))
+    else:
+        canonical.write(output, result)
+    return EXIT_OK
+
+
 def parser() -> argparse.ArgumentParser:
     """Return the argument parser of the command-line interface."""
     top = argparse.ArgumentParser(
@@ -53,8 +85,10 @@ def parser() -> argparse.ArgumentParser:
     determine = commands.add_parser("determine", help="apply a ruleset to license evidence")
     determine.add_argument("evidence", type=Path, help="the license evidence file")
     determine.add_argument("--ruleset", type=Path, required=True, help="the ruleset file")
-    determine.add_argument("--output", type=Path, default=None, help="where to write the determination")
-    determine.set_defaults(handler=_not_implemented)
+    determine.add_argument(
+        "-o", "--output", type=Path, default=None, help="where to write the determination (default: standard output)"
+    )
+    determine.set_defaults(handler=_determine)
 
     review = commands.add_parser("review", help="list what needs a reader and record readings")
     review.add_argument("evidence", type=Path, help="the license evidence file")

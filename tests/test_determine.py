@@ -1,0 +1,588 @@
+import copy
+import json
+import random
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, cast
+
+import pytest
+
+from license_classification import canonical, cli, schema, sourcedata
+from license_classification import determination as dt
+from license_classification import evidence as ev
+from license_classification import ruleset as rs
+from license_classification.determine import determine
+from tests import helpers
+
+REPOSITORY = "https://github.com/example/project"
+TEXT = "c" * 64
+GPL_CLASSPATH = "GPL-2.0-only WITH Classpath-exception-2.0"
+
+
+class FakeIndex:
+    """A source index over a fixed table of (source, license) entries."""
+
+    def __init__(self, entries: Mapping[tuple[str, str], str]) -> None:
+        self.entries = dict(entries)
+
+    def lookup(self, source: str, license_id: str) -> str | None:
+        return self.entries.get((source, license_id))
+
+
+def _opener(entries: Mapping[tuple[str, str], str]) -> Callable[[rs.Ruleset], sourcedata.SourceIndex]:
+    def open_index(ruleset: rs.Ruleset) -> sourcedata.SourceIndex:
+        return FakeIndex(entries)
+
+    return open_index
+
+
+ENTRIES: dict[tuple[str, str], str] = {
+    ("spdx", "MIT"): "osi-approved",
+    ("scancode", "MIT"): "Permissive",
+    ("spdx", "Apache-2.0"): "osi-approved",
+    ("scancode", "Apache-2.0"): "Permissive",
+    ("spdx", "GPL-2.0-only"): "osi-approved",
+    ("scancode", "GPL-2.0-only"): "Copyleft",
+    ("spdx", "MPL-2.0"): "osi-approved",
+    ("scancode", "MPL-2.0"): "Copyleft Limited",
+}
+
+
+def _source(title: str, vocabulary: list[str]) -> dict[str, Any]:
+    return {
+        "title": title,
+        "version": f"{title.lower()}-1",
+        "data_license": "NOASSERTION",
+        "files": [{"url": f"https://example.org/{title.lower()}.json", "sha256": helpers.SHA_A}],
+        "vocabulary": vocabulary,
+    }
+
+
+def ruleset() -> dict[str, Any]:
+    """Return a ruleset that asks whether a license is open source and, if so, how strong its copyleft is."""
+    return {
+        "schema_version": 1,
+        "name": "test",
+        "version": "1.0.0",
+        "sources": {
+            "spdx": _source("SPDX", ["osi-approved", "listed"]),
+            "fsf": _source("FSF", ["libre", "nonfree"]),
+            "scancode": _source(
+                "ScanCode", ["Permissive", "Copyleft", "Copyleft Limited", "Public Domain", "Proprietary Free"]
+            ),
+        },
+        "authorities": {
+            "open-source": {
+                "prompt": "Is {subject} an open-source license?",
+                "answers": ["yes", "no"],
+                "combining": "first-applicable",
+                "order": [
+                    {"source": "spdx", "map": {"osi-approved": "yes"}},
+                    {"source": "fsf", "map": {"libre": "yes", "nonfree": "no"}},
+                    {"source": "scancode", "map": {"Proprietary Free": "no", "Permissive": "yes", "Copyleft": "yes"}},
+                ],
+            },
+            "copyleft": {
+                "prompt": "How strong is the copyleft of {subject}?",
+                "answers": ["strong", "weak", "none"],
+                "combining": "first-applicable",
+                "ask_when": {"open-source": ["yes"]},
+                "order": [
+                    {
+                        "source": "scancode",
+                        "map": {"Copyleft": "strong", "Copyleft Limited": "weak", "Permissive": "none", "Public Domain": "none"},
+                    }
+                ],
+            },
+        },
+        "combination": {
+            "classes": [
+                {"when": {"open-source": ["no"]}, "class": "non-open-source"},
+                {"when": {"copyleft": ["strong"]}, "class": "strong"},
+                {"when": {"copyleft": ["weak"]}, "class": "weak"},
+                {"when": {"copyleft": ["none"]}, "class": "permissive"},
+            ],
+            "ranking": ["non-open-source", "strong", "weak", "permissive"],
+            "exceptions": {"rule": "class_of_base_license", "reason": "an exception grants additional permissions"},
+            "and": "most-restrictive",
+            "or": "least-restrictive",
+            "roles_counted": ["project", "vendored", "assets"],
+            "published_keys": {"spdx_list": "spdx", "licenseref_prefixes": ["LicenseRef-scancode-"]},
+        },
+        "defaults": [],
+    }
+
+
+def default(applies_to: dict[str, str], question: str, answer: str, id: str = "d1") -> dict[str, Any]:
+    """Return a default of the ruleset's owner."""
+    return {
+        "id": id,
+        "applies_to": applies_to,
+        "question": question,
+        "answer": answer,
+        "reason": "the owner's contract says so",
+        "reference": f"contract clause {id}",
+    }
+
+
+Detection = str | tuple[str, str]
+
+
+def unknown(text_sha256: str) -> Detection:
+    """Return an unknown-text detection for evidence()."""
+    return ("unknown", text_sha256)
+
+
+def evidence(files: Mapping[str, tuple[str, Sequence[Detection]]], readings: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
+    """Return an evidence document with the given files, each with its role and detections, and readings."""
+    file_docs: list[dict[str, Any]] = []
+    findings: list[dict[str, Any]] = []
+    for path, (role, detections) in files.items():
+        file_docs.append({"path": path, "sha256": helpers.SHA_B, "role": role, "role_reason": "from its location"})
+        found: list[dict[str, Any]] = []
+        for detection in detections:
+            if isinstance(detection, str):
+                found.append({"kind": "license", "expression": detection, "scores": {"score": "100.0"}})
+            else:
+                found.append({"kind": "unknown", "text_sha256": detection[1], "scores": {"score": "40.0"}})
+        findings.append({"path": path, "tool": {"name": "scancode-toolkit", "version": "33.0.0"}, "detections": found})
+    return {
+        "schema_version": 1,
+        "snapshot": {"repository": REPOSITORY, "commit": helpers.COMMIT, "tree": helpers.TREE},
+        "files": file_docs,
+        "findings": findings,
+        "readings": list(readings),
+    }
+
+
+def reading(id: str, kind: str, date: str, files: list[str], supersedes: Sequence[str] = (), **content: str) -> dict[str, Any]:
+    """Return a reading of the given kind."""
+    return {
+        "id": id,
+        "kind": kind,
+        "statement": "what the project says about itself",
+        "files": files,
+        "reader": {"kind": "person", "id": "reader@example.com"},
+        "date": date,
+        "supersedes": list(supersedes),
+        **content,
+    }
+
+
+def run(
+    evidence_doc: dict[str, Any], ruleset_doc: dict[str, Any], entries: Mapping[tuple[str, str], str] = ENTRIES
+) -> dict[str, Any]:
+    """Check both documents, apply the ruleset, and return the determination's JSON form after checking it too."""
+    schema.check("license-evidence", evidence_doc, "evidence")
+    assert ev.consistency_problems(evidence_doc) == []
+    schema.check("ruleset", ruleset_doc, "ruleset")
+    parsed = rs.Ruleset.from_json(ruleset_doc)
+    assert rs.consistency_problems(parsed) == []
+    result = determine(ev.Evidence.from_json(evidence_doc), parsed, FakeIndex(entries)).to_json()
+    schema.check("determination", result, "determination")
+    return result
+
+
+def subject(result: dict[str, Any], name: str) -> dict[str, Any]:
+    """Return the entry of a license or text in a determination."""
+    for entry in result["licenses"]:
+        if entry["subject"].get("license", entry["subject"].get("text_sha256")) == name:
+            return cast(dict[str, Any], entry)
+    raise AssertionError(f"{name} is not in the determination")
+
+
+def by_source(source: str, value: str, map_key: str | None = None) -> dict[str, Any]:
+    """Return the JSON form of a decision by a source."""
+    return {"kind": "source", "source": source, "version": f"{source}-1", "value": value, "map_key": map_key or value}
+
+
+def edit(*changes: tuple[str, Any]) -> Callable[[dict[str, Any]], None]:
+    """Return a ruleset edit that sets values at '/'-separated paths."""
+
+    def apply(document: dict[str, Any]) -> None:
+        for path, value in changes:
+            helpers.set_at(document, path, value)
+
+    return apply
+
+
+def with_defaults(*defaults: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
+    """Return a ruleset edit that adds defaults."""
+
+    def apply(document: dict[str, Any]) -> None:
+        document["defaults"].extend(defaults)
+
+    return apply
+
+
+@dataclass(frozen=True)
+class Case:
+    """One determination: its inputs, the concluded license expected, and any further checks."""
+
+    files: Mapping[str, tuple[str, Sequence[Detection]]]
+    concluded: tuple[str | None, str | None]
+    open_items: Sequence[tuple[str, str, str]] = ()
+    readings: Sequence[dict[str, Any]] = ()
+    entries: Mapping[tuple[str, str], str] = field(default_factory=lambda: ENTRIES)
+    edit: Callable[[dict[str, Any]], None] | None = None
+    check: Callable[[dict[str, Any]], None] | None = None
+
+
+def _first_applicable_with_dissent(result: dict[str, Any]) -> None:
+    answer = subject(result, "Foo")["answers"]["open-source"]
+    assert answer["answer"] == "yes"
+    assert answer["decided_by"] == by_source("spdx", "osi-approved")
+    assert answer["dissent"] == [{"source": "fsf", "version": "fsf-1", "value": "nonfree", "answer": "no"}]
+
+
+def _unmapped_falls_through(result: dict[str, Any]) -> None:
+    answer = subject(result, "Foo")["answers"]["open-source"]
+    assert answer["decided_by"] == by_source("fsf", "libre")
+    assert answer["dissent"] == [{"source": "scancode", "version": "scancode-1", "value": "Public Domain", "answer": None}]
+
+
+def _not_asked(result: dict[str, Any]) -> None:
+    entry = subject(result, "Foo")
+    assert set(entry["answers"]) == {"open-source"}
+    assert entry["class"] == "non-open-source"
+
+
+def _decided_by_defaults(result: dict[str, Any]) -> None:
+    answers = subject(result, "LicenseRef-scancode-custom")["answers"]
+    assert answers["open-source"]["decided_by"] == {"kind": "default", "default": "os", "reference": "contract clause os"}
+    assert answers["copyleft"]["decided_by"] == {"kind": "default", "default": "cl", "reference": "contract clause cl"}
+
+
+def _pair_takes_base_class(result: dict[str, Any]) -> None:
+    entry = subject(result, GPL_CLASSPATH)
+    assert entry["class"] == "strong"
+    assert entry["answers"]["open-source"]["decided_by"] == by_source("spdx", "osi-approved")
+
+
+def _open_question(result: dict[str, Any]) -> None:
+    [item] = result["open_items"]
+    assert item == {
+        "kind": "license",
+        "subject": "LicenseRef-scancode-custom",
+        "topic": "open-source",
+        "paths": ["LICENSE"],
+        "question": "Is LicenseRef-scancode-custom an open-source license?",
+    }
+    assert subject(result, "LicenseRef-scancode-custom")["answers"]["open-source"] == {
+        "answer": None,
+        "decided_by": None,
+        "dissent": [],
+    }
+
+
+def _roles(expected: Mapping[str, list[str]]) -> Callable[[dict[str, Any]], None]:
+    def check(result: dict[str, Any]) -> None:
+        for role, paths in expected.items():
+            assert result["roles"][role] == {"counted": role in ("project", "vendored", "assets"), "paths": paths}
+
+    return check
+
+
+def _excluded_role(result: dict[str, Any]) -> None:
+    _roles({"project": ["LICENSE"], "test": ["test/LICENSE"]})(result)
+    assert [e["subject"]["license"] for e in result["licenses"]] == ["MIT"]
+
+
+def _text_question(result: dict[str, Any]) -> None:
+    [item] = result["open_items"]
+    assert item["question"] == f"Is the license text with SHA-256 {TEXT} an open-source license?"
+    assert item["paths"] == ["vendor/codec/LICENSE"]
+
+
+CASES: dict[str, Case] = {
+    "first-applicable with dissent": Case(
+        files={"LICENSE": ("project", ["Foo"])},
+        entries={("spdx", "Foo"): "osi-approved", ("fsf", "Foo"): "nonfree", ("scancode", "Foo"): "Permissive"},
+        concluded=("permissive", "Foo"),
+        check=_first_applicable_with_dissent,
+    ),
+    "unmapped value falls through to the next source": Case(
+        files={"LICENSE": ("project", ["Foo"])},
+        entries={("spdx", "Foo"): "listed", ("fsf", "Foo"): "libre", ("scancode", "Foo"): "Public Domain"},
+        concluded=("permissive", "Foo"),
+        check=_unmapped_falls_through,
+    ),
+    "question gated by ask_when is not asked": Case(
+        files={"LICENSE": ("project", ["Foo"])},
+        entries={("fsf", "Foo"): "nonfree", ("scancode", "Foo"): "Copyleft"},
+        concluded=("non-open-source", "Foo"),
+        check=_not_asked,
+    ),
+    "defaults answer where no source does": Case(
+        files={"LICENSE": ("project", ["LicenseRef-scancode-custom"])},
+        edit=with_defaults(
+            default({"license": "LicenseRef-scancode-custom"}, "open-source", "yes", id="os"),
+            default({"license": "LicenseRef-scancode-custom"}, "copyleft", "none", id="cl"),
+        ),
+        concluded=("permissive", "LicenseRef-scancode-custom"),
+        check=_decided_by_defaults,
+    ),
+    "an exception takes the class of its base license": Case(
+        files={"LICENSE": ("project", [GPL_CLASSPATH])},
+        concluded=("strong", GPL_CLASSPATH),
+        check=_pair_takes_base_class,
+    ),
+    "a pair is classified by itself under per_pair": Case(
+        files={"LICENSE": ("project", [GPL_CLASSPATH])},
+        edit=edit(("combination/exceptions/rule", "per_pair")),
+        concluded=(None, None),
+        open_items=[("license", GPL_CLASSPATH, "open-source")],
+    ),
+    "OR takes the least restrictive class": Case(
+        files={"LICENSE": ("project", ["MIT OR GPL-2.0-only"])},
+        concluded=("permissive", "GPL-2.0-only OR MIT"),
+    ),
+    "AND takes the most restrictive class": Case(
+        files={"LICENSE": ("project", ["MPL-2.0 AND MIT"])},
+        concluded=("weak", "MIT AND MPL-2.0"),
+    ),
+    "the ruleset chooses how OR combines": Case(
+        files={"LICENSE": ("project", ["MIT OR GPL-2.0-only"])},
+        edit=edit(("combination/or", "most-restrictive")),
+        concluded=("strong", "GPL-2.0-only OR MIT"),
+    ),
+    "files combine with AND": Case(
+        files={"LICENSE": ("project", ["MIT"]), "src/LICENSE": ("project", ["MPL-2.0", "MIT"])},
+        concluded=("weak", "MIT AND MPL-2.0"),
+        check=_roles({"project": ["LICENSE", "src/LICENSE"]}),
+    ),
+    "an excluded role does not count": Case(
+        files={"LICENSE": ("project", ["MIT"]), "test/LICENSE": ("test", ["GPL-2.0-only"])},
+        concluded=("permissive", "MIT"),
+        check=_excluded_role,
+    ),
+    "a role reading replaces the scan's role": Case(
+        files={"LICENSE": ("project", ["MIT"]), "vendor/x/LICENSE": ("test", ["GPL-2.0-only"])},
+        readings=[reading("r1", "role", "2026-12-01", ["vendor/x/LICENSE"], path="vendor/x", role="vendored")],
+        concluded=("strong", "GPL-2.0-only AND MIT"),
+        check=_roles({"vendored": ["vendor/x/LICENSE"], "test": []}),
+    ),
+    "the newest role reading wins": Case(
+        files={"LICENSE": ("project", ["MIT"]), "vendor/x/LICENSE": ("vendored", ["GPL-2.0-only"])},
+        readings=[
+            reading("r1", "role", "2026-12-02", ["vendor/x/LICENSE"], path="vendor/x", role="vendored"),
+            reading("r2", "role", "2026-12-01", ["vendor/x/LICENSE"], path="vendor/x", role="build"),
+            reading("r3", "role", "2026-12-03", ["vendor/x/LICENSE"], path="vendor/x", role="test"),
+        ],
+        concluded=("permissive", "MIT"),
+        check=_roles({"test": ["vendor/x/LICENSE"]}),
+    ),
+    "a superseded role reading does not count": Case(
+        files={"LICENSE": ("project", ["MIT"]), "vendor/x/LICENSE": ("test", ["GPL-2.0-only"])},
+        readings=[
+            reading("r1", "role", "2026-12-01", ["vendor/x/LICENSE"], path="vendor/x", role="vendored"),
+            reading("r2", "note", "2026-12-02", ["vendor/x/LICENSE"], supersedes=["r1"]),
+        ],
+        concluded=("permissive", "MIT"),
+    ),
+    "an unclear role is an open item": Case(
+        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
+        concluded=(None, None),
+        open_items=[("role", "third_party/LICENSE", "role")],
+    ),
+    "a role default settles an unclear role": Case(
+        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
+        edit=with_defaults(default({"repository": REPOSITORY, "path": "third_party"}, "role", "vendored")),
+        concluded=("strong", "GPL-2.0-only AND MIT"),
+    ),
+    "a role default for another repository does not apply": Case(
+        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
+        edit=with_defaults(default({"repository": "https://example.org/other", "path": "third_party"}, "role", "build")),
+        concluded=(None, None),
+        open_items=[("role", "third_party/LICENSE", "role")],
+    ),
+    "an unknown text is an open item": Case(
+        files={"LICENSE": ("project", ["MIT"]), "vendor/codec/LICENSE": ("vendored", [unknown(TEXT)])},
+        concluded=(None, None),
+        open_items=[("text", TEXT, "open-source")],
+        check=_text_question,
+    ),
+    "a default answers for an unknown text": Case(
+        files={"LICENSE": ("project", ["MIT"]), "vendor/codec/LICENSE": ("vendored", [unknown(TEXT)])},
+        edit=with_defaults(
+            default({"text_sha256": TEXT}, "open-source", "yes", id="os"),
+            default({"text_sha256": TEXT}, "copyleft", "weak", id="cl"),
+        ),
+        concluded=("weak", "MIT"),
+    ),
+    "a license nothing answers leaves the determination undetermined": Case(
+        files={"LICENSE": ("project", ["LicenseRef-scancode-custom"])},
+        concluded=(None, None),
+        open_items=[("license", "LicenseRef-scancode-custom", "open-source")],
+        check=_open_question,
+    ),
+    "an open question in an excluded role does not count": Case(
+        files={"LICENSE": ("project", ["MIT"]), "docs/LICENSE": ("docs", ["LicenseRef-scancode-custom"])},
+        concluded=("permissive", "MIT"),
+    ),
+    "an open question a matching class rule never reaches does not count": Case(
+        files={"LICENSE": ("project", ["Foo"])},
+        entries={("fsf", "Foo"): "nonfree"},
+        edit=edit(("authorities/copyleft/ask_when", {"open-source": ["yes", "no"]})),
+        concluded=("non-open-source", "Foo"),
+    ),
+    "a declared reading states that license files are alternatives": Case(
+        files={"LICENSE-MIT": ("project", ["MIT"]), "LICENSE-GPL": ("project", ["GPL-2.0-only"])},
+        readings=[
+            reading(
+                "r1",
+                "declared",
+                "2026-12-01",
+                ["LICENSE-MIT", "LICENSE-GPL"],
+                scope=".",
+                expression="MIT OR GPL-2.0-only",
+            )
+        ],
+        concluded=("permissive", "GPL-2.0-only OR MIT"),
+    ),
+    "a declared reading does not cover files it does not cite": Case(
+        files={
+            "LICENSE-MIT": ("project", ["MIT"]),
+            "LICENSE-GPL": ("project", ["GPL-2.0-only"]),
+            "vendor/x/COPYING": ("vendored", ["GPL-2.0-only"]),
+        },
+        readings=[
+            reading(
+                "r1",
+                "declared",
+                "2026-12-01",
+                ["LICENSE-MIT", "LICENSE-GPL"],
+                scope=".",
+                expression="MIT OR GPL-2.0-only",
+            )
+        ],
+        concluded=("strong", "GPL-2.0-only AND (GPL-2.0-only OR MIT)"),
+    ),
+    "a declared reading does not drop a license it does not name": Case(
+        files={"LICENSE": ("project", ["MIT AND GPL-2.0-only"])},
+        readings=[reading("r1", "declared", "2026-12-01", ["LICENSE"], scope=".", expression="MIT")],
+        concluded=("strong", "GPL-2.0-only AND MIT"),
+    ),
+    "no license in the counted roles is an open item": Case(
+        files={"test/LICENSE": ("test", ["MIT"])},
+        concluded=(None, None),
+        open_items=[("license", "NONE", "license")],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def test_determination(case: Case) -> None:
+    document = ruleset()
+    if case.edit is not None:
+        case.edit(document)
+    result = run(evidence(case.files, case.readings), document, case.entries)
+    assert (result["concluded"]["class"], result["concluded"]["expression"]) == case.concluded
+    assert [(i["kind"], i["subject"], i["topic"]) for i in result["open_items"]] == list(case.open_items)
+    assert result["status"] == ("undetermined" if case.open_items else "determined")
+    if case.check is not None:
+        case.check(result)
+
+
+def test_same_evidence_reinterpreted_under_another_authority_order() -> None:
+    files = evidence({"LICENSE": ("project", ["Foo"])})
+    entries = {("spdx", "Foo"): "osi-approved", ("fsf", "Foo"): "nonfree", ("scancode", "Foo"): "Permissive"}
+    osi_first = ruleset()
+    fsf_first = ruleset()
+    order = fsf_first["authorities"]["open-source"]["order"]
+    order[0], order[1] = order[1], order[0]
+    assert run(files, osi_first, entries)["concluded"]["class"] == "permissive"
+    assert run(files, fsf_first, entries)["concluded"]["class"] == "non-open-source"
+
+
+def _reordered(value: object, rng: random.Random) -> object:
+    """Return a copy of a JSON value with the keys of every object in random order and every array kept in order."""
+    if isinstance(value, dict):
+        items = list(cast(dict[str, object], value).items())
+        rng.shuffle(items)
+        return {k: _reordered(v, rng) for k, v in items}
+    if isinstance(value, list):
+        return [_reordered(v, rng) for v in cast(list[object], value)]
+    return value
+
+
+def _rich_inputs() -> tuple[dict[str, Any], dict[str, Any]]:
+    files: dict[str, tuple[str, Sequence[Detection]]] = {
+        "LICENSE-MIT": ("project", ["MIT"]),
+        "LICENSE-APACHE": ("project", ["Apache-2.0"]),
+        "src/a/LICENSE": ("project", ["MPL-2.0 AND MIT", "MIT"]),
+        "vendor/codec/LICENSE": ("vendored", [unknown(TEXT), GPL_CLASSPATH]),
+        "third_party/LICENSE": ("unclear", ["LicenseRef-scancode-custom"]),
+        "docs/LICENSE": ("docs", ["Foo"]),
+    }
+    readings = [
+        reading("r1", "declared", "2026-12-01", ["LICENSE-MIT", "LICENSE-APACHE"], scope=".", expression="MIT OR Apache-2.0"),
+        reading("r2", "role", "2026-12-02", ["docs/LICENSE"], path="docs", role="assets"),
+    ]
+    entries_ruleset = ruleset()
+    entries_ruleset["defaults"].append(default({"text_sha256": TEXT}, "open-source", "yes", id="text-os"))
+    return evidence(files, readings), entries_ruleset
+
+
+def test_byte_identical_for_shuffled_files_and_reordered_keys(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    evidence_doc, ruleset_doc = _rich_inputs()
+    entries = {**ENTRIES, ("fsf", "Foo"): "libre"}
+    monkeypatch.setattr(sourcedata, "open_index", _opener(entries))
+    outputs: list[bytes] = []
+    for seed in range(5):
+        rng = random.Random(seed)
+        shuffled = copy.deepcopy(evidence_doc)
+        rng.shuffle(shuffled["files"])
+        rng.shuffle(shuffled["findings"])
+        directory = tmp_path / str(seed)
+        directory.mkdir()
+        (directory / "evidence.json").write_text(json.dumps(_reordered(shuffled, rng)))
+        (directory / "ruleset.json").write_text(json.dumps(_reordered(ruleset_doc, rng)))
+        output = directory / "determination.json"
+        argv = ["determine", str(directory / "evidence.json"), "--ruleset", str(directory / "ruleset.json"), "-o", str(output)]
+        assert cli.main(argv) == cli.EXIT_OK
+        outputs.append(output.read_bytes())
+    assert len(set(outputs)) == 1
+    assert canonical.is_canonical(outputs[0])
+    result = canonical.loads(outputs[0])
+    schema.check("determination", result, "determination")
+    assert result["status"] == "undetermined"
+    assert result["evidence"]["sha256"] == canonical.sha256(ev.Evidence.from_json(evidence_doc).to_json())
+    assert result["ruleset"]["sha256"] == canonical.sha256(ruleset_doc)
+
+
+def test_cli_writes_to_standard_output(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
+) -> None:
+    canonical.write(tmp_path / "evidence.json", evidence({"LICENSE": ("project", ["MIT"])}))
+    canonical.write(tmp_path / "ruleset.json", ruleset())
+    monkeypatch.setattr(sourcedata, "open_index", _opener(ENTRIES))
+    assert cli.main(["determine", str(tmp_path / "evidence.json"), "--ruleset", str(tmp_path / "ruleset.json")]) == cli.EXIT_OK
+    determination = dt.Determination.from_json(canonical.loads(capsysbinary.readouterr().out))
+    assert (determination.status, determination.concluded_class) == ("determined", "permissive")
+
+
+def test_cli_exit_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    evidence_path = tmp_path / "evidence.json"
+    ruleset_path = tmp_path / "ruleset.json"
+    canonical.write(evidence_path, evidence({"LICENSE": ("project", ["MIT"])}))
+    canonical.write(ruleset_path, ruleset())
+    argv = ["determine", str(evidence_path), "--ruleset", str(ruleset_path)]
+
+    assert cli.main(argv) == cli.EXIT_UNAVAILABLE
+    assert "cannot read the data" in capsys.readouterr().err
+
+    monkeypatch.setattr(sourcedata, "open_index", _opener(ENTRIES))
+    covering = ruleset()
+    covering["defaults"].append(default({"license": "MIT"}, "copyleft", "weak"))
+    canonical.write(ruleset_path, covering)
+    assert cli.main(argv) == cli.EXIT_INVALID
+    assert "covers what an authority answers" in capsys.readouterr().err
+
+    canonical.write(ruleset_path, {**ruleset(), "name": "Not A Name"})
+    assert cli.main(argv) == cli.EXIT_INVALID
+    assert "/name" in capsys.readouterr().err
+
+    assert cli.main(["determine", str(tmp_path / "missing.json"), "--ruleset", str(ruleset_path)]) == cli.EXIT_INVALID
+    assert "missing.json: cannot be read" in capsys.readouterr().err
