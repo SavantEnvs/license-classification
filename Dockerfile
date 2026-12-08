@@ -79,7 +79,8 @@ WORKDIR /src
 COPY LICENSE pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY tests ./tests
-RUN uv sync --frozen --extra scan --group dev --no-editable
+# Root runs this, so its caches must not land under HOME, which the test user has to write.
+RUN UV_NO_CACHE=1 uv sync --frozen --extra scan --group dev --no-editable
 USER 1000:1000
 ENTRYPOINT ["python", "-m", "pytest"]
 CMD ["-q", "-p", "no:cacheprovider", "-m", "scancode"]
