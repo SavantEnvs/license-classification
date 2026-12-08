@@ -51,19 +51,9 @@ class _Items:
         return key
 
 
-def _covers(location: str, path: str) -> bool:
-    return location == "." or path == location or path.startswith(location + "/")
-
-
-def _active(readings: Sequence[ev.Reading]) -> list[tuple[int, ev.Reading]]:
-    superseded = {old for reading in readings for old in reading.supersedes}
-    return [(i, r) for i, r in enumerate(readings) if r.id not in superseded]
-
-
 def _roles(evidence: ev.Evidence, ruleset: rs.Ruleset) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
     """Return the role of every file and where it came from: the scan, replaced by role readings, with unclear roles
     answered by defaults."""
-    readings = [(i, r) for i, r in _active(evidence.readings) if isinstance(r, ev.RoleReading)]
     defaults = [
         d
         for d in ruleset.defaults
@@ -73,15 +63,14 @@ def _roles(evidence: ev.Evidence, ruleset: rs.Ruleset) -> dict[str, tuple[ev.Rol
     for file in evidence.files:
         role: ev.Role = file.role
         settlement: dt.RoleSettlement = dt.ScanRole(file.role_reason)
-        covering = [(i, r) for i, r in readings if _covers(r.path, file.path)]
-        if covering:
-            newest = max(covering, key=lambda entry: (len(entry[1].path), entry[1].date, entry[0]))[1]
-            role, settlement = newest.role, dt.ReadingRole(newest.id)
+        reading = ev.role_reading(evidence.readings, file.path)
+        if reading is not None:
+            role, settlement = reading.role, dt.ReadingRole(reading.id)
         if role == "unclear":
             settled = [
                 (len(d.applies_to.path), d)
                 for d in defaults
-                if isinstance(d.applies_to, rs.PathSubject) and _covers(d.applies_to.path, file.path)
+                if isinstance(d.applies_to, rs.PathSubject) and ev.covers(d.applies_to.path, file.path)
             ]
             if settled:
                 chosen = max(settled, key=lambda entry: entry[0])[1]
@@ -120,10 +109,10 @@ def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
                 licenses[finding.path].add(spdx.parse(detection.expression))
             else:
                 texts[finding.path].add(detection.text_sha256)
-    declared = [(r.date, i, r) for i, r in _active(evidence.readings) if isinstance(r, ev.DeclaredReading)]
+    declared = [(r.date, i, r) for i, r in ev.active(evidence.readings) if isinstance(r, ev.DeclaredReading)]
     applied: dict[str, str] = {}
     for path in licenses:
-        applicable = [(d, i, r) for d, i, r in declared if path in r.files and _covers(r.scope, path)]
+        applicable = [(d, i, r) for d, i, r in declared if path in r.files and ev.covers(r.scope, path)]
         if not applicable or not (licenses[path] or texts[path] or path in unread):
             continue
         reading = max(applicable, key=lambda entry: (entry[0], entry[1]))[2]

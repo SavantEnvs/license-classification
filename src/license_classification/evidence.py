@@ -1,7 +1,7 @@
 """The license evidence of a snapshot: its files, the tools' findings, and readers' readings."""
 
 import datetime
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeAlias, get_args
@@ -272,6 +272,28 @@ def reading_from_json(data: Mapping[str, Any]) -> Reading:
     if data["kind"] == "declared":
         return DeclaredReading(**base, scope=data["scope"], expression=data["expression"])
     return NoteReading(**base)
+
+
+def covers(location: str, path: str) -> bool:
+    """Return whether a location, a path or '.' for the whole snapshot, covers a path."""
+    return location == "." or path == location or path.startswith(location + "/")
+
+
+def active(readings: Sequence[Reading]) -> list[tuple[int, Reading]]:
+    """Return the readings no other reading supersedes, each with its position in the evidence."""
+    superseded = {old for reading in readings for old in reading.supersedes}
+    return [(i, r) for i, r in enumerate(readings) if r.id not in superseded]
+
+
+def role_reading(readings: Sequence[Reading], path: str) -> RoleReading | None:
+    """Return the active role reading that gives a path its role: the one of the most specific covering location,
+    then the newest, then the last recorded."""
+    covering: list[tuple[int, RoleReading]] = [
+        (i, r) for i, r in active(readings) if isinstance(r, RoleReading) and covers(r.path, path)
+    ]
+    if not covering:
+        return None
+    return max(covering, key=lambda entry: (len(entry[1].path), entry[1].date, entry[0]))[1]
 
 
 @dataclass(frozen=True)
