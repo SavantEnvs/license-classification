@@ -490,6 +490,17 @@ CASES: dict[str, Case] = {
         readings=[reading("r1", "declared", "2026-12-01", ["LICENSE"], scope=".", expression="MIT")],
         concluded=("strong", "GPL-2.0-only AND MIT"),
     ),
+    "a declared reading citing a file replaces its unknown text": Case(
+        files={"COPYING": ("project", ["MIT", unknown(TEXT)])},
+        readings=[reading("r1", "declared", "2026-12-01", ["COPYING"], scope=".", expression="MIT AND Apache-2.0")],
+        concluded=("permissive", "Apache-2.0 AND MIT"),
+    ),
+    "a declared reading replacing an unknown text does not drop a detected license": Case(
+        files={"COPYING": ("project", ["GPL-2.0-only", unknown(TEXT)])},
+        readings=[reading("r1", "declared", "2026-12-01", ["COPYING"], scope=".", expression="MIT")],
+        concluded=(None, None),
+        open_items=[("text", TEXT, "open-source")],
+    ),
     "no license in the counted roles is an open item": Case(
         files={"test/LICENSE": ("test", ["MIT"])},
         concluded=(None, None),

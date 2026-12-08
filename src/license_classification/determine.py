@@ -109,7 +109,7 @@ class _Contents:
 def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
     """Return what was detected in each file, with declared readings applied to the files they cite.
 
-    A reading states the license of a file that a tool could not read even where no tool detected any license in it.
+    A reading replaces the unknown texts of a file it cites, and states the license of a file a tool could not read.
     """
     licenses: dict[str, set[spdx.Node]] = {f.path: set() for f in evidence.files}
     texts: dict[str, set[str]] = {f.path: set() for f in evidence.files}
@@ -124,13 +124,14 @@ def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
     applied: dict[str, str] = {}
     for path in licenses:
         applicable = [(d, i, r) for d, i, r in declared if path in r.files and _covers(r.scope, path)]
-        if not applicable or texts[path] or not (licenses[path] or path in unread):
+        if not applicable or not (licenses[path] or texts[path] or path in unread):
             continue
         reading = max(applicable, key=lambda entry: (entry[0], entry[1]))[2]
         stated = spdx.parse(reading.expression)
         found = {leaf for node in licenses[path] for leaf in spdx.leaves(node)}
         if found <= set(spdx.leaves(stated)):
             licenses[path] = {stated}
+            texts[path] = set()
             applied[path] = reading.id
     return {
         path: _Contents(
