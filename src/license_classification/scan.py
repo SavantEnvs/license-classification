@@ -236,20 +236,21 @@ def _file_errors(files: Mapping[str, Mapping[str, Any]], tool: evidence.Tool) ->
     return errors
 
 
-def _licensee_detections(match: Mapping[str, Any], path: str, read_bytes: ReadBytes) -> list[evidence.Detection]:
+def _licensee_detections(match: Mapping[str, Any], path: str) -> list[evidence.Detection]:
+    """Return the license licensee named for a file, or nothing when it named none, as with NOASSERTION."""
+    name = match.get("matched_license")
+    if (
+        not isinstance(name, str)
+        or not _SPDX_ID.match(name)
+        or name.upper() in _LICENSEE_NO_LICENSE
+        or name.startswith("LicenseRef-")
+    ):
+        return []
     matcher: Mapping[str, Any] | None = match.get("matcher")
     scores: dict[str, evidence.Score] = {}
     if matcher is not None and matcher.get("confidence") is not None:
         scores["confidence"] = _score(matcher["confidence"])
-    name = match.get("matched_license")
-    if (
-        isinstance(name, str)
-        and _SPDX_ID.match(name)
-        and name.upper() not in _LICENSEE_NO_LICENSE
-        and not name.startswith("LicenseRef-")
-    ):
-        return [evidence.LicenseDetection(_check_expression(name, path, LICENSEE), scores)]
-    return [evidence.UnknownDetection(canonical.sha256_bytes(read_bytes(path)), scores)]
+    return [evidence.LicenseDetection(_check_expression(name, path, LICENSEE), scores)]
 
 
 def build_evidence(
@@ -282,7 +283,7 @@ def build_evidence(
             path = str(match["filename"])
             if path not in files:
                 raise ScanError(f"licensee reported a file that ScanCode did not scan: {path!r}")
-            detected[(path, LICENSEE)] = _licensee_detections(match, path, read_bytes)
+            detected[(path, LICENSEE)] = _licensee_detections(match, path)
             relevant.add(path)
     assignments = roles.assign(files.keys(), submodules)
     tools = {SCANCODE: scancode.tool} | ({LICENSEE: licensee.tool} if licensee is not None else {})

@@ -118,20 +118,22 @@ def test_a_license_file_with_no_match_is_unknown_text_of_the_whole_file() -> Non
     assert document["files"][0]["sha256"] == _sha(CONTENTS["COPYING"])
 
 
-def test_licensee_findings_name_spdx_ids_or_unknown_text() -> None:
+def test_licensee_findings_name_spdx_ids_or_nothing() -> None:
     licensee = _licensee(
         [
             {"filename": "LICENSE", "matched_license": "MIT", "matcher": {"name": "dice", "confidence": 98.25}},
             {"filename": "package.json", "matched_license": "NOASSERTION", "matcher": {"name": "npmbower", "confidence": 90}},
+            {"filename": "COPYING", "matched_license": "NOASSERTION", "matcher": None},
+            {"filename": "src/odd.c", "matched_license": "OTHER", "matcher": None},
         ]
     )
-    document = _build(_scancode([_file("LICENSE"), _file("package.json")]), licensee)
+    files = [_file("LICENSE"), _file("package.json"), _file("COPYING"), _file("src/odd.c")]
+    document = _build(_scancode(files), licensee)
     assert _detections(document, "LICENSE", scan.LICENSEE) == [
         {"kind": "license", "expression": "MIT", "scores": {"confidence": "98.25"}}
     ]
-    assert _detections(document, "package.json", scan.LICENSEE) == [
-        {"kind": "unknown", "text_sha256": _sha(CONTENTS["package.json"]), "scores": {"confidence": 90}}
-    ]
+    for path in ("package.json", "COPYING", "src/odd.c"):
+        assert _detections(document, path, scan.LICENSEE) == []
     assert [t["name"] for t in document["tools"]] == ["licensee", "scancode-toolkit"]
 
 

@@ -108,6 +108,7 @@
       "description": "The raw output of one tool for one file.",
       "properties": {
         "detections": {
+          "description": "The licenses and unknown texts the tool found in the file; empty when the tool examined the file and named no license, as licensee does with NOASSERTION.",
           "items": {
             "$ref": "#/$defs/detection"
           },
