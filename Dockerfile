@@ -47,7 +47,7 @@ RUN bundle config set --local frozen true \
     && bundle binstubs licensee --standalone --path bin \
     && rm -rf vendor/ruby/*/cache
 
-FROM ${PYTHON_IMAGE}
+FROM ${PYTHON_IMAGE} AS runtime
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git libgomp1 ruby \
     && rm -rf /var/lib/apt/lists/*
@@ -65,3 +65,22 @@ USER 1000:1000
 WORKDIR /work
 ENTRYPOINT ["license-classification"]
 CMD ["--help"]
+
+# The image with the development dependencies and the tests, for running the tests that need ScanCode Toolkit.
+FROM runtime AS test
+USER root
+COPY --from=uv /uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy \
+    UV_PYTHON=/usr/local/bin/python3 \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/license-classification
+WORKDIR /src
+COPY pyproject.toml uv.lock README.md ./
+COPY src ./src
+COPY tests ./tests
+RUN uv sync --frozen --extra scan --group dev --no-editable
+USER 1000:1000
+ENTRYPOINT ["python", "-m", "pytest"]
+CMD ["-q", "-p", "no:cacheprovider", "-m", "scancode"]
+
+FROM runtime
