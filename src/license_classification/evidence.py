@@ -1,0 +1,309 @@
+"""The license evidence of a snapshot: its files, the tools' findings, and readers' readings."""
+
+import datetime
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal, TypeAlias, get_args
+
+from license_classification import canonical, schema, spdx
+
+SCHEMA_VERSION = 1
+
+Role = Literal["project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear"]
+ROLES: tuple[Role, ...] = get_args(Role)
+ReaderKind = Literal["person", "agent"]
+Score: TypeAlias = int | str
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """The source tree at one commit of a repository."""
+
+    repository: str
+    commit: str
+    tree: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"repository": self.repository, "commit": self.commit, "tree": self.tree}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Snapshot":
+        """Build from a schema-valid JSON form."""
+        return cls(repository=data["repository"], commit=data["commit"], tree=data["tree"])
+
+
+@dataclass(frozen=True)
+class File:
+    """A license-relevant file and the role of the code it covers."""
+
+    path: str
+    sha256: str
+    role: Role
+    role_reason: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"path": self.path, "sha256": self.sha256, "role": self.role, "role_reason": self.role_reason}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "File":
+        """Build from a schema-valid JSON form."""
+        return cls(path=data["path"], sha256=data["sha256"], role=data["role"], role_reason=data["role_reason"])
+
+
+@dataclass(frozen=True)
+class Tool:
+    """A scanning tool and its version."""
+
+    name: str
+    version: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"name": self.name, "version": self.version}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Tool":
+        """Build from a schema-valid JSON form."""
+        return cls(name=data["name"], version=data["version"])
+
+
+@dataclass(frozen=True)
+class LicenseDetection:
+    """Text a tool matched to published licenses, as an SPDX expression."""
+
+    expression: str
+    scores: Mapping[str, Score]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"kind": "license", "expression": self.expression, "scores": dict(self.scores)}
+
+
+@dataclass(frozen=True)
+class UnknownDetection:
+    """Text that looks like a license but matches no published one, named by its hash."""
+
+    text_sha256: str
+    scores: Mapping[str, Score]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"kind": "unknown", "text_sha256": self.text_sha256, "scores": dict(self.scores)}
+
+
+Detection: TypeAlias = LicenseDetection | UnknownDetection
+
+
+def detection_from_json(data: Mapping[str, Any]) -> Detection:
+    """Build a detection from a schema-valid JSON form."""
+    if data["kind"] == "license":
+        return LicenseDetection(expression=data["expression"], scores=dict(data["scores"]))
+    return UnknownDetection(text_sha256=data["text_sha256"], scores=dict(data["scores"]))
+
+
+@dataclass(frozen=True)
+class Finding:
+    """The raw output of one tool for one file."""
+
+    path: str
+    tool: Tool
+    detections: tuple[Detection, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"path": self.path, "tool": self.tool.to_json(), "detections": [d.to_json() for d in self.detections]}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Finding":
+        """Build from a schema-valid JSON form."""
+        return cls(
+            path=data["path"],
+            tool=Tool.from_json(data["tool"]),
+            detections=tuple(detection_from_json(d) for d in data["detections"]),
+        )
+
+
+@dataclass(frozen=True)
+class Reader:
+    """Who made a reading: a person or an agent, and its identifier."""
+
+    kind: ReaderKind
+    id: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"kind": self.kind, "id": self.id}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Reader":
+        """Build from a schema-valid JSON form."""
+        return cls(kind=data["kind"], id=data["id"])
+
+
+@dataclass(frozen=True)
+class ReadingBase:
+    """What every reading records: a statement, the files it rests on, the reader, and the date."""
+
+    id: str
+    statement: str
+    files: tuple[str, ...]
+    reader: Reader
+    date: datetime.date
+    supersedes: tuple[str, ...]
+
+    def _base_json(self, kind: str) -> dict[str, Any]:
+        return {
+            "id": self.id,
+            "kind": kind,
+            "statement": self.statement,
+            "files": list(self.files),
+            "reader": self.reader.to_json(),
+            "date": self.date.isoformat(),
+            "supersedes": list(self.supersedes),
+        }
+
+
+@dataclass(frozen=True)
+class RoleReading(ReadingBase):
+    """A reading that a location holds code of the given role."""
+
+    path: str
+    role: Role
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {**self._base_json("role"), "path": self.path, "role": self.role}
+
+
+@dataclass(frozen=True)
+class DeclaredReading(ReadingBase):
+    """A reading of the declared license of a scope: the license the project states for it, where '.' is the whole snapshot."""
+
+    scope: str
+    expression: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {**self._base_json("declared"), "scope": self.scope, "expression": self.expression}
+
+
+@dataclass(frozen=True)
+class NoteReading(ReadingBase):
+    """A reading with no structured content beyond its statement."""
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return self._base_json("note")
+
+
+Reading: TypeAlias = RoleReading | DeclaredReading | NoteReading
+
+
+def reading_from_json(data: Mapping[str, Any]) -> Reading:
+    """Build a reading from a schema-valid JSON form."""
+    base: dict[str, Any] = {
+        "id": data["id"],
+        "statement": data["statement"],
+        "files": tuple(data["files"]),
+        "reader": Reader.from_json(data["reader"]),
+        "date": datetime.date.fromisoformat(data["date"]),
+        "supersedes": tuple(data["supersedes"]),
+    }
+    if data["kind"] == "role":
+        return RoleReading(**base, path=data["path"], role=data["role"])
+    if data["kind"] == "declared":
+        return DeclaredReading(**base, scope=data["scope"], expression=data["expression"])
+    return NoteReading(**base)
+
+
+@dataclass(frozen=True)
+class Evidence:
+    """The license evidence of one snapshot."""
+
+    snapshot: Snapshot
+    files: tuple[File, ...]
+    findings: tuple[Finding, ...]
+    readings: tuple[Reading, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form, with files and findings sorted and readings in recorded order."""
+        return {
+            "schema_version": SCHEMA_VERSION,
+            "snapshot": self.snapshot.to_json(),
+            "files": [f.to_json() for f in sorted(self.files, key=lambda f: f.path)],
+            "findings": [f.to_json() for f in sorted(self.findings, key=lambda f: (f.path, f.tool.name))],
+            "readings": [r.to_json() for r in self.readings],
+        }
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Evidence":
+        """Build from a schema-valid JSON form."""
+        return cls(
+            snapshot=Snapshot.from_json(data["snapshot"]),
+            files=tuple(File.from_json(f) for f in data["files"]),
+            findings=tuple(Finding.from_json(f) for f in data["findings"]),
+            readings=tuple(reading_from_json(r) for r in data["readings"]),
+        )
+
+    def sha256(self) -> str:
+        """Return the SHA-256 digest of the evidence in canonical form."""
+        return canonical.sha256(self.to_json())
+
+    def write(self, path: Path) -> None:
+        """Write the evidence to a file in canonical form."""
+        canonical.write(path, self.to_json())
+
+
+def consistency_problems(data: Mapping[str, Any]) -> list[str]:
+    """Return the problems of a schema-valid evidence document that its schema cannot express."""
+    found: list[str] = []
+    paths: set[str] = set()
+    for index, file in enumerate(data["files"]):
+        if file["path"] in paths:
+            found.append(f"/files/{index}: duplicate path {file['path']!r}")
+        paths.add(file["path"])
+    tools_per_file: set[tuple[str, str]] = set()
+    for index, finding in enumerate(data["findings"]):
+        key = (finding["path"], finding["tool"]["name"])
+        if finding["path"] not in paths:
+            found.append(f"/findings/{index}: path {finding['path']!r} is not in files")
+        if key in tools_per_file:
+            found.append(f"/findings/{index}: a second finding of {key[1]!r} for {key[0]!r}")
+        tools_per_file.add(key)
+        for position, detection in enumerate(finding["detections"]):
+            if detection["kind"] == "license":
+                found.extend(_expression_problems(f"/findings/{index}/detections/{position}", detection["expression"]))
+    earlier: dict[str, str] = {}
+    for index, reading in enumerate(data["readings"]):
+        where = f"/readings/{index}"
+        if reading["id"] in earlier:
+            found.append(f"{where}: duplicate reading id {reading['id']!r}")
+        for old in reading["supersedes"]:
+            if old not in earlier:
+                found.append(f"{where}: supersedes {old!r}, which is not an earlier reading")
+            elif earlier[old] > reading["date"]:
+                found.append(f"{where}: supersedes {old!r}, which has a later date")
+        if reading["kind"] == "declared":
+            found.extend(_expression_problems(where, reading["expression"]))
+        earlier[reading["id"]] = reading["date"]
+    return found
+
+
+def _expression_problems(where: str, expression: str) -> list[str]:
+    try:
+        spdx.licenses(expression)
+    except spdx.ExpressionSyntaxError as error:
+        return [f"{where}: {error}"]
+    return []
+
+
+def read(path: Path) -> Evidence:
+    """Read an evidence file, checking it against its schema and for consistency."""
+    data = schema.read(path, "license-evidence")
+    found = consistency_problems(data)
+    if found:
+        raise schema.DocumentError(str(path), found)
+    return Evidence.from_json(data)

@@ -1,0 +1,477 @@
+{
+  "$defs": {
+    "authority": {
+      "additionalProperties": false,
+      "properties": {
+        "answers": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "ask_when": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "description": "The question is asked only when every named question has one of the listed answers.",
+          "propertyNames": {
+            "not": {
+              "const": "role"
+            },
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "combining": {
+          "const": "first-applicable",
+          "description": "first-applicable: the first source in the order whose value is mapped decides, and later sources are only recorded as dissent. A source with no entry for the license is not-applicable and the walk moves on, as it does for a value the map does not list. Combining algorithms are named after XACML's where one fits."
+        },
+        "order": {
+          "description": "The sources in the order they are consulted.",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "prompt": {
+          "description": "The question as asked of an owner, with '{subject}' standing for the license or text.",
+          "pattern": "\\{subject\\}",
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt",
+        "answers",
+        "combining",
+        "order"
+      ],
+      "type": "object"
+    },
+    "combination": {
+      "additionalProperties": false,
+      "description": "How the answers for a license give its class, and how classes combine into the project's class. Combining algorithms are named after XACML's where one fits.",
+      "properties": {
+        "and": {
+          "description": "How 'A AND B' combines: most-restrictive takes the class ranked first, least-restrictive the one ranked last.",
+          "enum": [
+            "most-restrictive",
+            "least-restrictive"
+          ]
+        },
+        "classes": {
+          "description": "Rules that give a license's class from its answers, combined first-applicable. A rule matches answers, so public domain is classed by a rule on the answer an authority maps from a source's public-domain value.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "class": {
+                "pattern": "^[a-z][a-z0-9-]*$",
+                "type": "string"
+              },
+              "when": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "description": "Each named question must have one of the listed answers.",
+                "propertyNames": {
+                  "not": {
+                    "const": "role"
+                  },
+                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "when",
+              "class"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "exceptions": {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "rule": {
+              "description": "class_of_base_license: 'X WITH Y' takes the class of X. per_pair: authorities and defaults answer for the pair itself.",
+              "enum": [
+                "class_of_base_license",
+                "per_pair"
+              ]
+            }
+          },
+          "required": [
+            "rule",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "or": {
+          "description": "How 'A OR B' combines, with the same algorithms as 'and'.",
+          "enum": [
+            "most-restrictive",
+            "least-restrictive"
+          ]
+        },
+        "published_keys": {
+          "additionalProperties": false,
+          "description": "Which identifiers count as published: those of the SPDX list source, and names with these prefixes.",
+          "properties": {
+            "licenseref_prefixes": {
+              "items": {
+                "pattern": "^LicenseRef-[A-Za-z0-9.-]*$",
+                "type": "string"
+              },
+              "type": "array",
+              "uniqueItems": true
+            },
+            "spdx_list": {
+              "$ref": "#/$defs/name"
+            }
+          },
+          "required": [
+            "spdx_list",
+            "licenseref_prefixes"
+          ],
+          "type": "object"
+        },
+        "ranking": {
+          "description": "The classes, most restrictive first.",
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "roles_counted": {
+          "description": "The roles whose licenses combine into the concluded license; other roles are listed as excluded.",
+          "items": {
+            "$ref": "#/$defs/role"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "classes",
+        "ranking",
+        "exceptions",
+        "and",
+        "or",
+        "roles_counted",
+        "published_keys"
+      ],
+      "type": "object"
+    },
+    "default": {
+      "additionalProperties": false,
+      "else": {
+        "properties": {
+          "question": {
+            "not": {
+              "const": "role"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "applies_to": {
+            "required": [
+              "path"
+            ]
+          }
+        }
+      },
+      "properties": {
+        "answer": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        },
+        "applies_to": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "description": "A license, or a license with an exception.",
+              "properties": {
+                "license": {
+                  "$ref": "#/$defs/license"
+                }
+              },
+              "required": [
+                "license"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A text that matches no published license, by its hash.",
+              "properties": {
+                "text_sha256": {
+                  "$ref": "#/$defs/sha256"
+                }
+              },
+              "required": [
+                "text_sha256"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A location in one repository, for the role of the code there.",
+              "properties": {
+                "path": {
+                  "$ref": "#/$defs/path"
+                },
+                "repository": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "repository",
+                "path"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "type": "string"
+        },
+        "question": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "reference": {
+          "description": "Where the owner stated the answer, such as a clause of a contract.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "applies_to",
+        "question",
+        "answer",
+        "reason",
+        "reference"
+      ],
+      "then": {
+        "properties": {
+          "answer": {
+            "$ref": "#/$defs/role"
+          },
+          "question": {
+            "const": "role"
+          }
+        }
+      },
+      "type": "object"
+    },
+    "license": {
+      "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'.",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?$",
+      "type": "string"
+    },
+    "name": {
+      "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "type": "string"
+    },
+    "path": {
+      "description": "A relative POSIX path inside the snapshot, without '.' or '..' segments.",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.?(?:/|$))[^\\u0000]+$",
+      "type": "string"
+    },
+    "role": {
+      "description": "The role of the code a file covers: the project's own code, vendored third-party code compiled or linked into it, code whose role is unclear, or one of the roles that follow ORT's path-exclude reasons, namely build (BUILD_TOOL_OF), test (TEST_OF and TEST_TOOL_OF), docs (DOCUMENTATION_OF), example (EXAMPLE_OF), optional (OPTIONAL_COMPONENT_OF), and assets (DATA_FILE_OF).",
+      "enum": [
+        "project",
+        "vendored",
+        "build",
+        "test",
+        "docs",
+        "example",
+        "optional",
+        "assets",
+        "unclear"
+      ]
+    },
+    "sha256": {
+      "description": "A SHA-256 digest in lowercase hexadecimal.",
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "source": {
+      "additionalProperties": false,
+      "properties": {
+        "data_license": {
+          "description": "The license of the source's data, or NOASSERTION when it states none.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "url": {
+                "pattern": "^https://",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "sha256"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "vocabulary": {
+          "description": "Every value the source can give for a license.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "title",
+        "version",
+        "data_license",
+        "files",
+        "vocabulary"
+      ],
+      "type": "object"
+    },
+    "step": {
+      "additionalProperties": false,
+      "properties": {
+        "map": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Source vocabulary value to answer; '*' maps every value. An unmapped value is not an answer.",
+          "minProperties": 1,
+          "type": "object"
+        },
+        "source": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "source",
+        "map"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/savantenvs/license-classification/schemas/ruleset.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Everything that turns license evidence into a determination: the sources consulted, the authorities that answer each question, how answers combine, and the defaults its owner gives where no authority answers.",
+  "properties": {
+    "authorities": {
+      "additionalProperties": {
+        "$ref": "#/$defs/authority"
+      },
+      "description": "The questions asked of each license, by name, with their answers and the sources that answer them.",
+      "minProperties": 1,
+      "propertyNames": {
+        "not": {
+          "const": "role"
+        },
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "combination": {
+      "$ref": "#/$defs/combination"
+    },
+    "defaults": {
+      "description": "The ruleset owner's answers, each applying only where no authority answers; a default covering something an authority answers makes the ruleset invalid.",
+      "items": {
+        "$ref": "#/$defs/default"
+      },
+      "type": "array"
+    },
+    "name": {
+      "$ref": "#/$defs/name"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "sources": {
+      "additionalProperties": {
+        "$ref": "#/$defs/source"
+      },
+      "description": "The external sources, by name, each pinned to a version and to the checksums of its data files.",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "type": "object"
+    },
+    "version": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "version",
+    "sources",
+    "authorities",
+    "combination",
+    "defaults"
+  ],
+  "title": "Ruleset",
+  "type": "object"
+}

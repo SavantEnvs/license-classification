@@ -1,0 +1,241 @@
+"""Example documents shared by the tests."""
+
+from typing import Any
+
+SHA_A = "a" * 64
+SHA_B = "b" * 64
+COMMIT = "0123456789abcdef0123456789abcdef01234567"
+TREE = "89abcdef0123456789abcdef0123456789abcdef"
+
+
+def evidence() -> dict[str, Any]:
+    """Return a valid license evidence document."""
+    return {
+        "schema_version": 1,
+        "snapshot": {"repository": "https://github.com/example/project", "commit": COMMIT, "tree": TREE},
+        "files": [
+            {"path": "LICENSE", "sha256": SHA_A, "role": "project", "role_reason": "at the root of the tree"},
+            {
+                "path": "vendor/codec/LICENSE",
+                "sha256": SHA_B,
+                "role": "vendored",
+                "role_reason": "under vendor/, compiled by the top-level build",
+            },
+        ],
+        "findings": [
+            {
+                "path": "LICENSE",
+                "tool": {"name": "scancode-toolkit", "version": "33.0.0"},
+                "detections": [{"kind": "license", "expression": "MIT OR Apache-2.0", "scores": {"score": "100.0"}}],
+            },
+            {
+                "path": "vendor/codec/LICENSE",
+                "tool": {"name": "scancode-toolkit", "version": "33.0.0"},
+                "detections": [
+                    {"kind": "license", "expression": "LicenseRef-scancode-public-domain", "scores": {"matched_length": 12}},
+                    {"kind": "unknown", "text_sha256": SHA_A, "scores": {"score": "41.5"}},
+                ],
+            },
+        ],
+        "readings": [
+            {
+                "id": "r1",
+                "kind": "declared",
+                "statement": "The README says the two license files are alternatives.",
+                "files": ["LICENSE"],
+                "reader": {"kind": "person", "id": "reviewer@example.com"},
+                "date": "2026-12-01",
+                "supersedes": [],
+                "scope": ".",
+                "expression": "MIT OR Apache-2.0",
+            },
+            {
+                "id": "r2",
+                "kind": "role",
+                "statement": "vendor/codec is a bundled copy of another project.",
+                "files": ["vendor/codec/LICENSE"],
+                "reader": {"kind": "agent", "id": "reader-model"},
+                "date": "2026-12-02",
+                "supersedes": [],
+                "path": "vendor/codec",
+                "role": "vendored",
+            },
+            {
+                "id": "r3",
+                "kind": "note",
+                "statement": "The README repeats the dual license.",
+                "files": ["LICENSE"],
+                "reader": {"kind": "person", "id": "reviewer@example.com"},
+                "date": "2026-12-03",
+                "supersedes": ["r1"],
+            },
+        ],
+    }
+
+
+def ruleset() -> dict[str, Any]:
+    """Return a valid ruleset with no defaults on licenses."""
+    return {
+        "schema_version": 1,
+        "name": "reference",
+        "version": "1.0.0",
+        "sources": {
+            "spdx": {
+                "title": "SPDX License List",
+                "version": "3.29.0",
+                "data_license": "NOASSERTION",
+                "files": [{"url": "https://example.org/spdx/licenses.json", "sha256": SHA_A}],
+                "vocabulary": ["osi-approved", "listed"],
+            },
+            "scancode": {
+                "title": "ScanCode LicenseDB",
+                "version": "33.0.0",
+                "data_license": "CC-BY-4.0",
+                "files": [{"url": "https://example.org/scancode/index.json", "sha256": SHA_B}],
+                "vocabulary": ["Permissive", "Copyleft", "Copyleft Limited", "Public Domain", "Proprietary Free"],
+            },
+        },
+        "authorities": {
+            "open-source": {
+                "prompt": "Is {subject} an open-source license?",
+                "answers": ["yes", "no"],
+                "combining": "first-applicable",
+                "order": [
+                    {"source": "spdx", "map": {"osi-approved": "yes"}},
+                    {"source": "scancode", "map": {"Proprietary Free": "no", "*": "yes"}},
+                ],
+            },
+            "copyleft": {
+                "prompt": "How strong is the copyleft of {subject}?",
+                "answers": ["strong", "weak", "none", "public-domain"],
+                "combining": "first-applicable",
+                "ask_when": {"open-source": ["yes"]},
+                "order": [
+                    {
+                        "source": "scancode",
+                        "map": {
+                            "Copyleft": "strong",
+                            "Copyleft Limited": "weak",
+                            "Permissive": "none",
+                            "Public Domain": "public-domain",
+                        },
+                    }
+                ],
+            },
+        },
+        "combination": {
+            "classes": [
+                {"when": {"open-source": ["no"]}, "class": "non-open-source"},
+                {"when": {"copyleft": ["strong"]}, "class": "strong"},
+                {"when": {"copyleft": ["weak"]}, "class": "weak"},
+                {"when": {"copyleft": ["none", "public-domain"]}, "class": "permissive"},
+            ],
+            "ranking": ["non-open-source", "strong", "weak", "permissive"],
+            "exceptions": {"rule": "class_of_base_license", "reason": "an exception grants additional permissions"},
+            "and": "most-restrictive",
+            "or": "least-restrictive",
+            "roles_counted": ["project", "vendored", "assets"],
+            "published_keys": {"spdx_list": "spdx", "licenseref_prefixes": ["LicenseRef-scancode-"]},
+        },
+        "defaults": [
+            {
+                "id": "codec-text",
+                "applies_to": {"text_sha256": SHA_A},
+                "question": "open-source",
+                "answer": "yes",
+                "reason": "the text grants use, modification, and redistribution",
+                "reference": "contract section 4.2",
+            },
+            {
+                "id": "codec-role",
+                "applies_to": {"repository": "https://github.com/example/project", "path": "vendor/codec"},
+                "question": "role",
+                "answer": "vendored",
+                "reason": "the directory is a copy of an upstream codec",
+                "reference": "contract section 4.3",
+            },
+        ],
+    }
+
+
+def license_default(license_id: str, question: str = "copyleft", answer: str = "weak") -> dict[str, Any]:
+    """Return a default on a license."""
+    return {
+        "id": f"default-{license_id.replace(' ', '-')}",
+        "applies_to": {"license": license_id},
+        "question": question,
+        "answer": answer,
+        "reason": "no authority classifies it",
+        "reference": "contract section 5",
+    }
+
+
+def determination() -> dict[str, Any]:
+    """Return a valid, determined determination."""
+    roles: dict[str, dict[str, Any]] = {
+        r: {"counted": r in ("project", "vendored", "assets"), "paths": []}
+        for r in ("project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear")
+    }
+    roles["project"]["paths"] = ["LICENSE"]
+    return {
+        "schema_version": 1,
+        "ruleset": {"name": "reference", "version": "1.0.0", "sha256": SHA_A},
+        "evidence": {
+            "sha256": SHA_B,
+            "snapshot": {"repository": "https://github.com/example/project", "commit": COMMIT, "tree": TREE},
+        },
+        "licenses": [
+            {
+                "subject": {"kind": "license", "license": "MIT"},
+                "paths": ["LICENSE"],
+                "answers": {
+                    "open-source": {
+                        "answer": "yes",
+                        "decided_by": {
+                            "kind": "source",
+                            "source": "spdx",
+                            "version": "3.29.0",
+                            "value": "osi-approved",
+                            "map_key": "osi-approved",
+                        },
+                        "dissent": [],
+                    },
+                    "copyleft": {
+                        "answer": "none",
+                        "decided_by": {
+                            "kind": "source",
+                            "source": "scancode",
+                            "version": "33.0.0",
+                            "value": "Permissive",
+                            "map_key": "Permissive",
+                        },
+                        "dissent": [],
+                    },
+                },
+                "class": "permissive",
+            }
+        ],
+        "roles": roles,
+        "concluded": {"class": "permissive", "expression": "MIT"},
+        "status": "determined",
+        "open_items": [],
+    }
+
+
+def set_at(document: dict[str, Any], path: str, value: Any) -> dict[str, Any]:
+    """Set the value at a '/'-separated path in a document and return the document."""
+    *parents, last = path.split("/")
+    target: Any = document
+    for part in parents:
+        target = child(target, part)
+    target[_key(last)] = value
+    return document
+
+
+def child(target: Any, part: str) -> Any:
+    """Return the element of a JSON array or object named by one path segment."""
+    return target[_key(part)]
+
+
+def _key(part: str) -> str | int:
+    return int(part) if part.isdigit() else part

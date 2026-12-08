@@ -1,0 +1,542 @@
+{
+  "$defs": {
+    "answer": {
+      "additionalProperties": false,
+      "else": {
+        "properties": {
+          "decided_by": {
+            "not": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "answer": {
+            "type": "null"
+          }
+        }
+      },
+      "properties": {
+        "answer": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "decided_by": {
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "source"
+                    },
+                    "map_key": {
+                      "description": "The mapping entry used: the value itself, or '*'.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "source": {
+                      "$ref": "#/$defs/name"
+                    },
+                    "value": {
+                      "description": "The value the source gives for the license.",
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "version": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "source",
+                    "version",
+                    "value",
+                    "map_key"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "default": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "kind": {
+                      "const": "default"
+                    },
+                    "reference": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "default",
+                    "reference"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dissent": {
+          "description": "Later sources in the order whose answer differs from the decided one, in procedure order.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "answer": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source": {
+                "$ref": "#/$defs/name"
+              },
+              "value": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "version": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "source",
+              "version",
+              "value",
+              "answer"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "answer",
+        "decided_by",
+        "dissent"
+      ],
+      "then": {
+        "properties": {
+          "decided_by": {
+            "type": "null"
+          }
+        }
+      },
+      "type": "object"
+    },
+    "expression": {
+      "description": "An SPDX license expression over SPDX identifiers and LicenseRef-scancode-<key> names.",
+      "minLength": 1,
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+() -]+$",
+      "type": "string"
+    },
+    "license": {
+      "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'.",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?$",
+      "type": "string"
+    },
+    "name": {
+      "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "type": "string"
+    },
+    "open_item": {
+      "additionalProperties": false,
+      "description": "Something the ruleset leaves open, phrased as a question its owner can answer with a default.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "license",
+            "text",
+            "role"
+          ]
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "question": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "subject": {
+          "description": "The license, the text's SHA-256 digest, or the path.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "topic": {
+          "description": "The procedure question left open, or 'role'.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "subject",
+        "topic",
+        "paths",
+        "question"
+      ],
+      "type": "object"
+    },
+    "path": {
+      "description": "A relative POSIX path inside the snapshot, without '.' or '..' segments.",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.?(?:/|$))[^\\u0000]+$",
+      "type": "string"
+    },
+    "role": {
+      "description": "The role of the code a file covers: the project's own code, vendored third-party code compiled or linked into it, code whose role is unclear, or one of the roles that follow ORT's path-exclude reasons, namely build (BUILD_TOOL_OF), test (TEST_OF and TEST_TOOL_OF), docs (DOCUMENTATION_OF), example (EXAMPLE_OF), optional (OPTIONAL_COMPONENT_OF), and assets (DATA_FILE_OF).",
+      "enum": [
+        "project",
+        "vendored",
+        "build",
+        "test",
+        "docs",
+        "example",
+        "optional",
+        "assets",
+        "unclear"
+      ]
+    },
+    "role_result": {
+      "additionalProperties": false,
+      "properties": {
+        "counted": {
+          "type": "boolean"
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "counted",
+        "paths"
+      ],
+      "type": "object"
+    },
+    "sha256": {
+      "description": "A SHA-256 digest in lowercase hexadecimal.",
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "snapshot": {
+      "additionalProperties": false,
+      "description": "The source tree at one commit.",
+      "properties": {
+        "commit": {
+          "description": "The git commit id.",
+          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$",
+          "type": "string"
+        },
+        "repository": {
+          "description": "The repository the commit belongs to.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "tree": {
+          "description": "The git tree object id of the tree that was scanned: for a git checkout, that of '<commit>^{tree}'; for a plain directory, the id 'git write-tree' gives for it with a temporary index.",
+          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "commit",
+        "tree"
+      ],
+      "type": "object"
+    },
+    "subject": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "license"
+            },
+            "license": {
+              "$ref": "#/$defs/license"
+            }
+          },
+          "required": [
+            "kind",
+            "license"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "text"
+            },
+            "text_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "kind",
+            "text_sha256"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "subject_result": {
+      "additionalProperties": false,
+      "description": "The answers for one license or unknown text found in the evidence.",
+      "properties": {
+        "answers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/answer"
+          },
+          "description": "The answer to each question asked of the subject.",
+          "type": "object"
+        },
+        "class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "paths": {
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "subject": {
+          "$ref": "#/$defs/subject"
+        }
+      },
+      "required": [
+        "subject",
+        "paths",
+        "answers",
+        "class"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/savantenvs/license-classification/schemas/determination.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "else": {
+        "properties": {
+          "concluded": {
+            "properties": {
+              "class": {
+                "type": "null"
+              },
+              "expression": {
+                "type": "null"
+              }
+            }
+          },
+          "open_items": {
+            "minItems": 1
+          }
+        }
+      },
+      "if": {
+        "properties": {
+          "status": {
+            "const": "determined"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "concluded": {
+            "properties": {
+              "class": {
+                "type": "string"
+              },
+              "expression": {
+                "type": "string"
+              }
+            }
+          },
+          "open_items": {
+            "maxItems": 0
+          }
+        }
+      }
+    }
+  ],
+  "description": "The result of applying one ruleset to one license evidence document.",
+  "properties": {
+    "concluded": {
+      "additionalProperties": false,
+      "description": "The concluded license, in SPDX 3.0's sense: the expression and class the ruleset concludes for the snapshot.",
+      "properties": {
+        "class": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "expression": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/expression"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "class",
+        "expression"
+      ],
+      "type": "object"
+    },
+    "evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "sha256": {
+          "description": "The SHA-256 digest of the evidence in canonical form.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "snapshot": {
+          "$ref": "#/$defs/snapshot"
+        }
+      },
+      "required": [
+        "sha256",
+        "snapshot"
+      ],
+      "type": "object"
+    },
+    "licenses": {
+      "items": {
+        "$ref": "#/$defs/subject_result"
+      },
+      "type": "array"
+    },
+    "open_items": {
+      "items": {
+        "$ref": "#/$defs/open_item"
+      },
+      "type": "array"
+    },
+    "roles": {
+      "additionalProperties": false,
+      "properties": {
+        "assets": {
+          "$ref": "#/$defs/role_result"
+        },
+        "build": {
+          "$ref": "#/$defs/role_result"
+        },
+        "docs": {
+          "$ref": "#/$defs/role_result"
+        },
+        "example": {
+          "$ref": "#/$defs/role_result"
+        },
+        "optional": {
+          "$ref": "#/$defs/role_result"
+        },
+        "project": {
+          "$ref": "#/$defs/role_result"
+        },
+        "test": {
+          "$ref": "#/$defs/role_result"
+        },
+        "unclear": {
+          "$ref": "#/$defs/role_result"
+        },
+        "vendored": {
+          "$ref": "#/$defs/role_result"
+        }
+      },
+      "required": [
+        "project",
+        "vendored",
+        "build",
+        "test",
+        "docs",
+        "example",
+        "optional",
+        "assets",
+        "unclear"
+      ],
+      "type": "object"
+    },
+    "ruleset": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "sha256": {
+          "description": "The SHA-256 digest of the ruleset in canonical form.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "status": {
+      "enum": [
+        "determined",
+        "undetermined"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "ruleset",
+    "evidence",
+    "licenses",
+    "roles",
+    "concluded",
+    "status",
+    "open_items"
+  ],
+  "title": "License determination",
+  "type": "object"
+}

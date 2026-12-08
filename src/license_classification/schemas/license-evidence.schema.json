@@ -1,0 +1,362 @@
+{
+  "$defs": {
+    "detection": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Text the tool matched to a published license.",
+          "properties": {
+            "expression": {
+              "$ref": "#/$defs/expression"
+            },
+            "kind": {
+              "const": "license"
+            },
+            "scores": {
+              "$ref": "#/$defs/scores"
+            }
+          },
+          "required": [
+            "kind",
+            "expression",
+            "scores"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "description": "Text that looks like a license but matches no published one, named only by its hash.",
+          "properties": {
+            "kind": {
+              "const": "unknown"
+            },
+            "scores": {
+              "$ref": "#/$defs/scores"
+            },
+            "text_sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "kind",
+            "text_sha256",
+            "scores"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "expression": {
+      "description": "An SPDX license expression over SPDX identifiers and LicenseRef-scancode-<key> names.",
+      "minLength": 1,
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+() -]+$",
+      "type": "string"
+    },
+    "file": {
+      "additionalProperties": false,
+      "description": "A license-relevant file and the role of the code it covers.",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "role": {
+          "$ref": "#/$defs/role"
+        },
+        "role_reason": {
+          "description": "Why the file has this role, for example the location or build rule it was inferred from.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "sha256": {
+          "description": "The SHA-256 digest of the file's bytes.",
+          "pattern": "^[0-9a-f]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "sha256",
+        "role",
+        "role_reason"
+      ],
+      "type": "object"
+    },
+    "finding": {
+      "additionalProperties": false,
+      "description": "The raw output of one tool for one file.",
+      "properties": {
+        "detections": {
+          "items": {
+            "$ref": "#/$defs/detection"
+          },
+          "type": "array"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "tool": {
+          "$ref": "#/$defs/tool"
+        }
+      },
+      "required": [
+        "path",
+        "tool",
+        "detections"
+      ],
+      "type": "object"
+    },
+    "name": {
+      "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "type": "string"
+    },
+    "path": {
+      "description": "A relative POSIX path inside the snapshot, without '.' or '..' segments.",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.?(?:/|$))[^\\u0000]+$",
+      "type": "string"
+    },
+    "reading": {
+      "description": "What a reader established from the files where the tools could not.",
+      "oneOf": [
+        {
+          "description": "A location holds code of the given role.",
+          "properties": {
+            "kind": {
+              "const": "role"
+            },
+            "path": {
+              "$ref": "#/$defs/path"
+            },
+            "role": {
+              "$ref": "#/$defs/role"
+            }
+          },
+          "required": [
+            "path",
+            "role"
+          ]
+        },
+        {
+          "description": "The declared license of a scope, in SPDX 3.0's sense: the license the project states for it, where '.' is the whole snapshot.",
+          "properties": {
+            "expression": {
+              "$ref": "#/$defs/expression"
+            },
+            "kind": {
+              "const": "declared"
+            },
+            "scope": {
+              "anyOf": [
+                {
+                  "const": "."
+                },
+                {
+                  "$ref": "#/$defs/path"
+                }
+              ]
+            }
+          },
+          "required": [
+            "scope",
+            "expression"
+          ]
+        },
+        {
+          "description": "A statement with no structured content.",
+          "properties": {
+            "kind": {
+              "const": "note"
+            }
+          }
+        }
+      ],
+      "properties": {
+        "date": {
+          "format": "date",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9._-]+$",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "role",
+            "declared",
+            "note"
+          ]
+        },
+        "reader": {
+          "additionalProperties": false,
+          "properties": {
+            "id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "enum": [
+                "person",
+                "agent"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "id"
+          ],
+          "type": "object"
+        },
+        "statement": {
+          "description": "What the project says about itself, in the reader's words.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "supersedes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "statement",
+        "files",
+        "reader",
+        "date",
+        "supersedes"
+      ],
+      "type": "object",
+      "unevaluatedProperties": false
+    },
+    "role": {
+      "description": "The role of the code a file covers: the project's own code, vendored third-party code compiled or linked into it, code whose role is unclear, or one of the roles that follow ORT's path-exclude reasons, namely build (BUILD_TOOL_OF), test (TEST_OF and TEST_TOOL_OF), docs (DOCUMENTATION_OF), example (EXAMPLE_OF), optional (OPTIONAL_COMPONENT_OF), and assets (DATA_FILE_OF).",
+      "enum": [
+        "project",
+        "vendored",
+        "build",
+        "test",
+        "docs",
+        "example",
+        "optional",
+        "assets",
+        "unclear"
+      ]
+    },
+    "scores": {
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "integer"
+          },
+          {
+            "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?$",
+            "type": "string"
+          }
+        ]
+      },
+      "description": "The tool's raw scores, as integers or as decimal strings.",
+      "type": "object"
+    },
+    "sha256": {
+      "description": "A SHA-256 digest in lowercase hexadecimal.",
+      "pattern": "^[0-9a-f]{64}$",
+      "type": "string"
+    },
+    "snapshot": {
+      "additionalProperties": false,
+      "description": "The source tree at one commit.",
+      "properties": {
+        "commit": {
+          "description": "The git commit id.",
+          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$",
+          "type": "string"
+        },
+        "repository": {
+          "description": "The repository the commit belongs to.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "tree": {
+          "description": "The git tree object id of the tree that was scanned: for a git checkout, that of '<commit>^{tree}'; for a plain directory, the id 'git write-tree' gives for it with a temporary index.",
+          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "repository",
+        "commit",
+        "tree"
+      ],
+      "type": "object"
+    },
+    "tool": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    }
+  },
+  "$id": "https://github.com/savantenvs/license-classification/schemas/license-evidence.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot and the versions of the scanning tools.",
+  "properties": {
+    "files": {
+      "items": {
+        "$ref": "#/$defs/file"
+      },
+      "type": "array"
+    },
+    "findings": {
+      "items": {
+        "$ref": "#/$defs/finding"
+      },
+      "type": "array"
+    },
+    "readings": {
+      "items": {
+        "$ref": "#/$defs/reading"
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "snapshot": {
+      "$ref": "#/$defs/snapshot"
+    }
+  },
+  "required": [
+    "schema_version",
+    "snapshot",
+    "files",
+    "findings",
+    "readings"
+  ],
+  "title": "License evidence",
+  "type": "object"
+}

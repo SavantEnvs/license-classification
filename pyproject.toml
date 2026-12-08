@@ -1,0 +1,47 @@
+[project]
+name = "license-classification"
+version = "0.1.0"
+description = "Extracts license evidence from a source snapshot and classifies it by applying a ruleset."
+requires-python = ">=3.11"
+dependencies = [
+    "jsonschema>=4.18",
+    "license-expression>=30.3",
+]
+
+[project.optional-dependencies]
+scan = [
+    "scancode-toolkit==33.0.0",
+]
+
+[project.scripts]
+license-classification = "license_classification.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/license_classification"]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.13",
+    "pyright>=1.1.390",
+    "pytest>=8.3",
+    "types-jsonschema>=4.23",
+]
+
+[tool.mypy]
+strict = true
+python_version = "3.11"
+files = ["src", "tests"]
+mypy_path = "src:stubs"
+
+[tool.pyright]
+typeCheckingMode = "strict"
+pythonVersion = "3.11"
+include = ["src", "tests"]
+stubPath = "stubs"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

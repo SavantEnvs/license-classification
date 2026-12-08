@@ -1,0 +1,253 @@
+import copy
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+from jsonschema import Draft202012Validator
+
+from license_classification import canonical, determination, evidence, ruleset, schema
+from tests import helpers
+
+Mutation = Callable[[dict[str, Any]], None]
+
+
+@pytest.mark.parametrize("name", schema.SCHEMA_NAMES)
+def test_schema_is_a_valid_draft_2020_12_schema(name: schema.SchemaName) -> None:
+    Draft202012Validator.check_schema(schema.schema(name))
+    assert schema.schema(name)["$schema"] == "https://json-schema.org/draft/2020-12/schema"
+    assert schema.schema(name)["properties"]["schema_version"] == {"const": 1}
+
+
+def test_shared_definitions_are_identical_across_schemas() -> None:
+    seen: dict[str, Any] = {}
+    for name in schema.SCHEMA_NAMES:
+        for key, definition in schema.schema(name)["$defs"].items():
+            assert seen.setdefault(key, definition) == definition, key
+
+
+def test_schemas_ship_in_canonical_form() -> None:
+    directory = Path(schema.__file__).parent / "schemas"
+    paths = sorted(directory.glob("*.schema.json"))
+    assert [p.name for p in paths] == sorted(f"{n}.schema.json" for n in schema.SCHEMA_NAMES)
+    for path in paths:
+        assert canonical.is_canonical(path.read_bytes()), path.name
+
+
+@pytest.mark.parametrize(
+    ("name", "document"),
+    [
+        ("license-evidence", helpers.evidence()),
+        ("ruleset", helpers.ruleset()),
+        ("determination", helpers.determination()),
+    ],
+)
+def test_examples_are_valid(name: schema.SchemaName, document: dict[str, Any]) -> None:
+    assert schema.problems(name, document) == []
+
+
+def _set(path: str, value: Any) -> Mutation:
+    def mutate(document: dict[str, Any]) -> None:
+        helpers.set_at(document, path, value)
+
+    return mutate
+
+
+def _delete(path: str) -> Mutation:
+    def mutate(document: dict[str, Any]) -> None:
+        *parents, last = path.split("/")
+        target: Any = document
+        for part in parents:
+            target = helpers.child(target, part)
+        del target[last]
+
+    return mutate
+
+
+EVIDENCE_INVALID: dict[str, Mutation] = {
+    "missing schema_version": _delete("schema_version"),
+    "wrong schema_version": _set("schema_version", 2),
+    "short commit": _set("snapshot/commit", "abc123"),
+    "unknown role": _set("files/0/role", "library"),
+    "missing role_reason": _delete("files/0/role_reason"),
+    "absolute path": _set("files/0/path", "/LICENSE"),
+    "dot-dot path": _set("files/0/path", "a/../LICENSE"),
+    "dot path": _set("files/0/path", "./LICENSE"),
+    "trailing slash": _set("files/0/path", "vendor/"),
+    "uppercase digest": _set("files/0/sha256", "A" * 64),
+    "invented LicenseRef": _set("findings/0/detections/0/expression", "MIT OR LicenseRef-judged-custom"),
+    "DocumentRef": _set("findings/0/detections/0/expression", "DocumentRef-x:LicenseRef-y"),
+    "unknown without hash": _delete("findings/1/detections/1/text_sha256"),
+    "unknown with a name": _set("findings/1/detections/1/expression", "MIT"),
+    "float score": _set("findings/0/detections/0/scores/score", 99.5),
+    "non-decimal score": _set("findings/0/detections/0/scores/score", "high"),
+    "reader kind": _set("readings/0/reader/kind", "model"),
+    "bad date": _set("readings/0/date", "2026-13-01"),
+    "reading cites no files": _set("readings/0/files", []),
+    "role reading without role": _delete("readings/1/role"),
+    "note reading with role fields": _set("readings/2/role", "vendored"),
+    "unknown reading kind": _set("readings/2/kind", "judgement"),
+    "reading kind expression": _set("readings/0/kind", "expression"),
+    "extra top-level field": _set("license", "MIT"),
+}
+
+
+@pytest.mark.parametrize("mutation", EVIDENCE_INVALID.values(), ids=EVIDENCE_INVALID.keys())
+def test_invalid_evidence_is_rejected(mutation: Mutation) -> None:
+    document = helpers.evidence()
+    mutation(document)
+    assert schema.problems("license-evidence", document) != []
+
+
+EVIDENCE_INCONSISTENT: dict[str, Mutation] = {
+    "duplicate file": lambda d: d["files"].append(copy.deepcopy(d["files"][0])),
+    "finding for an unlisted file": _set("findings/0/path", "COPYING"),
+    "second finding of one tool": lambda d: d["findings"].append(copy.deepcopy(d["findings"][0])),
+    "malformed expression": _set("findings/0/detections/0/expression", "MIT AND"),
+    "duplicate reading id": _set("readings/1/id", "r1"),
+    "supersedes a later reading": _set("readings/0/supersedes", ["r2"]),
+    "supersedes a newer reading": _set("readings/2/date", "2026-11-30"),
+}
+
+
+@pytest.mark.parametrize("mutation", EVIDENCE_INCONSISTENT.values(), ids=EVIDENCE_INCONSISTENT.keys())
+def test_inconsistent_evidence_is_rejected(mutation: Mutation) -> None:
+    document = helpers.evidence()
+    mutation(document)
+    assert schema.problems("license-evidence", document) == []
+    assert evidence.consistency_problems(document) != []
+
+
+def test_evidence_reads_and_writes_canonically(tmp_path: Path) -> None:
+    document = helpers.evidence()
+    document["files"].reverse()
+    path = tmp_path / "license-evidence.json"
+    path.write_text(json.dumps(document))
+    loaded = evidence.read(path)
+    assert evidence.Evidence.from_json(loaded.to_json()).to_json() == loaded.to_json()
+    loaded.write(tmp_path / "out.json")
+    assert canonical.is_canonical((tmp_path / "out.json").read_bytes())
+    assert loaded.to_json()["files"][0]["path"] == "LICENSE"
+    assert loaded.sha256() == canonical.sha256(helpers.evidence())
+
+
+def test_evidence_read_reports_inconsistency(tmp_path: Path) -> None:
+    document = helpers.evidence()
+    document["findings"][0]["path"] = "COPYING"
+    path = tmp_path / "license-evidence.json"
+    path.write_text(json.dumps(document))
+    with pytest.raises(schema.DocumentError) as raised:
+        evidence.read(path)
+    assert any("COPYING" in p for p in raised.value.problems)
+
+
+RULESET_INVALID: dict[str, Mutation] = {
+    "unknown combining algorithm": _set("authorities/copyleft/combining", "deny-overrides"),
+    "question named role": lambda d: d["authorities"].update({"role": d["authorities"]["copyleft"]}),
+    "prompt without subject": _set("authorities/copyleft/prompt", "How strong is the copyleft?"),
+    "and algorithm": _set("combination/and", "stricter"),
+    "exception rule": _set("combination/exceptions/rule", "ignore"),
+    "source without files": _set("sources/spdx/files", []),
+    "plain http url": _set("sources/spdx/files/0/url", "http://example.org/x"),
+    "role default on a license question": _set("defaults/1/question", "copyleft"),
+    "role default with a non-role answer": _set("defaults/1/answer", "weak"),
+    "license default on the role question": lambda d: d["defaults"].append(
+        helpers.license_default("MIT", "role", "project")
+    ),
+    "default on an invented LicenseRef": lambda d: d["defaults"].append(
+        helpers.license_default("LicenseRef-judged-custom")
+    ),
+    "default on an expression": lambda d: d["defaults"].append(helpers.license_default("MIT OR Apache-2.0")),
+    "missing defaults": _delete("defaults"),
+    "hardcoded public domain class": _set("combination/public_domain", "permissive"),
+}
+
+
+@pytest.mark.parametrize("mutation", RULESET_INVALID.values(), ids=RULESET_INVALID.keys())
+def test_invalid_ruleset_is_rejected(mutation: Mutation) -> None:
+    document = helpers.ruleset()
+    mutation(document)
+    assert schema.problems("ruleset", document) != []
+
+
+def test_ruleset_round_trips() -> None:
+    document = helpers.ruleset()
+    assert ruleset.Ruleset.from_json(document).to_json() == document
+
+
+DETERMINATION_INVALID: dict[str, Mutation] = {
+    "determined with an open item": _set(
+        "open_items",
+        [{"kind": "role", "subject": "vendor", "topic": "role", "paths": [], "question": "What role has vendor?"}],
+    ),
+    "determined without a class": _set("concluded/class", None),
+    "undetermined with no open items": _set("status", "undetermined"),
+    "answer without its decider": _set("licenses/0/answers/copyleft/decided_by", None),
+    "open answer with a decider": _set("licenses/0/answers/copyleft/answer", None),
+    "missing role": _delete("roles/unclear"),
+    "ruleset without digest": _delete("ruleset/sha256"),
+    "project instead of concluded": lambda d: d.update({"project": d.pop("concluded")}),
+    "decided by a gap filler": _set(
+        "licenses/0/answers/copyleft/decided_by", {"kind": "gap_filler", "gap_filler": "x", "reference": "y"}
+    ),
+}
+
+
+@pytest.mark.parametrize("mutation", DETERMINATION_INVALID.values(), ids=DETERMINATION_INVALID.keys())
+def test_invalid_determination_is_rejected(mutation: Mutation) -> None:
+    document = helpers.determination()
+    mutation(document)
+    assert schema.problems("determination", document) != []
+
+
+@pytest.mark.parametrize("role", ["example", "optional"])
+def test_ort_roles_are_accepted(role: str) -> None:
+    document = helpers.evidence()
+    document["files"][1]["role"] = role
+    assert schema.problems("license-evidence", document) == []
+
+
+def test_decided_by_a_default_is_valid() -> None:
+    document = helpers.determination()
+    document["licenses"][0]["answers"]["copyleft"]["decided_by"] = {
+        "kind": "default",
+        "default": "codec-text",
+        "reference": "contract section 4.2",
+    }
+    assert schema.problems("determination", document) == []
+
+
+def test_undetermined_example_is_valid() -> None:
+    document = helpers.determination()
+    document["status"] = "undetermined"
+    document["concluded"] = {"class": None, "expression": None}
+    document["licenses"][0]["answers"]["copyleft"] = {"answer": None, "decided_by": None, "dissent": []}
+    document["open_items"] = [
+        {
+            "kind": "text",
+            "subject": helpers.SHA_A,
+            "topic": "open-source",
+            "paths": ["vendor/codec/LICENSE"],
+            "question": f"Is the text {helpers.SHA_A} in vendor/codec/LICENSE an open-source license?",
+        }
+    ]
+    assert schema.problems("determination", document) == []
+
+
+def test_determination_is_byte_identical_for_reordered_input(tmp_path: Path) -> None:
+    document = helpers.determination()
+    second = copy.deepcopy(document["licenses"][0])
+    second["subject"] = {"kind": "text", "text_sha256": helpers.SHA_A}
+    document["licenses"].append(second)
+    document["roles"]["project"]["paths"] = ["b", "a"]
+    first = determination.Determination.from_json(document)
+    document["licenses"].reverse()
+    document["roles"]["project"]["paths"] = ["a", "b"]
+    reordered = determination.Determination.from_json(document)
+    first.write(tmp_path / "1.json")
+    reordered.write(tmp_path / "2.json")
+    assert (tmp_path / "1.json").read_bytes() == (tmp_path / "2.json").read_bytes()
+    assert determination.read(tmp_path / "1.json") == determination.Determination.from_json(
+        canonical.loads((tmp_path / "1.json").read_bytes())
+    )
