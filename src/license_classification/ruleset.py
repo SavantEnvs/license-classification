@@ -332,6 +332,20 @@ def _conditions_problems(where: str, ruleset: Ruleset, when: Mapping[str, tuple[
     return found
 
 
+def _depends_on(ruleset: Ruleset, question: str, target: str, seen: set[str]) -> bool:
+    authority = ruleset.authorities.get(question)
+    if authority is None or authority.ask_when is None:
+        return False
+    for gate in authority.ask_when:
+        if gate == target:
+            return True
+        if gate not in seen:
+            seen.add(gate)
+            if _depends_on(ruleset, gate, target, seen):
+                return True
+    return False
+
+
 def _combination_problems(ruleset: Ruleset) -> list[str]:
     found: list[str] = []
     combination = ruleset.combination
@@ -340,6 +354,8 @@ def _combination_problems(ruleset: Ruleset) -> list[str]:
             where = f"/{AUTHORITIES}/{name}/ask_when"
             if name in authority.ask_when:
                 found.append(f"{where}: a question cannot depend on itself")
+            elif _depends_on(ruleset, name, name, set()):
+                found.append(f"{where}: {name!r} depends on itself through other questions")
             found.extend(_conditions_problems(where, ruleset, authority.ask_when))
     for index, rule in enumerate(combination.classes):
         where = f"/combination/classes/{index}"

@@ -106,6 +106,10 @@ INCONSISTENT: dict[str, tuple[dict[str, Any], str]] = {
     "map to a non-answer": (_mutated("authorities/copyleft/order/0/map", {"Copyleft": "maximal"}), "not an answer"),
     "class outside ranking": (_mutated("combination/ranking", ["non-open-source", "strong", "permissive"]), "ranking"),
     "unknown ask_when question": (_mutated("authorities/copyleft/ask_when", {"kind": ["x"]}), "unknown question"),
+    "ask_when cycle": (
+        _mutated("authorities/open-source/ask_when", {"copyleft": ["strong"]}),
+        "depends on itself through other questions",
+    ),
     "unknown spdx list": (_mutated("combination/published_keys", {"spdx_list": "fsf", "licenseref_prefixes": []}), "fsf"),
     "default on an unknown question": (
         _mutated("defaults/0", {**helpers.ruleset()["defaults"][0], "question": "kind"}),
@@ -164,7 +168,7 @@ def test_cli_validate_exit_status(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 @pytest.mark.parametrize(
     "argv",
-    [["scan", ".", "--commit", helpers.COMMIT], ["determine", "e.json", "--ruleset", "r.json"], ["review", "e.json"]],
+    [["scan", ".", "--commit", helpers.COMMIT], ["review", "e.json"]],
 )
 def test_unimplemented_commands_exit_2(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(argv) == 2
