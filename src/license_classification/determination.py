@@ -7,6 +7,7 @@ from typing import Any, Literal, TypeAlias
 
 from license_classification import canonical, schema
 from license_classification.evidence import ROLES, Role, Snapshot
+from license_classification.ruleset import Walk
 
 SCHEMA_VERSION = 1
 
@@ -112,19 +113,24 @@ class Dissent:
 
 @dataclass(frozen=True)
 class Answer:
-    """The answer to one question for one subject; answer and decided_by are both None when it is open."""
+    """The answer to one question for one subject; answer and decided_by are both None when it is open. For a license
+    with an exception, walk names the walk that produced the answer: 'pair' or 'base'."""
 
     answer: str | None
     decided_by: Decision | None
     dissent: tuple[Dissent, ...]
+    walk: Walk | None = None
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form, with dissent in the authority's order."""
-        return {
+        data: dict[str, Any] = {
             "answer": self.answer,
             "decided_by": None if self.decided_by is None else self.decided_by.to_json(),
             "dissent": [d.to_json() for d in self.dissent],
         }
+        if self.walk is not None:
+            data["walk"] = self.walk
+        return data
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Answer":
@@ -134,6 +140,7 @@ class Answer:
             answer=data["answer"],
             decided_by=None if decided_by is None else decision_from_json(decided_by),
             dissent=tuple(Dissent.from_json(d) for d in data["dissent"]),
+            walk=data.get("walk"),
         )
 
 

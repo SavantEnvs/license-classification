@@ -107,7 +107,7 @@ def ruleset() -> dict[str, Any]:
                 {"when": {"copyleft": ["none"]}, "class": "permissive"},
             ],
             "ranking": ["non-open-source", "strong", "weak", "permissive"],
-            "exceptions": {"rule": "class_of_base_license", "reason": "an exception grants additional permissions"},
+            "exceptions": {"walks": ["pair", "base"], "reason": "an exception grants additional permissions"},
             "and": "most-restrictive",
             "or": "least-restrictive",
             "roles_counted": ["project", "vendored", "assets"],
@@ -260,6 +260,8 @@ def _pair_takes_base_class(result: dict[str, Any]) -> None:
     entry = subject(result, GPL_CLASSPATH)
     assert entry["class"] == "strong"
     assert entry["answers"]["open-source"]["decided_by"] == by_source("spdx", "osi-approved")
+    assert {q: a["walk"] for q, a in entry["answers"].items()} == {"open-source": "base", "copyleft": "base"}
+    assert "walk" not in subject(result, "MIT")["answers"]["open-source"]
 
 
 def _open_question(result: dict[str, Any]) -> None:
@@ -334,16 +336,10 @@ CASES: dict[str, Case] = {
         concluded=("permissive", "LicenseRef-scancode-custom"),
         check=_decided_by_defaults,
     ),
-    "an exception takes the class of its base license": Case(
-        files={"LICENSE": ("project", [GPL_CLASSPATH])},
-        concluded=("strong", GPL_CLASSPATH),
+    "a pair no source lists takes the answers for its base license": Case(
+        files={"LICENSE": ("project", [GPL_CLASSPATH, "MIT"])},
+        concluded=("strong", f"{GPL_CLASSPATH} AND MIT"),
         check=_pair_takes_base_class,
-    ),
-    "a pair is classified by itself under per_pair": Case(
-        files={"LICENSE": ("project", [GPL_CLASSPATH])},
-        edit=edit(("combination/exceptions/rule", "per_pair")),
-        concluded=(None, None),
-        open_items=[("license", GPL_CLASSPATH, "open-source")],
     ),
     "OR takes the least restrictive class": Case(
         files={"LICENSE": ("project", ["MIT OR GPL-2.0-only"])},
@@ -590,6 +586,107 @@ def test_same_evidence_reinterpreted_under_another_authority_order() -> None:
     assert run(files, fsf_first, entries)["concluded"]["class"] == "non-open-source"
 
 
+GCC_RUNTIME = "GPL-3.0-only WITH GCC-exception-3.1"
+WALK_ENTRIES: dict[tuple[str, str], str] = {
+    ("spdx", "GPL-2.0-only"): "osi-approved",
+    ("scancode", "GPL-2.0-only"): "Copyleft",
+    ("scancode", GPL_CLASSPATH): "Copyleft Limited",
+    ("spdx", "GPL-3.0-only"): "osi-approved",
+    ("scancode", GCC_RUNTIME): "Copyleft Limited",
+}
+Answers = dict[str, tuple[str | None, str | None]]
+WALK_POLICIES: dict[str, tuple[list[str], Answers, Answers]] = {
+    "pair": (["pair"], {"open-source": (None, None)}, {"open-source": (None, None)}),
+    "base": (
+        ["base"],
+        {"open-source": ("yes", "base"), "copyleft": ("strong", "base")},
+        {"open-source": ("yes", "base"), "copyleft": (None, None)},
+    ),
+    "pair then base": (
+        ["pair", "base"],
+        {"open-source": ("yes", "base"), "copyleft": ("weak", "pair")},
+        {"open-source": ("yes", "base"), "copyleft": ("weak", "pair")},
+    ),
+    "base then pair": (
+        ["base", "pair"],
+        {"open-source": ("yes", "base"), "copyleft": ("strong", "base")},
+        {"open-source": ("yes", "base"), "copyleft": ("weak", "pair")},
+    ),
+}
+
+
+def _answers(result: dict[str, Any], name: str) -> Answers:
+    return {q: (a["answer"], a.get("walk")) for q, a in subject(result, name)["answers"].items()}
+
+
+@pytest.mark.parametrize(("walks", "classpath", "gcc"), WALK_POLICIES.values(), ids=WALK_POLICIES.keys())
+def test_exception_walks(walks: list[str], classpath: Answers, gcc: Answers) -> None:
+    document = ruleset()
+    document["combination"]["exceptions"]["walks"] = walks
+    result = run(evidence({"LICENSE": ("project", [GPL_CLASSPATH, GCC_RUNTIME])}), document, WALK_ENTRIES)
+    assert _answers(result, GPL_CLASSPATH) == classpath
+    assert _answers(result, GCC_RUNTIME) == gcc
+
+
+def test_dissent_comes_from_the_walk_that_answers() -> None:
+    entries = {**WALK_ENTRIES, ("spdx", GPL_CLASSPATH): "listed", ("fsf", GPL_CLASSPATH): "libre"}
+    result = run(evidence({"LICENSE": ("project", [GPL_CLASSPATH])}), ruleset(), entries)
+    answer = subject(result, GPL_CLASSPATH)["answers"]["open-source"]
+    assert (answer["answer"], answer["walk"], answer["decided_by"]) == ("yes", "pair", by_source("fsf", "libre"))
+    assert answer["dissent"] == [{"source": "scancode", "version": "scancode-1", "value": "Copyleft Limited", "answer": None}]
+
+
+ON_PAIR = default({"license": GPL_CLASSPATH}, "open-source", "no", id="on-pair")
+ON_BASE = default({"license": "GPL-2.0-only"}, "open-source", "no", id="on-base")
+BASE_ANSWERS = {("spdx", "GPL-2.0-only"): "osi-approved"}
+PAIR_ANSWERS = {("scancode", GPL_CLASSPATH): "Permissive"}
+WalkDefaults = tuple[list[str], dict[tuple[str, str], str], list[dict[str, Any]], tuple[str | None, ...]]
+DEFAULTS_IN_WALKS: dict[str, WalkDefaults] = {
+    "a default on the pair decides before the base walk": (
+        ["pair", "base"], BASE_ANSWERS, [ON_PAIR], ("no", "pair", "on-pair")
+    ),
+    "the base walk decides before a default on the pair": (
+        ["base", "pair"], BASE_ANSWERS, [ON_PAIR], ("yes", "base", "spdx")
+    ),
+    "a default on the pair is not consulted without a pair walk": (
+        ["base"], {}, [ON_PAIR], (None, None, None)
+    ),
+    "a default on the base license decides after the pair walk": (
+        ["pair", "base"], {}, [ON_BASE], ("no", "base", "on-base")
+    ),
+    "a default on the base license decides before the pair walk": (
+        ["base", "pair"], PAIR_ANSWERS, [ON_BASE], ("no", "base", "on-base")
+    ),
+    "the pair walk decides before a default on the base license": (
+        ["pair", "base"], PAIR_ANSWERS, [ON_BASE], ("yes", "pair", "scancode")
+    ),
+    "a default on the base license is not consulted without a base walk": (
+        ["pair"], {}, [ON_BASE], (None, None, None)
+    ),
+    "of two defaults the first walk's decides": (
+        ["base", "pair"], {}, [ON_PAIR, {**ON_BASE, "answer": "yes"}], ("yes", "base", "on-base")
+    ),
+}
+
+
+@pytest.mark.parametrize(
+    ("walks", "entries", "defaults", "expected"), DEFAULTS_IN_WALKS.values(), ids=DEFAULTS_IN_WALKS.keys()
+)
+def test_defaults_follow_the_walk_of_their_subject(
+    walks: list[str],
+    entries: dict[tuple[str, str], str],
+    defaults: list[dict[str, Any]],
+    expected: tuple[str | None, ...],
+) -> None:
+    document = ruleset()
+    document["combination"]["exceptions"]["walks"] = walks
+    document["defaults"] = defaults
+    result = run(evidence({"LICENSE": ("project", [GPL_CLASSPATH])}), document, entries)
+    answer = subject(result, GPL_CLASSPATH)["answers"]["open-source"]
+    decided_by: dict[str, Any] = answer["decided_by"] or {}
+    assert (answer["answer"], answer.get("walk"), decided_by.get("default", decided_by.get("source"))) == expected
+
+
 def _reordered(value: object, rng: random.Random) -> object:
     """Return a copy of a JSON value with the keys of every object in random order and every array kept in order."""
     if isinstance(value, dict):
@@ -694,14 +791,24 @@ def test_only_the_concluded_expression_names_texts_by_digest() -> None:
     assert schema.problems("license-evidence", finding) != []
 
 
-@pytest.mark.network
-@pytest.mark.skipif(
+network = pytest.mark.skipif(
     os.environ.get("LICENSE_CLASSIFICATION_NETWORK_TESTS") != "1",
     reason="downloads the reference ruleset's data; set LICENSE_CLASSIFICATION_NETWORK_TESTS=1",
 )
-def test_reference_ruleset_determines_and_reinterprets_evidence(tmp_path: Path) -> None:
-    cache = tmp_path / "cache"
+
+
+@pytest.fixture(scope="module")
+def reference_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    """Return a cache directory holding the data of the reference ruleset's sources."""
+    cache = tmp_path_factory.mktemp("cache")
     assert cli.main(["--cache-dir", str(cache), "fetch", "reference"]) == cli.EXIT_OK
+    return cache
+
+
+@pytest.mark.network
+@network
+def test_reference_ruleset_determines_and_reinterprets_evidence(tmp_path: Path, reference_cache: Path) -> None:
+    cache = reference_cache
 
     def concluded(ruleset_argument: str) -> tuple[str | None, str | None]:
         output = tmp_path / "determination.json"
@@ -721,3 +828,45 @@ def test_reference_ruleset_determines_and_reinterprets_evidence(tmp_path: Path) 
     order[blue_oak], order[osadl] = order[osadl], order[blue_oak]
     canonical.write(tmp_path / "osadl-first.json", osadl_first)
     assert concluded(str(tmp_path / "osadl-first.json")) == ("strong", expression)
+
+
+@pytest.mark.network
+@network
+@pytest.mark.parametrize(
+    ("license_id", "expected"),
+    [
+        ("GPL-2.0-only WITH Classpath-exception-2.0", ("weak", "pair", "osadl", "Yes (restricted)")),
+        ("GPL-2.0-or-later WITH Classpath-exception-2.0", ("strong", "base", "blue-oak-copyleft", "strong")),
+    ],
+)
+def test_reference_ruleset_classifies_a_pair_by_its_own_entry_before_its_base_license(
+    tmp_path: Path, reference_cache: Path, license_id: str, expected: tuple[str, str, str, str]
+) -> None:
+    path = tmp_path / "evidence.json"
+    canonical.write(path, evidence({"LICENSE": ("project", [license_id])}))
+    output = tmp_path / "determination.json"
+    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", "reference", "-o", str(output)]
+    assert cli.main(argv) == cli.EXIT_OK
+    entry = subject(json.loads(output.read_text()), license_id)
+    copyleft = entry["answers"]["copyleft"]
+    decided_by = copyleft["decided_by"]
+    assert (copyleft["answer"], copyleft["walk"], decided_by["source"], decided_by["value"]) == expected
+    assert entry["class"] == expected[0]
+
+
+@pytest.mark.network
+@network
+def test_reference_ruleset_default_on_a_pair_decides_before_the_base_license(tmp_path: Path, reference_cache: Path) -> None:
+    pair = "GPL-2.0-or-later WITH Classpath-exception-2.0"
+    document = rs.read(rs.locate("reference")).to_json()
+    document["defaults"].append(default({"license": pair}, "copyleft", "weak", id="classpath"))
+    ruleset_path = tmp_path / "ruleset.json"
+    canonical.write(ruleset_path, document)
+    assert cli.main(["--cache-dir", str(reference_cache), "validate", str(ruleset_path)]) == cli.EXIT_OK
+    evidence_path = tmp_path / "evidence.json"
+    canonical.write(evidence_path, evidence({"LICENSE": ("project", [pair])}))
+    output = tmp_path / "determination.json"
+    argv = ["--cache-dir", str(reference_cache), "determine", str(evidence_path), "--ruleset", str(ruleset_path)]
+    assert cli.main([*argv, "-o", str(output)]) == cli.EXIT_OK
+    copyleft = subject(json.loads(output.read_text()), pair)["answers"]["copyleft"]
+    assert (copyleft["answer"], copyleft["walk"], copyleft["decided_by"]["default"]) == ("weak", "pair", "classpath")

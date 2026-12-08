@@ -184,8 +184,11 @@
       }
     ],
     "exceptions": {
-      "reason": "SPDX defines a license exception as additional permissions granted on top of the license it modifies",
-      "rule": "class_of_base_license"
+      "reason": "A source that lists a license together with its exception has judged what the exception changes, so its entry is preferred; where no source lists the pair, the license the exception modifies decides, since SPDX defines an exception as additional permissions granted on top of that license",
+      "walks": [
+        "pair",
+        "base"
+      ]
     },
     "or": "least-restrictive",
     "ranking": [

@@ -140,7 +140,7 @@ def ruleset() -> dict[str, Any]:
                 {"when": {"copyleft": ["none", "public-domain"]}, "class": "permissive"},
             ],
             "ranking": ["non-open-source", "strong", "weak", "permissive"],
-            "exceptions": {"rule": "class_of_base_license", "reason": "an exception grants additional permissions"},
+            "exceptions": {"walks": ["pair", "base"], "reason": "an exception grants additional permissions"},
             "and": "most-restrictive",
             "or": "least-restrictive",
             "roles_counted": ["project", "vendored", "assets"],

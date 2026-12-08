@@ -133,29 +133,35 @@ def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
 
 
 @dataclass(frozen=True)
+class _Walk:
+    """One walk of a subject's questions: the license its authorities are asked about, if any, and the subject of the
+    defaults consulted when they give no answer."""
+
+    walk: rs.Walk | None
+    asked: str | None
+    defaults: rs.Subject
+
+
+@dataclass(frozen=True)
 class _Subject:
-    """A license or an unknown text to classify, with how it is named and looked up."""
+    """A license or an unknown text to classify, with how it is named and the walks that answer its questions."""
 
     key: dt.SubjectKey
     kind: dt.OpenItemKind
     name: str
     description: str
-    lookups: tuple[str, ...]
-    defaults: tuple[rs.Subject, ...]
+    walks: tuple[_Walk, ...]
 
 
 def _license_subject(license_id: str, ruleset: rs.Ruleset) -> _Subject:
-    lookups = [license_id]
-    base = spdx.base_license(license_id)
-    if base != license_id and ruleset.combination.exception_rule == "class_of_base_license":
-        lookups.append(base)
     return _Subject(
         key=dt.LicenseKey(license_id),
         kind="license",
         name=license_id,
         description=license_id,
-        lookups=tuple(lookups),
-        defaults=tuple(rs.LicenseSubject(k) for k in lookups),
+        walks=tuple(
+            _Walk(walk, asked, rs.LicenseSubject(asked)) for walk, asked in ruleset.combination.walks(license_id)
+        ),
     )
 
 
@@ -165,31 +171,11 @@ def _text_subject(text_sha256: str) -> _Subject:
         kind="text",
         name=text_sha256,
         description=f"the license text with SHA-256 {text_sha256}",
-        lookups=(),
-        defaults=(rs.TextSubject(text_sha256),),
+        walks=(_Walk(None, None, rs.TextSubject(text_sha256)),),
     )
 
 
-@dataclass(frozen=True)
-class _Consulted:
-    """What one source gives for a subject: its value and, if the step maps it, the entry used and the answer."""
-
-    value: str
-    mapped: tuple[str, str] | None
-
-
-def _consult(step: rs.Step, subject: _Subject, index: SourceIndex) -> _Consulted | None:
-    unmapped: _Consulted | None = None
-    for key in subject.lookups:
-        value = index.lookup(step.source, key)
-        if value is None:
-            continue
-        mapped = step.answer(value)
-        if mapped is not None:
-            return _Consulted(value, mapped)
-        if unmapped is None:
-            unmapped = _Consulted(value, None)
-    return unmapped
+_Decided = tuple[str, dt.Decision, rs.Walk | None]
 
 
 class _Classifier:
@@ -230,34 +216,47 @@ class _Classifier:
         gate = self._gate(authority)
         if gate is not None:
             return gate
-        decided: tuple[str, dt.Decision] | None = None
-        dissent: list[dt.Dissent] = []
-        for step in authority.order:
-            consulted = _consult(step, self.subject, self.index)
-            if consulted is None:
-                continue
-            version = self.ruleset.sources[step.source].version
-            answer = None if consulted.mapped is None else consulted.mapped[1]
+        decided: _Decided | None = None
+        dissent: tuple[dt.Dissent, ...] = ()
+        for walk in self.subject.walks:
+            if walk.asked is not None:
+                decided, dissent = self._authorities(authority, walk.walk, walk.asked)
             if decided is None:
-                if consulted.mapped is not None:
-                    decided = (consulted.mapped[1], dt.SourceDecision(step.source, version, consulted.value, consulted.mapped[0]))
-            elif answer != decided[0]:
-                dissent.append(dt.Dissent(step.source, version, consulted.value, answer))
-        if decided is None:
-            decided = self._default(question)
+                decided = self._default(question, walk)
+            if decided is not None:
+                break
         if decided is None:
             self.answers[question] = dt.Answer(None, None, ())
             prompt = authority.prompt.replace("{subject}", self.subject.description)
             key = self.items.add(dt.OpenItem(self.subject.kind, self.subject.name, question, self.paths, prompt))
             return _Unknown(frozenset({key}))
-        self.answers[question] = dt.Answer(decided[0], decided[1], tuple(dissent))
+        self.answers[question] = dt.Answer(decided[0], decided[1], dissent, decided[2])
         return _Known(decided[0])
 
-    def _default(self, question: str) -> tuple[str, dt.Decision] | None:
-        for subject in self.subject.defaults:
-            for default in self.ruleset.defaults:
-                if default.applies_to == subject and default.question == question:
-                    return default.answer, dt.DefaultDecision(default.id, default.reference)
+    def _authorities(
+        self, authority: rs.Authority, walk: rs.Walk | None, asked: str
+    ) -> tuple[_Decided | None, tuple[dt.Dissent, ...]]:
+        """Return the first-applicable answer of an authority's sources about a license, and the dissent from it."""
+        decided: _Decided | None = None
+        dissent: list[dt.Dissent] = []
+        for step in authority.order:
+            value = self.index.lookup(step.source, asked)
+            if value is None:
+                continue
+            version = self.ruleset.sources[step.source].version
+            mapped = step.answer(value)
+            answer = None if mapped is None else mapped[1]
+            if decided is None:
+                if mapped is not None:
+                    decided = (mapped[1], dt.SourceDecision(step.source, version, value, mapped[0]), walk)
+            elif answer != decided[0]:
+                dissent.append(dt.Dissent(step.source, version, value, answer))
+        return decided, tuple(dissent)
+
+    def _default(self, question: str, walk: _Walk) -> _Decided | None:
+        for default in self.ruleset.defaults:
+            if default.applies_to == walk.defaults and default.question == question:
+                return default.answer, dt.DefaultDecision(default.id, default.reference), walk.walk
         return None
 
     def classify(self) -> _State:

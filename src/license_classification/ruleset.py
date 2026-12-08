@@ -16,7 +16,7 @@ DEFAULTS = "defaults"
 WILDCARD = "*"
 SHIPPED = Path(__file__).parent / "rulesets"
 
-ExceptionRule = Literal["class_of_base_license", "per_pair"]
+Walk = Literal["pair", "base"]
 SourceFormat = Literal[
     "spdx-license-list",
     "fsf-api",
@@ -148,7 +148,7 @@ class Combination:
 
     classes: tuple[ClassRule, ...]
     ranking: tuple[str, ...]
-    exception_rule: ExceptionRule
+    exception_walks: tuple[Walk, ...]
     exception_reason: str
     and_: Combining
     or_: Combining
@@ -159,7 +159,7 @@ class Combination:
         return {
             "classes": [r.to_json() for r in self.classes],
             "ranking": list(self.ranking),
-            "exceptions": {"rule": self.exception_rule, "reason": self.exception_reason},
+            "exceptions": {"walks": list(self.exception_walks), "reason": self.exception_reason},
             "and": self.and_,
             "or": self.or_,
             "roles_counted": list(self.roles_counted),
@@ -173,12 +173,20 @@ class Combination:
                 ClassRule(when={q: tuple(a) for q, a in r["when"].items()}, class_=r["class"]) for r in data["classes"]
             ),
             ranking=tuple(data["ranking"]),
-            exception_rule=data["exceptions"]["rule"],
+            exception_walks=tuple(data["exceptions"]["walks"]),
             exception_reason=data["exceptions"]["reason"],
             and_=data["and"],
             or_=data["or"],
             roles_counted=tuple(data["roles_counted"]),
         )
+
+    def walks(self, license_id: str) -> tuple[tuple[Walk | None, str], ...]:
+        """Return the licenses the authorities are asked about for a license, in order, each with the walk that asks it;
+        a license without an exception is asked about itself, with no walk."""
+        base = spdx.base_license(license_id)
+        if base == license_id:
+            return ((None, license_id),)
+        return tuple((walk, license_id if walk == "pair" else base) for walk in self.exception_walks)
 
 
 @dataclass(frozen=True)

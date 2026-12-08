@@ -149,7 +149,10 @@ RULESET_INVALID: dict[str, Mutation] = {
     "question named role": lambda d: d["authorities"].update({"role": d["authorities"]["copyleft"]}),
     "prompt without subject": _set("authorities/copyleft/prompt", "How strong is the copyleft?"),
     "and algorithm": _set("combination/and", "stricter"),
-    "exception rule": _set("combination/exceptions/rule", "ignore"),
+    "exception rule instead of walks": lambda d: d["combination"].update({"exceptions": {"rule": "per_pair", "reason": "r"}}),
+    "unknown exception walk": _set("combination/exceptions/walks", ["pair", "exception"]),
+    "no exception walk": _set("combination/exceptions/walks", []),
+    "repeated exception walk": _set("combination/exceptions/walks", ["pair", "pair"]),
     "source without files": _set("sources/spdx/files", []),
     "plain http url": _set("sources/spdx/files/0/url", "http://example.org/x"),
     "role default on a license question": _set("defaults/1/question", "copyleft"),
@@ -186,6 +189,10 @@ DETERMINATION_INVALID: dict[str, Mutation] = {
     "undetermined with no open items": _set("status", "undetermined"),
     "answer without its decider": _set("licenses/0/answers/copyleft/decided_by", None),
     "open answer with a decider": _set("licenses/0/answers/copyleft/answer", None),
+    "open answer with a walk": lambda d: d["licenses"][0]["answers"]["copyleft"].update(
+        {"answer": None, "decided_by": None, "walk": "pair"}
+    ),
+    "unknown walk": _set("licenses/0/answers/copyleft/walk", "exception"),
     "missing role": _delete("roles/unclear"),
     "ruleset without digest": _delete("ruleset/sha256"),
 }

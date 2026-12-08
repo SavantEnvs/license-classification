@@ -123,6 +123,13 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "walk": {
+          "description": "For a license with an exception, 'X WITH Y', the walk that produced the answer: 'pair' when it is an answer about 'X WITH Y' itself, 'base' when it is an answer about X.",
+          "enum": [
+            "pair",
+            "base"
+          ]
         }
       },
       "required": [
@@ -134,7 +141,8 @@
         "properties": {
           "decided_by": {
             "type": "null"
-          }
+          },
+          "walk": false
         }
       },
       "type": "object"

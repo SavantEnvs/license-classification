@@ -113,16 +113,21 @@
               "minLength": 1,
               "type": "string"
             },
-            "rule": {
-              "description": "class_of_base_license: 'X WITH Y' takes the class of X. per_pair: authorities and defaults answer for the pair itself.",
-              "enum": [
-                "class_of_base_license",
-                "per_pair"
-              ]
+            "walks": {
+              "description": "How a question about 'X WITH Y' is answered: walks tried in order until one gets an answer. 'pair' asks the question's authorities about 'X WITH Y' itself, and 'base' asks them about X.",
+              "items": {
+                "enum": [
+                  "pair",
+                  "base"
+                ]
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
             }
           },
           "required": [
-            "rule",
+            "walks",
             "reason"
           ],
           "type": "object"

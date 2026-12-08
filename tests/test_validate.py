@@ -75,22 +75,33 @@ def test_wildcard_mapping_counts_as_an_answer(tmp_path: Path) -> None:
     assert "covers what an authority answers" in problem
 
 
-def test_default_on_a_pair_whose_base_is_answered_fails_under_class_of_base_license(tmp_path: Path) -> None:
-    pair = "GPL-2.0-only WITH Classpath-exception-2.0"
+PAIR = "GPL-2.0-only WITH Classpath-exception-2.0"
+
+
+@pytest.mark.parametrize("walks", [["pair", "base"], ["base", "pair"], ["pair"], ["base"]])
+def test_default_on_a_pair_that_an_authority_answers_for_the_pair_fails(tmp_path: Path, walks: list[str]) -> None:
     document = helpers.ruleset()
-    document["defaults"].append(helpers.license_default(pair))
-    index = FakeIndex({("scancode", "GPL-2.0-only"): "Copyleft"})
+    document["combination"]["exceptions"]["walks"] = walks
+    document["defaults"].append(helpers.license_default(PAIR))
+    index = FakeIndex({("scancode", PAIR): "Copyleft Limited"})
     [problem] = validate_ruleset(_write(tmp_path, document), _opener(index))
-    assert "'GPL-2.0-only'" in problem
+    assert "covers what an authority answers" in problem and repr(PAIR) in problem
 
 
-def test_default_on_a_pair_whose_base_is_answered_passes_under_per_pair(tmp_path: Path) -> None:
-    pair = "GPL-2.0-only WITH Classpath-exception-2.0"
+def test_default_on_a_pair_whose_base_license_is_answered_passes(tmp_path: Path) -> None:
     document = helpers.ruleset()
-    document["combination"]["exceptions"]["rule"] = "per_pair"
-    document["defaults"].append(helpers.license_default(pair))
+    document["defaults"].append(helpers.license_default(PAIR))
     index = FakeIndex({("scancode", "GPL-2.0-only"): "Copyleft"})
     assert validate_ruleset(_write(tmp_path, document), _opener(index)) == []
+    assert index.lookups == [("scancode", PAIR)]
+
+
+def test_default_on_a_base_license_whose_pair_is_answered_passes(tmp_path: Path) -> None:
+    document = helpers.ruleset()
+    document["defaults"].append(helpers.license_default("GPL-2.0-only"))
+    index = FakeIndex({("scancode", PAIR): "Copyleft Limited"})
+    assert validate_ruleset(_write(tmp_path, document), _opener(index)) == []
+    assert index.lookups == [("scancode", "GPL-2.0-only")]
 
 
 def _mutated(path: str, value: Any) -> dict[str, Any]:
