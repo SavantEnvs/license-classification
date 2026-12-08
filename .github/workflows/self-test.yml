@@ -1,0 +1,60 @@
+name: Self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    runs-on: ubuntu-24.04
+    steps:
+      # The checkout goes into a subdirectory, so that the files the action writes at the top of the workspace leave
+      # the scanned tree clean for the second run.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: subject
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: subject
+          load: true
+          tags: license-classification:self-test
+      - name: Classify with the shipped reference ruleset
+        id: shipped
+        uses: ./subject
+        with:
+          path: subject
+          image: license-classification:self-test
+      - name: Classify with a ruleset file from the workspace
+        id: file
+        uses: ./subject
+        with:
+          path: subject
+          ruleset: subject/src/license_classification/rulesets/reference.json
+          evidence: file/license-evidence.json
+          determination: file/license-determination.json
+          image: license-classification:self-test
+      - name: Check the outputs
+        env:
+          SHIPPED_EVIDENCE: ${{ steps.shipped.outputs.evidence }}
+          SHIPPED_DETERMINATION: ${{ steps.shipped.outputs.determination }}
+          SHIPPED_STATUS: ${{ steps.shipped.outputs.status }}
+          SHIPPED_EXPRESSION: ${{ steps.shipped.outputs.expression }}
+          SHIPPED_CLASS: ${{ steps.shipped.outputs.class }}
+          FILE_DETERMINATION: ${{ steps.file.outputs.determination }}
+          FILE_STATUS: ${{ steps.file.outputs.status }}
+          FILE_EXPRESSION: ${{ steps.file.outputs.expression }}
+          FILE_CLASS: ${{ steps.file.outputs.class }}
+        run: |
+          test -s "$SHIPPED_EVIDENCE"
+          test -s "$SHIPPED_DETERMINATION"
+          test -s "$FILE_DETERMINATION"
+          case "$SHIPPED_STATUS" in determined | undetermined) ;; *) exit 1 ;; esac
+          echo "status=$SHIPPED_STATUS expression=$SHIPPED_EXPRESSION class=$SHIPPED_CLASS"
+          test "$SHIPPED_STATUS/$SHIPPED_EXPRESSION/$SHIPPED_CLASS" = "$FILE_STATUS/$FILE_EXPRESSION/$FILE_CLASS"
+          cmp "$SHIPPED_DETERMINATION" "$FILE_DETERMINATION"
