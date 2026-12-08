@@ -1,8 +1,24 @@
-"""Access to the pinned data of a ruleset's sources."""
+"""Access to the pinned data of a ruleset's sources, downloaded once into a cache kept by source version."""
 
-from typing import Protocol
+import hashlib
+import os
+import re
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal, Protocol
 
-from license_classification.ruleset import Ruleset
+import platformdirs
+
+from license_classification import __version__, sourceformats
+from license_classification.ruleset import Ruleset, Source, SourceFile
+
+CACHE_ENV = "LICENSE_CLASSIFICATION_CACHE_DIR"
+FETCH_TIMEOUT = 120
 
 
 class SourceIndex(Protocol):
@@ -18,6 +34,137 @@ class SourceDataUnavailable(Exception):
     """The data of a ruleset's sources cannot be opened."""
 
 
-def open_index(ruleset: Ruleset) -> SourceIndex:
-    """Return an index over the pinned data of a ruleset's sources."""
-    raise SourceDataUnavailable("reading source data is not implemented yet")
+def cache_root(override: Path | None = None) -> Path:
+    """Return the cache directory: the override, else the directory named by the environment, else the user cache."""
+    if override is not None:
+        return override
+    configured = os.environ.get(CACHE_ENV)
+    if configured:
+        return Path(configured)
+    return platformdirs.user_cache_path("license-classification") / "sources"
+
+
+def _segment(text: str) -> str:
+    return re.sub(r"[^A-Za-z0-9._+-]", "_", text).lstrip(".") or "_"
+
+
+def cached_path(root: Path, source: Source, file: SourceFile) -> Path:
+    """Return where a data file of a source version is kept in the cache."""
+    name = Path(urllib.parse.urlsplit(file.url).path).name or "data"
+    return root / source.format / _segment(source.version) / f"{file.sha256[:16]}-{_segment(name)}"
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _read_verified(path: Path, file: SourceFile) -> bytes | None:
+    try:
+        data = path.read_bytes()
+    except FileNotFoundError:
+        return None
+    return data if _digest(data) == file.sha256 else None
+
+
+def _download(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": f"license-classification/{__version__}"})
+    try:
+        with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
+            data: bytes = response.read()
+    except (urllib.error.URLError, OSError) as error:
+        raise SourceDataUnavailable(f"{url}: cannot be downloaded: {error}") from None
+    return data
+
+
+def _store(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=".partial-")
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
+
+
+FetchOutcome = Literal["cached", "downloaded"]
+Downloader = Callable[[str], bytes]
+
+
+@dataclass(frozen=True)
+class Fetched:
+    """A data file of a source, where it is cached, and whether it was already there."""
+
+    source: str
+    url: str
+    path: Path
+    outcome: FetchOutcome
+
+
+def fetch(ruleset: Ruleset, root: Path | None = None, download: Downloader = _download) -> list[Fetched]:
+    """Download every data file of a ruleset's sources that the cache lacks, checking each against its digest."""
+    base = cache_root(root)
+    result: list[Fetched] = []
+    for name, source in sorted(ruleset.sources.items()):
+        for file in source.files:
+            path = cached_path(base, source, file)
+            if _read_verified(path, file) is not None:
+                result.append(Fetched(name, file.url, path, "cached"))
+                continue
+            data = download(file.url)
+            actual = _digest(data)
+            if actual != file.sha256:
+                raise SourceDataUnavailable(
+                    f"source {name!r}: {file.url} has SHA-256 {actual}, but the ruleset pins {file.sha256}"
+                )
+            _store(path, data)
+            result.append(Fetched(name, file.url, path, "downloaded"))
+    return result
+
+
+class PinnedIndex:
+    """A source index over the entries read from the cached data of a ruleset's sources."""
+
+    def __init__(self, entries: Mapping[str, sourceformats.Entries]) -> None:
+        self._entries = dict(entries)
+
+    def lookup(self, source: str, license_id: str) -> str | None:
+        """Return the source's value for a license, or None when the source has no entry for it."""
+        return self._entries[source].get(sourceformats.key(license_id))
+
+    def entries(self, source: str) -> Mapping[str, str]:
+        """Return every entry of a source, keyed by the license in lowercase."""
+        return self._entries[source]
+
+
+def _source_entries(name: str, source: Source, base: Path) -> sourceformats.Entries:
+    contents: list[bytes] = []
+    for file in source.files:
+        path = cached_path(base, source, file)
+        data = _read_verified(path, file)
+        if data is None:
+            state = "does not match its pinned SHA-256" if path.exists() else "is not in the source cache"
+            raise SourceDataUnavailable(
+                f"source {name!r} version {source.version}: {file.url} {state} at {base}; "
+                "run 'license-classification fetch' with this ruleset to download it"
+            )
+        contents.append(data)
+    try:
+        entries = sourceformats.read(source.format, contents)
+    except sourceformats.SourceFormatError as error:
+        raise SourceDataUnavailable(f"source {name!r} version {source.version}: {error}") from None
+    unknown = sorted(set(entries.values()) - set(source.vocabulary))
+    if unknown:
+        raise SourceDataUnavailable(
+            f"source {name!r} version {source.version} gives values its vocabulary does not list: "
+            + ", ".join(repr(v) for v in unknown)
+        )
+    return entries
+
+
+def open_index(ruleset: Ruleset, root: Path | None = None) -> PinnedIndex:
+    """Return an index over the cached data of a ruleset's sources, each checked against its pinned digest and its
+    declared vocabulary."""
+    base = cache_root(root)
+    return PinnedIndex({name: _source_entries(name, source, base) for name, source in ruleset.sources.items()})

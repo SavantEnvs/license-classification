@@ -1,0 +1,88 @@
+[
+  {
+    "license_key": "agpl-3.0-bacula",
+    "category": "Copyleft",
+    "spdx_license_key": null,
+    "other_spdx_license_keys": [],
+    "is_exception": true,
+    "is_deprecated": true,
+    "json": "agpl-3.0-bacula.json",
+    "yaml": "agpl-3.0-bacula.yml",
+    "html": "agpl-3.0-bacula.html",
+    "license": "agpl-3.0-bacula.LICENSE"
+  },
+  {
+    "license_key": "avisynth-c-interface-exception",
+    "category": "Copyleft Limited",
+    "spdx_license_key": "LicenseRef-scancode-avisynth-c-exception",
+    "other_spdx_license_keys": [],
+    "is_exception": true,
+    "is_deprecated": false,
+    "json": "avisynth-c-interface-exception.json",
+    "yaml": "avisynth-c-interface-exception.yml",
+    "html": "avisynth-c-interface-exception.html",
+    "license": "avisynth-c-interface-exception.LICENSE"
+  },
+  {
+    "license_key": "commercial-license",
+    "category": "Commercial",
+    "spdx_license_key": "LicenseRef-scancode-commercial-license",
+    "other_spdx_license_keys": [
+      "LicenseRef-Commercial"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "commercial-license.json",
+    "yaml": "commercial-license.yml",
+    "html": "commercial-license.html",
+    "license": "commercial-license.LICENSE"
+  },
+  {
+    "license_key": "gpl-2.0",
+    "category": "Copyleft",
+    "spdx_license_key": "GPL-2.0-only",
+    "other_spdx_license_keys": [
+      "GPL-2.0",
+      "GPL 2.0",
+      "LicenseRef-GPL-2.0"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "gpl-2.0.json",
+    "yaml": "gpl-2.0.yml",
+    "html": "gpl-2.0.html",
+    "license": "gpl-2.0.LICENSE"
+  },
+  {
+    "license_key": "mit",
+    "category": "Permissive",
+    "spdx_license_key": "MIT",
+    "other_spdx_license_keys": [
+      "LicenseRef-MIT-Bootstrap",
+      "LicenseRef-MIT-Discord",
+      "LicenseRef-MIT-TC",
+      "LicenseRef-MIT-Diehl"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "mit.json",
+    "yaml": "mit.yml",
+    "html": "mit.html",
+    "license": "mit.LICENSE"
+  },
+  {
+    "license_key": "public-domain",
+    "category": "Public Domain",
+    "spdx_license_key": "LicenseRef-scancode-public-domain",
+    "other_spdx_license_keys": [
+      "LicenseRef-PublicDomain",
+      "LicenseRef-Fedora-Public-Domain"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "public-domain.json",
+    "yaml": "public-domain.yml",
+    "html": "public-domain.html",
+    "license": "public-domain.LICENSE"
+  }
+]

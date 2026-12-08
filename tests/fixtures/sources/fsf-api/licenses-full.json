@@ -1,0 +1,50 @@
+{
+  "@context": "https://spdx.github.io/fsf-api/schema/licenses.jsonld",
+  "licenses": {
+    "Expat": {
+      "id": "Expat",
+      "identifiers": {
+        "spdx": [
+          "MIT"
+        ]
+      },
+      "name": "Expat License",
+      "tags": [
+        "gpl-2-compatible",
+        "gpl-3-compatible",
+        "libre"
+      ],
+      "uris": [
+        "https://www.gnu.org/licenses/license-list.html#Expat",
+        "https://directory.fsf.org/wiki/License:Expat"
+      ]
+    },
+    "GNUVerbatim": {
+      "id": "GNUVerbatim",
+      "name": "GNU Verbatim Copying License",
+      "tags": [
+        "viewpoint"
+      ],
+      "uris": [
+        "https://www.gnu.org/licenses/license-list.html#GNUVerbatim",
+        "https://www.gnu.org/licenses/licenses.html#VerbatimCopying"
+      ]
+    },
+    "JSON": {
+      "id": "JSON",
+      "identifiers": {
+        "spdx": [
+          "JSON"
+        ]
+      },
+      "name": "The JSON License",
+      "tags": [
+        "non-free"
+      ],
+      "uris": [
+        "https://www.gnu.org/licenses/license-list.html#JSON",
+        "https://directory.fsf.org/wiki/License:JSON"
+      ]
+    }
+  }
+}

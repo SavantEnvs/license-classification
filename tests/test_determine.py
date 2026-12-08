@@ -30,8 +30,8 @@ class FakeIndex:
         return self.entries.get((source, license_id))
 
 
-def _opener(entries: Mapping[tuple[str, str], str]) -> Callable[[rs.Ruleset], sourcedata.SourceIndex]:
-    def open_index(ruleset: rs.Ruleset) -> sourcedata.SourceIndex:
+def _opener(entries: Mapping[tuple[str, str], str]) -> Callable[[rs.Ruleset, Path | None], sourcedata.SourceIndex]:
+    def open_index(ruleset: rs.Ruleset, root: Path | None = None) -> sourcedata.SourceIndex:
         return FakeIndex(entries)
 
     return open_index

@@ -1,0 +1,15 @@
+{
+  "title": "OSADL Open Source License Obligations Checklist (https://www.osadl.org/Checklists)",
+  "license": "Creative Commons Attribution 4.0 International license (CC-BY-4.0)",
+  "attribution": "A project by the Open Source Automation Development Lab (OSADL) eG. For further information about the project see the description at www.osadl.org/checklists.",
+  "copyright": "(C) 2017 - 2024 Open Source Automation Development Lab (OSADL) eG and contributors, info@osadl.org",
+  "disclaimer": "The checklists and particularly the copyleft data have been assembled with maximum diligence and care; however, the authors do not warrant nor can be held liable in any way for its correctness, usefulness, merchantibility or fitness for a particular purpose as far as permissible by applicable law. Anyone who uses the information does this on his or her sole responsibility. For any individual legal advice, it is recommended to contact a lawyer.",
+  "timeformat": "%Y-%m-%dT%H:%M:%S%z",
+  "timestamp": "2026-10-22T15:26:00+0000",
+  "copyleft": {
+    "GPL-2.0-only": "Yes",
+    "GPL-2.0-only WITH Classpath-exception-2.0": "Yes (restricted)",
+    "LGPL-2.1-only": "Yes (restricted)",
+    "MIT": "No"
+  }
+}

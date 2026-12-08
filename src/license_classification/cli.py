@@ -1,6 +1,7 @@
 """The license-classification command-line interface."""
 
 import argparse
+import functools
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -22,7 +23,7 @@ def _not_implemented(args: argparse.Namespace) -> int:
 def _validate(args: argparse.Namespace) -> int:
     path: Path = args.ruleset
     try:
-        found = validate.validate_ruleset(path, sourcedata.open_index)
+        found = validate.validate_ruleset(path, functools.partial(sourcedata.open_index, root=args.cache_dir))
     except OSError as error:
         print(f"{path}: cannot be read: {error.strerror}", file=sys.stderr)
         return EXIT_INVALID
@@ -49,7 +50,7 @@ def _determine(args: argparse.Namespace) -> int:
             print(f"{error.source}: {problem}", file=sys.stderr)
         return EXIT_INVALID
     try:
-        index = sourcedata.open_index(ruleset)
+        index = sourcedata.open_index(ruleset, args.cache_dir)
     except sourcedata.SourceDataUnavailable as error:
         print(f"{args.ruleset}: cannot read the data of the ruleset's sources: {error}", file=sys.stderr)
         return EXIT_UNAVAILABLE
@@ -67,6 +68,27 @@ def _determine(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _fetch(args: argparse.Namespace) -> int:
+    path: Path = args.ruleset
+    try:
+        ruleset = rs.read(path)
+    except OSError as error:
+        print(f"{path}: cannot be read: {error.strerror}", file=sys.stderr)
+        return EXIT_INVALID
+    except (schema.DocumentError, rs.RulesetError) as error:
+        for problem in error.problems:
+            print(f"{path}: {problem}", file=sys.stderr)
+        return EXIT_INVALID
+    try:
+        fetched = sourcedata.fetch(ruleset, args.cache_dir)
+    except (sourcedata.SourceDataUnavailable, OSError) as error:
+        print(f"{path}: {error}", file=sys.stderr)
+        return EXIT_UNAVAILABLE
+    for item in fetched:
+        print(f"{item.source}: {item.outcome} {item.url} -> {item.path}")
+    return EXIT_OK
+
+
 def parser() -> argparse.ArgumentParser:
     """Return the argument parser of the command-line interface."""
     top = argparse.ArgumentParser(
@@ -74,6 +96,12 @@ def parser() -> argparse.ArgumentParser:
         description="Extract license evidence from source code and classify it by applying a ruleset.",
     )
     top.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    top.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=None,
+        help=f"where the data of rulesets' sources is cached (default: ${sourcedata.CACHE_ENV}, else the user cache)",
+    )
     commands = top.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
     scan = commands.add_parser("scan", help="write the license evidence of a source tree")
@@ -97,6 +125,10 @@ def parser() -> argparse.ArgumentParser:
     check = commands.add_parser("validate", help="check a ruleset")
     check.add_argument("ruleset", type=Path, help="the ruleset file")
     check.set_defaults(handler=_validate)
+
+    download = commands.add_parser("fetch", help="download the data of a ruleset's sources into the cache")
+    download.add_argument("ruleset", type=Path, help="the ruleset file")
+    download.set_defaults(handler=_fetch)
     return top
 
 

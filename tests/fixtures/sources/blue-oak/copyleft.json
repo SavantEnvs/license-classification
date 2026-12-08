@@ -1,0 +1,57 @@
+{
+  "version": "11",
+  "families": {
+    "weak": [
+      {
+        "name": "Mozilla Public License",
+        "versions": [
+          {
+            "id": "MPL-1.0",
+            "name": "Mozilla Public License 1.0",
+            "url": "https://spdx.org/licenses/MPL-1.0"
+          },
+          {
+            "id": "MPL-1.1",
+            "name": "Mozilla Public License 1.1",
+            "url": "https://spdx.org/licenses/MPL-1.1"
+          }
+        ]
+      }
+    ],
+    "strong": [
+      {
+        "name": "GNU General Public License",
+        "versions": [
+          {
+            "id": "GPL-1.0-only",
+            "name": "GNU General Public License v1.0 only",
+            "url": "https://spdx.org/licenses/GPL-1.0-only"
+          },
+          {
+            "id": "GPL-1.0-or-later",
+            "name": "GNU General Public License v1.0 or later",
+            "url": "https://spdx.org/licenses/GPL-1.0-or-later"
+          }
+        ]
+      }
+    ],
+    "network": [
+      {
+        "name": "Affero General Public License",
+        "versions": [
+          {
+            "id": "AGPL-1.0-only",
+            "name": "Affero General Public License v1.0 only",
+            "url": "https://spdx.org/licenses/AGPL-1.0-only"
+          },
+          {
+            "id": "AGPL-1.0-or-later",
+            "name": "Affero General Public License v1.0 or later",
+            "url": "https://spdx.org/licenses/AGPL-1.0-or-later"
+          }
+        ]
+      }
+    ],
+    "maximal": []
+  }
+}

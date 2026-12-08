@@ -1,0 +1,318 @@
+"""Tests of the source readers, the source cache, and the reference ruleset.
+
+The fixtures under tests/fixtures/sources are cut from the files the reference ruleset pins, keeping a few entries:
+spdx/ from spdx/license-list-data v3.29.0 json/licenses.json and json/exceptions.json; fsf-api/ from spdx/fsf-api
+licenses-full.json at 21306f84f7f9; fedora/data/ are five TOML files of fedora-license-data 1.76, packed into a tarball
+by the tests; blue-oak/ from blueoakcouncil.org copyleft.json version 11 and list.json version 16; osadl/ from
+osadl.org copyleft.json of 2026-10-22; scancode/ from ScanCode LicenseDB docs/index.json at 20f5e051b8ae.
+"""
+
+import functools
+import hashlib
+import http.server
+import io
+import json
+import tarfile
+import threading
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+
+from license_classification import canonical, cli, sourcedata, sourceformats
+from license_classification import ruleset as rs
+from tests import helpers
+
+FIXTURES = Path(__file__).parent / "fixtures" / "sources"
+
+
+def _fedora_tarball() -> bytes:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for path in sorted((FIXTURES / "fedora" / "data").glob("*.toml")):
+            archive.add(path, arcname=f"fedora-license-data-1.76/data/{path.name}")
+        readme = b"not license data\n"
+        info = tarfile.TarInfo("fedora-license-data-1.76/README.md")
+        info.size = len(readme)
+        archive.addfile(info, io.BytesIO(readme))
+    return buffer.getvalue()
+
+
+def _fixture(name: str) -> bytes:
+    return (FIXTURES / name).read_bytes()
+
+
+def test_spdx_license_list() -> None:
+    entries = sourceformats.read("spdx-license-list", [_fixture("spdx/exceptions.json"), _fixture("spdx/licenses.json")])
+    assert entries == {
+        "mit": "osi-approved",
+        "gpl-2.0-only": "osi-approved",
+        "json": "listed",
+        "classpath-exception-2.0": "exception",
+    }
+
+
+def test_spdx_license_list_needs_both_files() -> None:
+    with pytest.raises(sourceformats.SourceFormatError, match="both"):
+        sourceformats.read("spdx-license-list", [_fixture("spdx/licenses.json")])
+
+
+def test_fsf_api_keys_by_spdx_identifier_and_skips_unrated_entries() -> None:
+    assert sourceformats.read("fsf-api", [_fixture("fsf-api/licenses-full.json")]) == {"mit": "libre", "json": "non-free"}
+
+
+def test_fedora_license_data_reads_the_toml_files_of_the_tarball() -> None:
+    assert sourceformats.read("fedora-license-data", [_fedora_tarball()]) == {
+        "mit": "allowed",
+        "json": "not-allowed",
+        "cc-by-2.5-au": "allowed-content, allowed-documentation",
+        "apache-2.0 with llvm-exception": "allowed",
+    }
+
+
+def test_fedora_license_data_that_is_not_a_tarball_fails() -> None:
+    with pytest.raises(sourceformats.SourceFormatError, match="tarball"):
+        sourceformats.read("fedora-license-data", [b"{}"])
+
+
+def test_blue_oak_copyleft() -> None:
+    assert sourceformats.read("blue-oak-copyleft", [_fixture("blue-oak/copyleft.json")]) == {
+        "mpl-1.0": "weak",
+        "mpl-1.1": "weak",
+        "gpl-1.0-only": "strong",
+        "gpl-1.0-or-later": "strong",
+        "agpl-1.0-only": "network",
+        "agpl-1.0-or-later": "network",
+    }
+
+
+def test_blue_oak_list() -> None:
+    assert sourceformats.read("blue-oak-list", [_fixture("blue-oak/list.json")]) == {
+        "blueoak-1.0.0": "Model",
+        "mit": "Silver",
+        "nasa-1.3": "Lead",
+    }
+
+
+def test_osadl_copyleft_rates_a_pair() -> None:
+    entries = sourceformats.read("osadl-copyleft", [_fixture("osadl/copyleft.json")])
+    assert entries["gpl-2.0-only with classpath-exception-2.0"] == "Yes (restricted)"
+    assert entries["mit"] == "No"
+    assert entries["gpl-2.0-only"] == "Yes"
+
+
+def test_scancode_licensedb_maps_spdx_identifiers_and_licenseref_names_to_categories() -> None:
+    entries = sourceformats.read("scancode-licensedb", [_fixture("scancode/index.json")])
+    assert entries["mit"] == "Permissive"
+    assert entries["licenseref-scancode-mit"] == "Permissive"
+    assert entries["gpl-2.0"] == "Copyleft"
+    assert entries["licenseref-scancode-public-domain"] == "Public Domain"
+    assert entries["licenseref-scancode-avisynth-c-exception"] == "Copyleft Limited"
+    assert entries["licenseref-scancode-avisynth-c-interface-exception"] == "Copyleft Limited"
+    assert entries["licenseref-scancode-agpl-3.0-bacula"] == "Copyleft"
+    assert entries["licenseref-scancode-commercial-license"] == "Commercial"
+
+
+def test_scancode_licensedb_prefers_a_key_that_is_not_deprecated() -> None:
+    def item(key: str, category: str, deprecated: bool) -> dict[str, object]:
+        return {
+            "license_key": key,
+            "category": category,
+            "spdx_license_key": "Example-1.0",
+            "other_spdx_license_keys": [],
+            "is_exception": False,
+            "is_deprecated": deprecated,
+        }
+
+    data = json.dumps([item("a-old", "Commercial", True), item("b-new", "Permissive", False)]).encode()
+    assert sourceformats.read("scancode-licensedb", [data])["example-1.0"] == "Permissive"
+
+
+def test_malformed_data_fails_with_the_format_named() -> None:
+    with pytest.raises(sourceformats.SourceFormatError, match="osadl-copyleft"):
+        sourceformats.read("osadl-copyleft", [b'{"not": "osadl"}'])
+
+
+FIXTURE_FILES: dict[str, tuple[rs.SourceFormat, list[str], tuple[str, ...]]] = {
+    "spdx": ("spdx-license-list", ["spdx/licenses.json", "spdx/exceptions.json"], ("osi-approved", "listed", "exception")),
+    "osadl": ("osadl-copyleft", ["osadl/copyleft.json"], ("Yes", "Yes (restricted)", "No", "Questionable")),
+    "scancode": (
+        "scancode-licensedb",
+        ["scancode/index.json"],
+        ("Permissive", "Copyleft", "Copyleft Limited", "Public Domain", "Proprietary Free", "Commercial"),
+    ),
+}
+
+
+def _source(format: rs.SourceFormat, files: list[tuple[str, bytes]], vocabulary: tuple[str, ...]) -> rs.Source:
+    return rs.Source(
+        title=format,
+        format=format,
+        version="1",
+        data_license="CC0-1.0",
+        files=tuple(rs.SourceFile(url=url, sha256=hashlib.sha256(data).hexdigest()) for url, data in files),
+        vocabulary=vocabulary,
+    )
+
+
+def _ruleset(sources: dict[str, rs.Source]) -> rs.Ruleset:
+    base = rs.Ruleset.from_json(helpers.ruleset())
+    return rs.Ruleset(
+        name=base.name,
+        version=base.version,
+        sources=sources,
+        authorities=base.authorities,
+        combination=base.combination,
+        defaults=base.defaults,
+    )
+
+
+def _fixture_ruleset(base_url: str) -> tuple[rs.Ruleset, dict[str, bytes]]:
+    served: dict[str, bytes] = {}
+    sources: dict[str, rs.Source] = {}
+    for name, (format, paths, vocabulary) in FIXTURE_FILES.items():
+        files = [(f"{base_url}/{path}", _fixture(path)) for path in paths]
+        served.update(files)
+        sources[name] = _source(format, files, vocabulary)
+    return _ruleset(sources), served
+
+
+class _Server:
+    def __init__(self, directory: Path) -> None:
+        self.requests: list[str] = []
+        requests = self.requests
+
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def do_GET(self) -> None:
+                requests.append(self.path)
+                super().do_GET()
+
+            def log_message(self, format: str, *args: object) -> None:
+                pass
+
+        self.httpd = http.server.ThreadingHTTPServer(
+            ("127.0.0.1", 0), functools.partial(Handler, directory=str(directory))
+        )
+        self.url = f"http://127.0.0.1:{self.httpd.server_address[1]}"
+        self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
+        self.thread.start()
+
+    def close(self) -> None:
+        self.httpd.shutdown()
+        self.httpd.server_close()
+
+
+@pytest.fixture
+def server() -> Iterator[_Server]:
+    running = _Server(FIXTURES)
+    yield running
+    running.close()
+
+
+def test_fetch_downloads_once_and_then_reads_the_cache(tmp_path: Path, server: _Server) -> None:
+    ruleset, _ = _fixture_ruleset(server.url)
+    first = sourcedata.fetch(ruleset, tmp_path)
+    assert [f.outcome for f in first] == ["downloaded"] * 4
+    assert len(server.requests) == 4
+    second = sourcedata.fetch(ruleset, tmp_path)
+    assert [f.outcome for f in second] == ["cached"] * 4
+    assert len(server.requests) == 4
+    index = sourcedata.open_index(ruleset, tmp_path)
+    assert index.lookup("spdx", "mit") == "osi-approved"
+    assert index.lookup("osadl", "GPL-2.0-only  WITH Classpath-exception-2.0") == "Yes (restricted)"
+    assert index.lookup("spdx", "LicenseRef-scancode-unknown") is None
+
+
+def test_fetch_refuses_data_that_does_not_match_its_digest(tmp_path: Path, server: _Server) -> None:
+    files = [(f"{server.url}/osadl/copyleft.json", b"other bytes")]
+    ruleset = _ruleset({"osadl": _source("osadl-copyleft", files, ("No",))})
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="pins"):
+        sourcedata.fetch(ruleset, tmp_path)
+    assert not any(p.is_file() for p in tmp_path.rglob("*"))
+
+
+def test_fetch_replaces_a_corrupted_cached_file(tmp_path: Path, server: _Server) -> None:
+    ruleset, _ = _fixture_ruleset(server.url)
+    [osadl] = [f for f in sourcedata.fetch(ruleset, tmp_path) if f.source == "osadl"]
+    osadl.path.write_bytes(b"corrupted")
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="does not match"):
+        sourcedata.open_index(ruleset, tmp_path)
+    outcomes = {f.url: f.outcome for f in sourcedata.fetch(ruleset, tmp_path)}
+    assert outcomes[osadl.url] == "downloaded"
+    assert sourcedata.open_index(ruleset, tmp_path).lookup("osadl", "MIT") == "No"
+
+
+def test_unreachable_data_fails_naming_the_url(tmp_path: Path, server: _Server) -> None:
+    files = [(f"{server.url}/missing.json", b"{}")]
+    ruleset = _ruleset({"osadl": _source("osadl-copyleft", files, ("No",))})
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="missing.json"):
+        sourcedata.fetch(ruleset, tmp_path)
+
+
+def _prefetched(root: Path) -> rs.Ruleset:
+    ruleset, served = _fixture_ruleset("https://example.org/data")
+    sourcedata.fetch(ruleset, root, download=served.__getitem__)
+    return ruleset
+
+
+def test_missing_data_names_the_fetch_command(tmp_path: Path) -> None:
+    ruleset, _ = _fixture_ruleset("https://example.org/data")
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="license-classification fetch"):
+        sourcedata.open_index(ruleset, tmp_path)
+
+
+def test_values_outside_the_vocabulary_fail(tmp_path: Path) -> None:
+    ruleset = _prefetched(tmp_path)
+    osadl = ruleset.sources["osadl"]
+    narrowed = rs.Source(osadl.title, osadl.format, osadl.version, osadl.data_license, osadl.files, ("Yes", "No"))
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="'Yes \\(restricted\\)'"):
+        sourcedata.open_index(_ruleset({**ruleset.sources, "osadl": narrowed}), tmp_path)
+
+
+def test_cache_root_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(sourcedata.CACHE_ENV, str(tmp_path / "from-env"))
+    assert sourcedata.cache_root(tmp_path / "given") == tmp_path / "given"
+    assert sourcedata.cache_root() == tmp_path / "from-env"
+    monkeypatch.delenv(sourcedata.CACHE_ENV)
+    assert sourcedata.cache_root().name == "sources"
+
+
+def test_cache_keeps_versions_apart(tmp_path: Path) -> None:
+    ruleset = _prefetched(tmp_path)
+    source = ruleset.sources["osadl"]
+    other = rs.Source(source.title, source.format, "2", source.data_license, source.files, source.vocabulary)
+    assert sourcedata.cached_path(tmp_path, source, source.files[0]) != sourcedata.cached_path(
+        tmp_path, other, other.files[0]
+    )
+
+
+def _write_ruleset(path: Path, ruleset: rs.Ruleset) -> Path:
+    ruleset.write(path)
+    return path
+
+
+def test_cli_fetch_and_validate_use_the_cache_dir(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(sourcedata.CACHE_ENV, raising=False)
+    cache = tmp_path / "cache"
+    ruleset = _prefetched(cache)
+    path = _write_ruleset(tmp_path / "ruleset.json", ruleset)
+    assert cli.main(["--cache-dir", str(cache), "fetch", str(path)]) == cli.EXIT_OK
+    assert "osadl: cached" in capsys.readouterr().out
+
+    document = ruleset.to_json()
+    document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
+    canonical.write(path, document)
+    assert cli.main(["--cache-dir", str(cache), "validate", str(path)]) == cli.EXIT_OK
+
+    empty = tmp_path / "empty"
+    assert cli.main(["--cache-dir", str(empty), "validate", str(path)]) == cli.EXIT_UNAVAILABLE
+    assert "license-classification fetch" in capsys.readouterr().err
+
+
+def test_cli_fetch_of_an_invalid_ruleset_fails(tmp_path: Path) -> None:
+    path = tmp_path / "ruleset.json"
+    canonical.write(path, {**helpers.ruleset(), "name": "Not A Name"})
+    assert cli.main(["--cache-dir", str(tmp_path), "fetch", str(path)]) == cli.EXIT_INVALID
+

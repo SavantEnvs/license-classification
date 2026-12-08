@@ -1,0 +1,38 @@
+{
+  "version": "16",
+  "ratings": [
+    {
+      "name": "Model",
+      "notes": "The model license demonstrates all the characteristics the council looks for in a permissive open software license.",
+      "licenses": [
+        {
+          "name": "Blue Oak Model License 1.0.0",
+          "id": "BlueOak-1.0.0",
+          "url": "https://blueoakcouncil.org/license/1.0.0"
+        }
+      ]
+    },
+    {
+      "name": "Silver",
+      "notes": "These licenses use robust language but either fail to address patents explicitly or require more than simple notice of license terms and copyright notices.",
+      "licenses": [
+        {
+          "name": "MIT License",
+          "id": "MIT",
+          "url": "https://spdx.org/licenses/MIT.html"
+        }
+      ]
+    },
+    {
+      "name": "Lead",
+      "notes": "These licenses lack one or more essential elements of permissive open software licenses or impose unusually burdensome requirements.  Many use unclear, jocular, or incomplete language.",
+      "licenses": [
+        {
+          "id": "NASA-1.3",
+          "url": "https://spdx.org/licenses/NASA-1.3.html",
+          "name": "NASA Open Source Agreement 1.3"
+        }
+      ]
+    }
+  ]
+}
