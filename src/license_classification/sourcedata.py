@@ -4,6 +4,7 @@ import hashlib
 import os
 import re
 import secrets
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -19,6 +20,7 @@ from license_classification.ruleset import Ruleset, Source, SourceFile
 
 CACHE_ENV = "LICENSE_CLASSIFICATION_CACHE_DIR"
 FETCH_TIMEOUT = 120
+FETCH_ATTEMPTS = 4
 
 
 class SourceIndex(Protocol):
@@ -68,14 +70,22 @@ def _read_verified(path: Path, file: SourceFile) -> bytes | None:
     return data if _digest(data) == file.sha256 else None
 
 
-def _download(url: str) -> bytes:
+def download(url: str) -> bytes:
+    """Download a URL, retrying with a growing delay, and return its bytes."""
     request = urllib.request.Request(url, headers={"User-Agent": f"license-classification/{__version__}"})
-    try:
-        with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
-            data: bytes = response.read()
-    except (urllib.error.URLError, OSError) as error:
-        raise SourceDataUnavailable(f"{url}: cannot be downloaded: {error}") from None
-    return data
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
+                data: bytes = response.read()
+            return data
+        except (urllib.error.URLError, OSError) as error:
+            permanent = isinstance(error, urllib.error.HTTPError) and error.code < 500
+            if permanent or attempt == FETCH_ATTEMPTS:
+                raise SourceDataUnavailable(
+                    f"{url}: cannot be downloaded: {error}"
+                ) from None
+            time.sleep(5 * 2 ** (attempt - 1))
+    raise AssertionError("unreachable")
 
 
 def _store(path: Path, data: bytes) -> None:
@@ -106,7 +116,7 @@ class Fetched:
     outcome: FetchOutcome
 
 
-def fetch(ruleset: Ruleset, root: Path | None = None, download: Downloader = _download) -> list[Fetched]:
+def fetch(ruleset: Ruleset, root: Path | None = None, download: Downloader = download) -> list[Fetched]:
     """Download every data file of a ruleset's sources that the cache lacks, checking each against its digest."""
     base = cache_root(root)
     result: list[Fetched] = []

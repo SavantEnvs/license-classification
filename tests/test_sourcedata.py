@@ -15,6 +15,8 @@ import json
 import os
 import tarfile
 import threading
+import urllib.error
+import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -389,3 +391,28 @@ def test_reference_ruleset_data_downloads_and_answers(tmp_path: Path) -> None:
     overriding = tmp_path / "overriding.json"
     canonical.write(overriding, document)
     assert any("'blue-oak-permissive'" in p for p in validate_ruleset(overriding, lambda r: sourcedata.open_index(r, tmp_path)))
+
+
+def test_download_retries_a_transient_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[str] = []
+
+    class Response(io.BytesIO):
+        def __enter__(self) -> "Response":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> Response:
+        calls.append(request.full_url)
+        if len(calls) < 3:
+            raise urllib.error.URLError("timed out")
+        return Response(b"data")
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    def sleep(seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr("time.sleep", sleep)
+    assert sourcedata.download("https://example.org/a.json") == b"data"
+    assert len(calls) == 3
