@@ -1,0 +1,243 @@
+# Review: from a first scan to a determined license
+
+This walk-through takes the small fixture project in `tests/fixtures/tiny-project` from its first scan to a
+determined license. It shows what the scan cannot decide, how a reader records what the files say, and how two
+rulesets reach different conclusions from the same evidence. Every command and output below is real; the commands
+run in an empty directory next to a clone of this repository, with the reference ruleset's data already fetched.
+
+## The fixture
+
+The fixture is a tree of a few files, chosen so that each rule of the scan and each kind of open item appears once:
+
+| Path | Content |
+| --- | --- |
+| `LICENSE`, `src/main.c` | The MIT license, and a file tagged `SPDX-License-Identifier: MIT`. |
+| `src/odd.c` | A comment saying that the file "is licensed under the Harbor terms", with no terms. |
+| `src/minizip/` | A copy of minizip with its own zlib `LICENSE`. |
+| `vendor/bsdlib/`, `lib/zstd/` | BSD-licensed code in a `vendor` directory, and in a directory that `.gitmodules` declares as a submodule. |
+| `tests/helper.c` | A test helper under GPL-2.0-or-later. |
+| `extras/weird/LICENSE` | A license text that matches no published license. |
+| `docs/guide.md` | Documentation without license text. |
+
+`scan` reads a git checkout, so the walk-through first commits the fixture. The fixed dates make the commit id
+reproducible:
+
+```console
+$ cp -r ../license-classification/tests/fixtures/tiny-project tiny
+$ git -C tiny init --quiet --initial-branch=main
+$ git -C tiny add --all
+$ GIT_AUTHOR_DATE=2026-12-08T00:00:00Z GIT_COMMITTER_DATE=2026-12-08T00:00:00Z \
+    git -C tiny -c user.name=Example -c user.email=example@example.com commit --quiet --message=initial
+$ git -C tiny remote add origin https://github.com/example/tiny.git
+```
+
+## The scan
+
+```console
+$ license-classification scan --commit="$(git -C tiny rev-parse HEAD)" --output=tiny.evidence.json tiny
+tiny.evidence.json: 8 files, 9 findings
+```
+
+The scan records eight license-relevant files. `docs/guide.md` holds no license text, so it is not among them, and
+neither are `src/minizip/unzip.c` and `vendor/bsdlib/lib.c`, which carry no license notice of their own. The roles
+come from the locations: `tests/helper.c` is `test`, `vendor/bsdlib/LICENSE` and `lib/zstd/LICENSE` are `vendored`,
+and `LICENSE`, `src/main.c`, and `src/odd.c` are `project`. The two nested license files, `src/minizip/LICENSE` and
+`extras/weird/LICENSE`, make their directories `unclear`, because a license file inside a project's own tree
+suggests a bundled copy of another project, but the location alone cannot show it.
+
+ScanCode finds MIT, BSD-3-Clause, Zlib, and GPL-2.0-or-later. In `src/odd.c` it finds the start of a license
+statement that names no published license, and it matches nothing at all in `extras/weird/LICENSE`. Both are recorded
+as unknown texts, by the SHA-256 digest of the text.
+
+## The first determination
+
+```console
+$ license-classification determine --ruleset=reference --output=tiny.reference.json tiny.evidence.json
+```
+
+The result is `undetermined`. `review` explains why, and says who can settle each item:
+
+```console
+$ license-classification review --ruleset=reference tiny.evidence.json
+Evidence of https://github.com/example/tiny.git at d4197ad5bc1f4569c32285621c4f62faf0bf688e
+
+Paths whose role the scan left unclear: 2
+  extras/weird/LICENSE: under extras/weird/, which has its own license file 'extras/weird/LICENSE': a nested license file inside project code suggests a bundled copy, but the location does not decide it
+  src/minizip/LICENSE: under src/minizip/, which has its own license file 'src/minizip/LICENSE': a nested license file inside project code suggests a bundled copy, but the location does not decide it
+Files a tool could not read: 0
+Texts that match no published license: 2
+  10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68: extras/weird/LICENSE
+  57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0: src/odd.c
+Files in which the tools found different licenses: 0
+
+Open items under the ruleset reference 1.0.0 that a reading can settle: 3
+  What is the role of the code that extras/weird/LICENSE covers?
+    read: extras/weird/LICENSE
+    record: a role reading citing what the files say
+  What is the role of the code that src/minizip/LICENSE covers?
+    read: src/minizip/LICENSE
+    record: a role reading citing what the files say
+  Is the license text with SHA-256 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0 an open-source license?
+    read: src/odd.c
+    record: a declared reading citing each of these files, whose expression names every license found in them, or a default for the text in the ruleset
+Open items only the ruleset's owner can settle: 0
+```
+
+The GPL in `tests/helper.c` raises no question, because the reference ruleset does not count the `test` role. The
+unknown text in `extras/weird/LICENSE` raises no question of its own either: its file is in the `unclear` role, which
+is not counted, so the open question there is the role.
+
+`review --json` writes the same lists as JSON, for a program that assigns the items to readers.
+
+## Readings
+
+A reader opens `src/minizip/LICENSE`, finds the zlib license of minizip, and records that `src/minizip` is vendored
+code, in `minizip.json`:
+
+```json
+{
+  "id": "r1",
+  "kind": "role",
+  "path": "src/minizip",
+  "role": "vendored",
+  "statement": "src/minizip is a copy of minizip, which zlib distributes; its LICENSE is the zlib license of that project, and the files under it are compiled into the program.",
+  "files": ["src/minizip/LICENSE"],
+  "reader": {"kind": "person", "id": "jane@example.com"},
+  "date": "2026-12-08",
+  "supersedes": []
+}
+```
+
+The same reader records, in `weird.json`, that nothing under `extras/` is part of the program:
+
+```json
+{
+  "id": "r2",
+  "kind": "role",
+  "path": "extras",
+  "role": "optional",
+  "statement": "Nothing under extras/ is built or installed by the project's build; extras/weird/LICENSE covers files the project ships for readers only.",
+  "files": ["extras/weird/LICENSE"],
+  "reader": {"kind": "person", "id": "jane@example.com"},
+  "date": "2026-12-08",
+  "supersedes": []
+}
+```
+
+Each reading is appended to the evidence:
+
+```console
+$ license-classification review tiny.evidence.json --add-reading=minizip.json
+tiny.evidence.json: added reading r1
+$ license-classification review tiny.evidence.json --add-reading=weird.json
+tiny.evidence.json: added reading r2
+```
+
+Adding the second reading again is refused, because its id is taken:
+
+```console
+$ license-classification review tiny.evidence.json --add-reading=weird.json
+weird.json: duplicate reading id 'r2'
+```
+
+The text in `src/odd.c` is different. The file says that it is licensed under "the Harbor terms", but those terms
+have no SPDX identifier and no ScanCode key, so a declared reading has no published name to state. Whether such a
+file is acceptable is not a fact about the project; it is a decision, and it belongs to the owner of the ruleset.
+
+## The determination under two rulesets
+
+Under the reference ruleset, the two role questions are settled, and the text in `src/odd.c` remains open:
+
+```console
+$ license-classification determine --ruleset=reference --output=tiny.reference.json tiny.evidence.json
+```
+
+```json
+"open_items": [
+  {
+    "kind": "text",
+    "paths": ["src/odd.c"],
+    "question": "Is the license text with SHA-256 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0 an open-source license?",
+    "subject": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0",
+    "topic": "open-source"
+  }
+],
+"status": "undetermined"
+```
+
+A company that we call Acme answers that question in its own ruleset. Its ruleset is the reference ruleset with a new
+name and version and two defaults, kept in `acme-defaults.json`:
+
+```json
+[
+  {
+    "id": "harbor-terms-open-source",
+    "applies_to": {"text_sha256": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0"},
+    "question": "open-source",
+    "answer": "no",
+    "reason": "The notice licenses the file under terms it does not state, so Acme does not treat it as open source.",
+    "reference": "Acme open-source policy, section 4.2"
+  },
+  {
+    "id": "harbor-terms-kind",
+    "applies_to": {"text_sha256": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0"},
+    "question": "kind",
+    "answer": "unstated",
+    "reason": "The notice names terms without stating them.",
+    "reference": "Acme open-source policy, section 4.2"
+  }
+]
+```
+
+```console
+$ python3 - <<'EOF'
+import json
+ruleset = json.load(open("../license-classification/src/license_classification/rulesets/reference.json"))
+ruleset["name"] = "acme"
+ruleset["version"] = "2026.12.0"
+with open("acme-defaults.json") as file:
+    ruleset["defaults"] = json.load(file)
+with open("acme.json", "w") as file:
+    json.dump(ruleset, file, indent=2)
+EOF
+$ license-classification validate acme.json
+acme.json: valid
+$ license-classification determine --ruleset=acme.json --output=tiny.acme.json tiny.evidence.json
+```
+
+The same evidence is now determined:
+
+```json
+"concluded": {
+  "class": "non-open-source",
+  "expression": "BSD-3-Clause AND LicenseRef-sha256-57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0 AND MIT AND Zlib"
+},
+"status": "determined"
+```
+
+The concluded expression names the unknown text by its digest, and the determination's entry for the text cites the
+defaults that answered it:
+
+```json
+{
+  "answers": {
+    "kind": {
+      "answer": "unstated",
+      "decided_by": {"default": "harbor-terms-kind", "kind": "default", "reference": "Acme open-source policy, section 4.2"},
+      "dissent": []
+    },
+    "open-source": {
+      "answer": "no",
+      "decided_by": {"default": "harbor-terms-open-source", "kind": "default", "reference": "Acme open-source policy, section 4.2"},
+      "dissent": []
+    }
+  },
+  "class": "non-open-source",
+  "paths": ["src/odd.c"],
+  "subject": {"kind": "text", "text_sha256": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0"}
+}
+```
+
+Both determinations cite the same evidence digest, and each names its own ruleset by digest. Another owner could
+answer the same question differently, or leave it open, without anyone scanning the project again. Running either
+`determine` command a second time, on this machine or in the image, writes the same bytes.

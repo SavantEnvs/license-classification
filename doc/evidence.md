@@ -1,0 +1,168 @@
+# The license evidence
+
+The license evidence, usually `license-evidence.json`, records the facts about one snapshot that bear on its license.
+A snapshot is the source tree at one commit. The evidence depends only on the snapshot and on the versions of the
+scanning tools, never on a ruleset, so a snapshot is scanned once and its evidence is then reinterpreted under as many
+rulesets as needed. Its schema is `src/license_classification/schemas/license-evidence.schema.json`.
+
+`scan` writes the evidence. `review --add-reading` appends readings to it. Nothing else changes it, and every command
+that reads it checks it against the schema and for consistency first. The evidence is written in canonical form, as
+UTF-8 JSON with sorted keys, two-space indentation, no floating-point numbers, and a trailing newline, so its SHA-256
+digest identifies it. Determinations cite that digest.
+
+## The top level
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version` | The version of the evidence format, currently 1. |
+| `snapshot` | The snapshot the evidence describes. |
+| `tools` | The scanning tools that ran, each with its name and version. |
+| `files` | Every license-relevant file, with its digest and role. |
+| `findings` | The output of each tool for each file. |
+| `readings` | What readers established, in the order they were recorded. |
+
+## The snapshot
+
+The snapshot names the `repository`, the `commit`, and the `tree`. The tree is the git tree object id of the tree
+that was scanned. For a git checkout, it is the tree of the commit, and `scan` refuses a checkout whose files differ
+from that commit in any way, including untracked and ignored files. For a plain directory, it is the id that
+`git write-tree` gives for the directory with a temporary index. Two scans of the same content therefore record the
+same tree, whatever the commit is called.
+
+```json
+"snapshot": {
+  "commit": "6d9f2443ab071f86e5d9b43025a40929ec41c46c",
+  "repository": "https://github.com/DaveGamble/cJSON",
+  "tree": "43196d72eeaf223f8494df8315f3d0dfba07dd6d"
+}
+```
+
+## The tools
+
+`tools` lists the scanning tools that ran over the snapshot, such as `scancode-toolkit` 33.0.0 and `licensee`
+10.1.0. A tool that is not listed did not run, so the absence of its findings says nothing about the files. `scan`
+always runs ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`.
+
+## The files
+
+`files` lists each license-relevant file: a file in which ScanCode found a license or a license-like text, a license
+file such as `LICENSE`, `COPYING`, or `NOTICE`, a file that licensee examined, and a file that ScanCode could not
+read. Each entry has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `path` | The path relative to the root of the tree. |
+| `sha256` | The SHA-256 digest of the file's bytes. |
+| `role` | The role of the code the file covers, one of `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`. |
+| `role_reason` | Why the file has this role: the location rule, file-name rule, or submodule it was inferred from. |
+| `errors` | Present only when a tool could not read the file: each error names the tool and gives its message. |
+
+The README describes the roles and the rules that assign them. This entry is from the scan of a small fixture:
+
+```json
+{
+  "path": "src/minizip/LICENSE",
+  "role": "unclear",
+  "role_reason": "under src/minizip/, which has its own license file 'src/minizip/LICENSE': a nested license file inside project code suggests a bundled copy, but the location does not decide it",
+  "sha256": "c4273c227025f1692786a3a79a872dd9ad2dad9670385b99c4399ab4530e13a0"
+}
+```
+
+A file that ScanCode could not read is still listed, with ScanCode's error. Its findings are missing or incomplete,
+so when the file is in a counted role, the determination leaves its license open until a declared reading states it.
+An error that ScanCode reports for the scan as a whole, rather than for one file, fails the scan with exit status 2.
+
+## The findings
+
+`findings` holds the raw output of each tool for each file, one finding per tool and file. A finding has the `path`,
+the `tool` with its version, and a list of `detections`. An empty list means that the tool examined the file and
+named no license, as licensee does when it reports `NOASSERTION`.
+
+A detection is one of two kinds:
+
+- A `license` detection is text that the tool matched to published licenses. Its `expression` is an SPDX license
+  expression over SPDX identifiers and, for licenses that ScanCode knows but SPDX does not list,
+  `LicenseRef-scancode-<key>` names.
+- An `unknown` detection is text that looks like a license but matches no published one. It has no name. Its
+  `text_sha256` is the SHA-256 digest of the text: of the whole file for a license file, and otherwise of the lines
+  the matches span. A license file in which ScanCode detects nothing at all is recorded with one unknown detection
+  of the whole file, so that an unrecognized license file never passes unnoticed. The digest lets a ruleset's owner
+  answer for exactly that text.
+
+Each detection carries the tool's `scores` verbatim, as integers or as decimal strings, since the canonical form has
+no floating-point numbers. ScanCode's scores include the matched lines and the match coverage; licensee's score is its
+confidence. ScanCode's detections also carry `license_flags`, ScanCode's own `is_license_*` flags of the rules the
+match came from, in ScanCode's order: whether each matched rule is a full license text, a notice, a reference to a
+license, a structured tag such as `SPDX-License-Identifier`, an introduction to a license statement, or a mere clue.
+A reader can use the flags to tell a full license text from a passing mention.
+
+```json
+{
+  "detections": [
+    {
+      "expression": "GPL-2.0-or-later",
+      "kind": "license",
+      "license_flags": ["is_license_notice"],
+      "scores": {"end_line": 5, "match_coverage": "100.0", "matched_length": 42, "rule_relevance": 100, "score": "100.0", "start_line": 2}
+    }
+  ],
+  "path": "tests/helper.c",
+  "tool": {"name": "scancode-toolkit", "version": "33.0.0"}
+}
+```
+
+```json
+{
+  "detections": [
+    {
+      "kind": "unknown",
+      "license_flags": ["is_license_intro"],
+      "scores": {"end_line": 2, "match_coverage": "100.0", "matched_length": 3, "rule_relevance": 100, "score": "100.0", "start_line": 2},
+      "text_sha256": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0"
+    }
+  ],
+  "path": "src/odd.c",
+  "tool": {"name": "scancode-toolkit", "version": "33.0.0"}
+}
+```
+
+## The readings
+
+`readings` holds what readers established from the files where the tools could not, in the order they were recorded.
+Every reading has these fields:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | An identifier, unique within the evidence. |
+| `kind` | `role`, `declared`, or `note`. |
+| `statement` | What the project says about itself, in the reader's words. |
+| `files` | The files of the evidence that the reading rests on, at least one. |
+| `reader` | Who made the reading: `kind` is `person` or `agent`, and `id` identifies them. |
+| `date` | The date of the reading, as `YYYY-MM-DD`. |
+| `supersedes` | The ids of earlier readings that this one replaces. |
+
+A role reading adds `path`, the location it covers, and `role`. A declared reading adds `scope`, which is `.` for the
+whole snapshot or a path, and `expression`, the SPDX expression the project declares for that scope. A note reading
+adds nothing.
+
+A reading is never edited or removed. A newer reading replaces older ones by listing them under `supersedes`, and
+the evidence is invalid if a reading supersedes one that is not earlier, or one with a later date. A reading that no
+other reading supersedes is active.
+
+How readings take effect:
+
+- For each path, the active role reading with the most specific location covering it gives its role, and among
+  equally specific ones the newest, then the last recorded. The role reading replaces the role the scan inferred.
+- An active declared reading applies to each file it cites that lies within its scope. Its expression replaces the
+  licenses and unknown texts found in the file, but only when the expression names every license that a tool
+  detected there, so a reading can restate or complete what the tools found but cannot remove a license they found.
+  It also states the license of a file that a tool could not read. When several declared readings apply to one file,
+  the newest applies.
+- A note reading has no effect on a determination.
+
+`review --add-reading` refuses a reading that fails the schema, reuses an id, cites a file that the evidence does not
+list, covers no file of the evidence, or supersedes a reading that is already superseded. The walk-through in
+[review.md](review.md) records readings against a fixture project.
+
+A new scan writes evidence without readings. Readings rest on the files of one snapshot, so the readings for a new
+snapshot are recorded against its evidence.

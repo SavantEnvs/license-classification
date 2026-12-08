@@ -1,0 +1,197 @@
+# The ruleset
+
+A ruleset is everything that turns license evidence into a determination, kept in one JSON file and versioned as a
+whole. It names the published sources it consults and pins each to a version and to the checksums of its data. It
+defines the questions asked of each license and the order in which the sources answer them. It states how the answers
+give a license its class and how the classes of several licenses combine. And it records the defaults: the answers
+its owner gives where no source answers. Its schema is `src/license_classification/schemas/ruleset.schema.json`.
+
+The reference ruleset, `src/license_classification/rulesets/reference.json`, is the example this document quotes.
+The README explains its choices.
+
+## The top level
+
+| Field | Meaning |
+| --- | --- |
+| `schema_version` | The version of the ruleset format, currently 1. |
+| `name` | A lowercase name, such as `reference`. |
+| `version` | The ruleset's own version, chosen by its owner. |
+| `sources` | The external sources, by name. |
+| `authorities` | The questions asked of each license, by name. |
+| `combination` | How answers give classes, and how classes combine. |
+| `defaults` | The owner's answers where no authority answers. |
+
+A determination records the ruleset's name, its version, and the SHA-256 digest of its canonical form, so any change
+to a ruleset, even one that leaves its version alone, shows in the determinations it produces.
+
+## Sources
+
+A source is external data published by someone else, pinned so that it can never change under the ruleset:
+
+| Field | Meaning |
+| --- | --- |
+| `title` | A human-readable title. |
+| `format` | The layout of the data files, which decides how they are read. |
+| `version` | The version of the data, as its publisher names it, or a commit or date where it has no version. |
+| `data_license` | The license of the data itself, or `NOASSERTION` when the publisher states none. |
+| `files` | Each data file, by `url` and `sha256` digest. |
+| `vocabulary` | Every value the source can give for a license. |
+| `homepage` | Optional: where the publisher serves the data, when `files` point at an immutable copy elsewhere. |
+
+The supported formats are `spdx-license-list` (`licenses.json` and `exceptions.json` of
+[spdx/license-list-data](https://github.com/spdx/license-list-data)), `fsf-api` (`licenses-full.json` of
+[spdx/fsf-api](https://github.com/spdx/fsf-api)), `fedora-license-data` (the release tarball of
+[Fedora License Data](https://forge.fedoraproject.org/legal/fedora-license-data)), `blue-oak-copyleft` and
+`blue-oak-list` (the Blue Oak Council's `copyleft.json` and `list.json`), `osadl-copyleft` (OSADL's `copyleft.json`),
+and `scancode-licensedb` (`index.json` of [ScanCode LicenseDB](https://github.com/aboutcode-org/scancode-licensedb)).
+Each format reads its files into one value per license. For example, the SPDX License List gives `osi-approved` or
+`listed` for a license and `exception` for an exception, and Fedora gives a license's statuses, such as `allowed` or
+`allowed-content, allowed-documentation`.
+
+When a publisher serves its data at a URL whose content changes, the reference ruleset pins an Internet Archive
+capture instead and records the publisher's URL as `homepage`:
+
+```json
+"osadl": {
+  "data_license": "CC-BY-4.0",
+  "files": [
+    {
+      "sha256": "8205ec4ab1b1bac064e449c0a7288affb3beabfb0aefecee31ff60f26408e60b",
+      "url": "https://web.archive.org/web/20261208221421id_/https://www.osadl.org/fileadmin/checklists/copyleft.json"
+    }
+  ],
+  "format": "osadl-copyleft",
+  "homepage": "https://www.osadl.org/fileadmin/checklists/copyleft.json",
+  "title": "OSADL Open Source License Obligations Checklist, copyleft data",
+  "version": "2026-10-22T15:26:00+0000",
+  "vocabulary": ["Yes", "Yes (restricted)", "No", "Questionable"]
+}
+```
+
+`fetch` downloads every file the cache lacks and checks it against its digest. The cache keeps each file under the
+source's format and version, so rulesets that pin the same data share it, and a ruleset that pins a new version adds
+to the cache without disturbing the old one.
+
+## Authorities
+
+An authority is a question asked of each license, with the sources that answer it:
+
+| Field | Meaning |
+| --- | --- |
+| `prompt` | The question as asked of the owner, with `{subject}` standing for the license or text. |
+| `answers` | The answers the question allows. |
+| `combining` | How the sources' answers combine; the only algorithm is `first-applicable`. |
+| `order` | The sources in the order they are consulted, each with a `map`. |
+| `ask_when` | Optional: the question is asked only when each question named here has one of the listed answers. |
+
+Each step in `order` names a `source` and a `map` from the source's values to the question's answers. The key `*`
+maps every value. A value that the map does not list gives no answer.
+
+The walk is the first-applicable algorithm of XACML 3.0. For each license, the sources are consulted in order. A
+source that has no entry for the license is not applicable, and the walk moves on. A source whose value the map does
+not list gives no answer, and the walk also moves on. The first source whose value the map lists decides the answer.
+Every later source that has an entry is still consulted, and each one whose answer differs from the decided one,
+including one whose value is unmapped, is recorded as dissent. Dissent never changes the answer.
+
+When no source answers, a default for the license and question answers instead. When no default answers either, the
+question stays open, and the determination asks it, phrased with the `prompt`.
+
+`ask_when` makes one question depend on another. In the reference ruleset, `copyleft` is asked only when
+`open-source` is `yes`, and `kind` only when it is `no`. While the question that a condition depends on is open,
+the dependent question is open too, and the open item names the first question, since answering it settles whether
+the second is asked at all.
+
+## Combination
+
+`combination` turns each license's answers into a class and combines the classes of a snapshot's licenses:
+
+| Field | Meaning |
+| --- | --- |
+| `classes` | Rules, each with `when` conditions on answers and the `class` they give. The first rule whose conditions all hold gives the class. |
+| `ranking` | Every class, most restrictive first. |
+| `and` | How `A AND B` combines: `most-restrictive` takes the class ranked first, `least-restrictive` the class ranked last. |
+| `or` | How `A OR B` combines, with the same two algorithms. |
+| `exceptions` | How a license with an exception, `X WITH Y`, is classified: a `rule` and the `reason` for it. |
+| `roles_counted` | The roles whose licenses combine into the concluded license. |
+
+These are the reference ruleset's class rules and ranking:
+
+```json
+"classes": [
+  {"class": "non-open-source", "when": {"open-source": ["no"]}},
+  {"class": "maximal", "when": {"copyleft": ["maximal"]}},
+  {"class": "network", "when": {"copyleft": ["network"]}},
+  {"class": "strong", "when": {"copyleft": ["strong"]}},
+  {"class": "weak", "when": {"copyleft": ["weak"]}},
+  {"class": "permissive", "when": {"copyleft": ["none", "public-domain"]}}
+],
+"ranking": ["non-open-source", "maximal", "network", "strong", "weak", "permissive"]
+```
+
+The rules are tried in order. A rule is skipped when one of its conditions is answered and fails. When the first
+rule that is not skipped depends on an open question, the class is open until that question is answered. When every
+rule is skipped, the class itself is an open item.
+
+The exception rule is either `class_of_base_license` or `per_pair`. Under `class_of_base_license`, which the reference
+ruleset uses, each source is asked for its entry for `X WITH Y` and, when it has none, for its entry for `X`; a
+default may likewise be given for either. Under `per_pair`, sources and defaults answer only for the pair itself.
+
+The concluded expression is the `AND` of the expressions found in all files of the counted roles, with each unknown
+text named `LicenseRef-sha256-<digest>`. Its class is the classes of those licenses and texts combined with the `and`
+algorithm, where each `OR` within an expression is first combined with the `or` algorithm.
+
+## Defaults
+
+A default is the owner's answer to one question for one subject:
+
+| Field | Meaning |
+| --- | --- |
+| `id` | An identifier, unique within the ruleset. |
+| `applies_to` | The subject: `{"license": ...}`, `{"text_sha256": ...}`, or `{"repository": ..., "path": ...}`. |
+| `question` | The name of an authority, or `role` for a location. |
+| `answer` | One of the question's answers, or one of the roles for a location. |
+| `reason` | Why the owner gives this answer. |
+| `reference` | Where the owner stated it, such as a clause of a contract. |
+
+A default on a license or on a text answers a question that no authority answers for it. A text is an unknown text
+of the evidence, identified by its digest, which no published source can ever list, so only a default or a declared
+reading can settle it. A default on a location gives the role of code whose role the scan left `unclear` and no
+reading settles, in one repository. It has no effect on a path whose role the scan or a reading already gives, and of
+several defaults that cover a path, the one with the longest path applies.
+
+This is the essential property of a ruleset: **a default answers only what no authority answers.** A default on a
+license fails validation when any source in that question's order gives a value the ruleset maps for that license, or,
+under `class_of_base_license`, for the license its exception modifies. The owner can therefore fill the gaps in the
+published data, but never contradict it. To depart from an authority, the owner changes the order of the sources or
+their maps, which every reader of the ruleset sees, rather than slipping in an exception.
+
+## Validation
+
+`validate` checks a ruleset against its schema and then checks that:
+
+- every source that an authority names exists, every value a map lists is in that source's vocabulary, and every
+  answer a map gives is one of the question's answers;
+- every question named by an `ask_when` condition or a class rule exists, the answers listed belong to that question,
+  and no question depends on itself through `ask_when`;
+- every class that a class rule gives is in the ranking;
+- default ids are unique, no two defaults answer the same question for the same subject, each answer is one of the
+  question's answers, and each license a default names is a valid SPDX expression;
+- no default on a license covers what an authority answers, which needs the ruleset's source data in the cache.
+
+`determine` performs the same checks before applying a ruleset. When it opens the source data, it verifies every
+file against its digest, and it fails when a source gives a value that the source's declared vocabulary does not
+list, which would mean the data has changed shape since the ruleset was written.
+
+## Writing a ruleset
+
+Start from a copy of the reference ruleset, change `name` and `version`, and edit what you need. This walk-through
+adds a default for an unknown license text that the reference ruleset leaves open:
+
+```console
+$ license-classification validate acme.json
+acme.json: valid
+$ license-classification determine --ruleset=acme.json --output=tiny.acme.json tiny.evidence.json
+```
+
+[review.md](review.md) shows the whole example, with the evidence the ruleset is applied to and the determinations
+that the reference ruleset and the `acme` ruleset give for the same evidence.
