@@ -56,6 +56,28 @@
       "additionalProperties": false,
       "description": "A license-relevant file and the role of the code it covers.",
       "properties": {
+        "errors": {
+          "description": "The errors of tools that could not read the file, so that their findings for it are missing or incomplete.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "message": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "tool": {
+                "$ref": "#/$defs/tool"
+              }
+            },
+            "required": [
+              "tool",
+              "message"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
         "path": {
           "$ref": "#/$defs/path"
         },

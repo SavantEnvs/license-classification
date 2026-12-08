@@ -135,9 +135,22 @@ def test_licensee_findings_name_spdx_ids_or_unknown_text() -> None:
     assert [t["name"] for t in document["tools"]] == ["licensee", "scancode-toolkit"]
 
 
-def test_scancode_errors_fail_the_scan() -> None:
+def test_scancode_header_errors_fail_the_scan() -> None:
     with pytest.raises(scan.ScanError, match="1 errors"):
-        _build(_scancode([_file("src/main.c", scan_errors=["timeout"])]))
+        _build(_scancode([_file("src/main.c")], errors=["the scan was interrupted"]))
+
+
+def test_scancode_file_errors_are_recorded_on_the_file() -> None:
+    mit = {"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 2)]}
+    document = _build(
+        _scancode([_file("LICENSE", [mit]), _file("src/main.c", scan_errors=["ERROR: for scanner: licenses:\ntimeout\n"])])
+    )
+    files = {f["path"]: f for f in document["files"]}
+    assert files["src/main.c"]["errors"] == [
+        {"tool": {"name": scan.SCANCODE, "version": "33.0.0"}, "message": "ERROR: for scanner: licenses:\ntimeout"}
+    ]
+    assert "errors" not in files["LICENSE"]
+    assert [d["expression"] for d in _detections(document, "LICENSE")] == ["MIT"]
 
 
 def test_an_expression_outside_published_names_fails_the_scan() -> None:

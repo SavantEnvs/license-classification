@@ -35,25 +35,6 @@ class Snapshot:
 
 
 @dataclass(frozen=True)
-class File:
-    """A license-relevant file and the role of the code it covers."""
-
-    path: str
-    sha256: str
-    role: Role
-    role_reason: str
-
-    def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {"path": self.path, "sha256": self.sha256, "role": self.role, "role_reason": self.role_reason}
-
-    @classmethod
-    def from_json(cls, data: Mapping[str, Any]) -> "File":
-        """Build from a schema-valid JSON form."""
-        return cls(path=data["path"], sha256=data["sha256"], role=data["role"], role_reason=data["role_reason"])
-
-
-@dataclass(frozen=True)
 class Tool:
     """A scanning tool and its version."""
 
@@ -68,6 +49,57 @@ class Tool:
     def from_json(cls, data: Mapping[str, Any]) -> "Tool":
         """Build from a schema-valid JSON form."""
         return cls(name=data["name"], version=data["version"])
+
+
+@dataclass(frozen=True)
+class FileError:
+    """An error of a tool that could not read a file."""
+
+    tool: Tool
+    message: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"tool": self.tool.to_json(), "message": self.message}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "FileError":
+        """Build from a schema-valid JSON form."""
+        return cls(tool=Tool.from_json(data["tool"]), message=data["message"])
+
+
+@dataclass(frozen=True)
+class File:
+    """A license-relevant file, the role of the code it covers, and the errors of tools that could not read it."""
+
+    path: str
+    sha256: str
+    role: Role
+    role_reason: str
+    errors: tuple[FileError, ...] = ()
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form, without errors when there are none."""
+        document: dict[str, Any] = {
+            "path": self.path,
+            "sha256": self.sha256,
+            "role": self.role,
+            "role_reason": self.role_reason,
+        }
+        if self.errors:
+            document["errors"] = [e.to_json() for e in self.errors]
+        return document
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "File":
+        """Build from a schema-valid JSON form."""
+        return cls(
+            path=data["path"],
+            sha256=data["sha256"],
+            role=data["role"],
+            role_reason=data["role_reason"],
+            errors=tuple(FileError.from_json(e) for e in data.get("errors", [])),
+        )
 
 
 @dataclass(frozen=True)
@@ -277,6 +309,14 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
             if any(name == tool["name"] for name, _ in tools):
                 found.append(f"/tools/{index}: a second entry for {tool['name']!r}")
             tools.add((tool["name"], tool["version"]))
+    if tools is not None:
+        for index, file in enumerate(data["files"]):
+            for position, error in enumerate(file.get("errors", [])):
+                if (error["tool"]["name"], error["tool"]["version"]) not in tools:
+                    found.append(
+                        f"/files/{index}/errors/{position}: tool {error['tool']['name']!r} at version "
+                        f"{error['tool']['version']!r} is not in tools"
+                    )
     tools_per_file: set[tuple[str, str]] = set()
     for index, finding in enumerate(data["findings"]):
         key = (finding["path"], finding["tool"]["name"])

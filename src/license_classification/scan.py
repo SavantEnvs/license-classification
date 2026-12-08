@@ -221,12 +221,18 @@ def scancode_files(output: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     return result
 
 
-def _scancode_errors(output: Mapping[str, Any], files: Mapping[str, Mapping[str, Any]]) -> list[str]:
-    errors: list[str] = []
-    for header in output.get("headers", []):
-        errors.extend(str(e) for e in header.get("errors", []))
-    for path, entry in sorted(files.items()):
-        errors.extend(f"{path}: {e}" for e in entry.get("scan_errors", []))
+def _scancode_errors(output: Mapping[str, Any]) -> list[str]:
+    return [str(e) for header in output.get("headers", []) for e in header.get("errors", [])]
+
+
+def _file_errors(files: Mapping[str, Mapping[str, Any]], tool: evidence.Tool) -> dict[str, tuple[evidence.FileError, ...]]:
+    """Return the errors ScanCode reported for single files, which leave only those files unread."""
+    errors: dict[str, tuple[evidence.FileError, ...]] = {}
+    for path, entry in files.items():
+        messages = [str(e).strip() for e in entry.get("scan_errors", [])]
+        found = tuple(dict.fromkeys(evidence.FileError(tool, m or "unspecified error") for m in messages))
+        if found:
+            errors[path] = found
     return errors
 
 
@@ -255,13 +261,14 @@ def build_evidence(
 ) -> evidence.Evidence:
     """Return the evidence of a snapshot from its tools' outputs, reading file contents with the given function."""
     files = scancode_files(scancode.output)
-    errors = _scancode_errors(scancode.output, files)
+    errors = _scancode_errors(scancode.output)
     if errors:
         shown = "; ".join(errors[:_SHOWN_ERRORS]) + ("; ..." if len(errors) > _SHOWN_ERRORS else "")
         raise ScanError(f"ScanCode Toolkit reported {len(errors)} errors, so the evidence would be incomplete: {shown}")
+    file_errors = _file_errors(files, scancode.tool)
     unknown = _unknown_keys(scancode.output)
     detected: dict[tuple[str, str], list[evidence.Detection]] = {}
-    relevant: set[str] = set()
+    relevant: set[str] = set(file_errors)
     for path, entry in files.items():
         license_file = roles.is_license_file(path) or bool(entry.get("is_legal"))
         if license_file:
@@ -287,6 +294,7 @@ def build_evidence(
                 sha256=canonical.sha256_bytes(read_bytes(path)),
                 role=assignments[path].role,
                 role_reason=assignments[path].reason,
+                errors=file_errors.get(path, ()),
             )
             for path in sorted(relevant)
         ),

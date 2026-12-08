@@ -266,3 +266,19 @@ def test_evidence_lists_the_tools_that_ran() -> None:
         "/findings/0: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
         "/findings/1: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
     ]
+
+
+def test_evidence_records_the_errors_of_tools_that_could_not_read_a_file() -> None:
+    document = helpers.evidence()
+    tool = {"name": "scancode-toolkit", "version": "33.0.0"}
+    document["tools"] = [tool]
+    document["files"][1]["errors"] = [{"tool": tool, "message": "timeout"}]
+    assert schema.problems("license-evidence", document) == []
+    assert evidence.consistency_problems(document) == []
+    assert evidence.Evidence.from_json(document).to_json() == document
+    document["files"][1]["errors"] = []
+    assert schema.problems("license-evidence", document) != []
+    document["files"][1]["errors"] = [{"tool": {"name": "licensee", "version": "10.1.0"}, "message": "timeout"}]
+    assert evidence.consistency_problems(document) == [
+        "/files/1/errors/0: tool 'licensee' at version '10.1.0' is not in tools"
+    ]
