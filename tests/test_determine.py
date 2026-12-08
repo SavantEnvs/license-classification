@@ -282,7 +282,6 @@ def _roles(expected: Mapping[str, list[str]]) -> Callable[[dict[str, Any]], None
     def check(result: dict[str, Any]) -> None:
         for role, paths in expected.items():
             assert result["roles"][role]["counted"] == (role in ("project", "vendored", "assets"))
-            assert result["roles"][role]["paths"] == paths
             assert sorted(result["roles"][role]["settled_by"]) == paths
 
     return check

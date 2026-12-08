@@ -224,18 +224,11 @@
         "counted": {
           "type": "boolean"
         },
-        "paths": {
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "type": "array",
-          "uniqueItems": true
-        },
         "settled_by": {
           "additionalProperties": {
             "$ref": "#/$defs/role_settlement"
           },
-          "description": "Where the role of each of the paths came from, by path.",
+          "description": "The paths that have the role, each with where its role came from.",
           "propertyNames": {
             "$ref": "#/$defs/path"
           },
@@ -244,7 +237,6 @@
       },
       "required": [
         "counted",
-        "paths",
         "settled_by"
       ],
       "type": "object"

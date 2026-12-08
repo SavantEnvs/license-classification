@@ -243,10 +243,11 @@ def test_determination_is_byte_identical_for_reordered_input(tmp_path: Path) -> 
     second = copy.deepcopy(document["licenses"][0])
     second["subject"] = {"kind": "text", "text_sha256": helpers.SHA_A}
     document["licenses"].append(second)
-    document["roles"]["project"]["paths"] = ["b", "a"]
+    scan = {"kind": "scan", "reason": "at the root of the tree"}
+    document["roles"]["project"]["settled_by"] = {"b": scan, "a": scan}
     first = determination.Determination.from_json(document)
     document["licenses"].reverse()
-    document["roles"]["project"]["paths"] = ["a", "b"]
+    document["roles"]["project"]["settled_by"] = {"a": scan, "b": scan}
     reordered = determination.Determination.from_json(document)
     first.write(tmp_path / "1.json")
     reordered.write(tmp_path / "2.json")

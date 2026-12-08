@@ -260,16 +260,10 @@ class RoleResult:
     counted: bool
     settled_by: Mapping[str, RoleSettlement]
 
-    @property
-    def paths(self) -> tuple[str, ...]:
-        """Return the paths that have the role, sorted."""
-        return tuple(sorted(self.settled_by))
-
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, with paths sorted."""
+        """Return the JSON form."""
         return {
             "counted": self.counted,
-            "paths": list(self.paths),
             "settled_by": {p: s.to_json() for p, s in self.settled_by.items()},
         }
 
