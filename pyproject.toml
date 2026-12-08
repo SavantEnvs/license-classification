@@ -3,6 +3,9 @@ name = "license-classification"
 version = "0.1.0"
 description = "Extracts license evidence from a source snapshot and classifies it by applying a ruleset."
 requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+readme = "README.md"
 dependencies = [
     "jsonschema>=4.18",
     "license-expression>=30.3",
@@ -18,7 +21,7 @@ scan = [
 license-classification = "license_classification.cli:main"
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling>=1.27"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]

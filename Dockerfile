@@ -20,7 +20,7 @@ ENV UV_COMPILE_BYTECODE=1 \
 WORKDIR /src
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --extra scan --no-install-project
-COPY README.md ./
+COPY LICENSE README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --extra scan --no-editable
 ENV PATH=/opt/license-classification/bin:$PATH \
@@ -73,7 +73,7 @@ ENV UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
     UV_PROJECT_ENVIRONMENT=/opt/license-classification
 WORKDIR /src
-COPY pyproject.toml uv.lock README.md ./
+COPY LICENSE pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY tests ./tests
 RUN uv sync --frozen --extra scan --group dev --no-editable
