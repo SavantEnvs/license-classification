@@ -1,0 +1,145 @@
+{
+  "files": [
+    {
+      "path": "LICENSE",
+      "role": "project",
+      "role_reason": "at the root of the tree",
+      "sha256": "c693279643b8cd5d248172d9c22cb7cf4ed163a3c98c8a3f69c2717edd3eacb7"
+    },
+    {
+      "path": "src/runtime/LICENSE.TXT",
+      "role": "project",
+      "role_reason": "under src/, built into the library",
+      "sha256": "65b56798d0416c90e6b10c2a6f60a17f60d60f2cb47dfb81d28c2de049a0f30e"
+    },
+    {
+      "path": "third_party/argparse/LICENSE",
+      "role": "vendored",
+      "role_reason": "under third_party/, compiled by the top-level build",
+      "sha256": "6dca42ae7bb617e588cb4bad879fdea5a3d612081c283eb84656b2147432aa1d"
+    },
+    {
+      "path": "third_party/annotations/epl-v10.html",
+      "role": "vendored",
+      "role_reason": "under third_party/, compiled by the top-level build",
+      "sha256": "d0d41a760fa003e1fc5acd7adfd8ff598b38ec92b7d75687450b4bfb0702d9ab"
+    },
+    {
+      "path": "tests/data/COPYING",
+      "role": "test",
+      "role_reason": "under tests/, used only by the test suite",
+      "sha256": "55126c19b6f091f6ac17914524c70c08eaa33cfe41f7a3a50b219ec095e39d00"
+    },
+    {
+      "path": "docs/NOTICE",
+      "role": "docs",
+      "role_reason": "under docs/, not built",
+      "sha256": "a757ea7eacbd52f79cd548e1f610ded4d770feab97f4502683896e6b4b15fc04"
+    }
+  ],
+  "findings": [
+    {
+      "detections": [
+        {
+          "expression": "MIT",
+          "kind": "license",
+          "scores": {
+            "score": "100.0"
+          }
+        }
+      ],
+      "path": "LICENSE",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    },
+    {
+      "detections": [
+        {
+          "expression": "Apache-2.0 WITH LLVM-exception",
+          "kind": "license",
+          "scores": {
+            "score": "100.0"
+          }
+        }
+      ],
+      "path": "src/runtime/LICENSE.TXT",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    },
+    {
+      "detections": [
+        {
+          "expression": "BSD-3-Clause",
+          "kind": "license",
+          "scores": {
+            "score": "100.0"
+          }
+        }
+      ],
+      "path": "third_party/argparse/LICENSE",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    },
+    {
+      "detections": [
+        {
+          "expression": "EPL-1.0",
+          "kind": "license",
+          "scores": {
+            "score": "100.0"
+          }
+        }
+      ],
+      "path": "third_party/annotations/epl-v10.html",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    },
+    {
+      "detections": [
+        {
+          "expression": "GPL-3.0-only",
+          "kind": "license",
+          "scores": {
+            "score": "100.0"
+          }
+        }
+      ],
+      "path": "tests/data/COPYING",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    },
+    {
+      "detections": [
+        {
+          "kind": "unknown",
+          "scores": {
+            "score": "38.0"
+          },
+          "text_sha256": "64dce6ca9888ef70fca34f2afcd58ac43fa884a8c1a87e273c797c95965aae93"
+        }
+      ],
+      "path": "docs/NOTICE",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    }
+  ],
+  "readings": [],
+  "schema_version": 1,
+  "snapshot": {
+    "commit": "0123456789abcdef0123456789abcdef01234567",
+    "repository": "https://github.com/example/widget",
+    "tree": "89abcdef0123456789abcdef0123456789abcdef"
+  }
+}

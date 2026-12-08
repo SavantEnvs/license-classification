@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 import random
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from tests import helpers
 REPOSITORY = "https://github.com/example/project"
 TEXT = "c" * 64
 GPL_CLASSPATH = "GPL-2.0-only WITH Classpath-exception-2.0"
+WIDGET_EVIDENCE = Path(__file__).parent / "fixtures" / "determine" / "evidence.json"
 
 
 class FakeIndex:
@@ -622,3 +624,32 @@ def test_only_the_concluded_expression_names_texts_by_digest() -> None:
         assert schema.problems("determination", document) != [], wrong
     finding = evidence({"LICENSE": ("project", [named])})
     assert schema.problems("license-evidence", finding) != []
+
+
+@pytest.mark.network
+@pytest.mark.skipif(
+    os.environ.get("LICENSE_CLASSIFICATION_NETWORK_TESTS") != "1",
+    reason="downloads the reference ruleset's data; set LICENSE_CLASSIFICATION_NETWORK_TESTS=1",
+)
+def test_reference_ruleset_determines_and_reinterprets_evidence(tmp_path: Path) -> None:
+    cache = tmp_path / "cache"
+    assert cli.main(["--cache-dir", str(cache), "fetch", "reference"]) == cli.EXIT_OK
+
+    def concluded(ruleset_argument: str) -> tuple[str | None, str | None]:
+        output = tmp_path / "determination.json"
+        argv = ["--cache-dir", str(cache), "determine", str(WIDGET_EVIDENCE), "--ruleset", ruleset_argument]
+        assert cli.main([*argv, "-o", str(output)]) == cli.EXIT_OK
+        determination = dt.Determination.from_json(canonical.loads(output.read_bytes()))
+        assert determination.status == "determined"
+        return determination.concluded_class, determination.concluded_expression
+
+    expression = "Apache-2.0 WITH LLVM-exception AND BSD-3-Clause AND EPL-1.0 AND MIT"
+    assert concluded("reference") == ("weak", expression)
+
+    osadl_first = rs.read(rs.locate("reference")).to_json()
+    order = osadl_first["authorities"]["copyleft"]["order"]
+    sources = [step["source"] for step in order]
+    blue_oak, osadl = sources.index("blue-oak-copyleft"), sources.index("osadl")
+    order[blue_oak], order[osadl] = order[osadl], order[blue_oak]
+    canonical.write(tmp_path / "osadl-first.json", osadl_first)
+    assert concluded(str(tmp_path / "osadl-first.json")) == ("strong", expression)
