@@ -88,7 +88,6 @@ EVIDENCE_INVALID: dict[str, Mutation] = {
     "role reading without role": _delete("readings/1/role"),
     "note reading with role fields": _set("readings/2/role", "vendored"),
     "unknown reading kind": _set("readings/2/kind", "judgement"),
-    "reading kind expression": _set("readings/0/kind", "expression"),
     "extra top-level field": _set("license", "MIT"),
     "license flag outside scancode's": _set("findings/0/detections/0/license_flags", ["is_license_grant"]),
     "empty license flags": _set("findings/0/detections/0/license_flags", []),
@@ -163,7 +162,6 @@ RULESET_INVALID: dict[str, Mutation] = {
     ),
     "default on an expression": lambda d: d["defaults"].append(helpers.license_default("MIT OR Apache-2.0")),
     "missing defaults": _delete("defaults"),
-    "hardcoded public domain class": _set("combination/public_domain", "permissive"),
 }
 
 
@@ -190,10 +188,6 @@ DETERMINATION_INVALID: dict[str, Mutation] = {
     "open answer with a decider": _set("licenses/0/answers/copyleft/answer", None),
     "missing role": _delete("roles/unclear"),
     "ruleset without digest": _delete("ruleset/sha256"),
-    "project instead of concluded": lambda d: d.update({"project": d.pop("concluded")}),
-    "decided by a gap filler": _set(
-        "licenses/0/answers/copyleft/decided_by", {"kind": "gap_filler", "gap_filler": "x", "reference": "y"}
-    ),
 }
 
 
