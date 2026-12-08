@@ -112,7 +112,9 @@ def parser() -> argparse.ArgumentParser:
 
     determine = commands.add_parser("determine", help="apply a ruleset to license evidence")
     determine.add_argument("evidence", type=Path, help="the license evidence file")
-    determine.add_argument("--ruleset", type=Path, required=True, help="the ruleset file")
+    determine.add_argument(
+        "--ruleset", type=rs.locate, required=True, help="the ruleset file, or the name of a shipped ruleset"
+    )
     determine.add_argument(
         "-o", "--output", type=Path, default=None, help="where to write the determination (default: standard output)"
     )
@@ -123,11 +125,11 @@ def parser() -> argparse.ArgumentParser:
     review.set_defaults(handler=_not_implemented)
 
     check = commands.add_parser("validate", help="check a ruleset")
-    check.add_argument("ruleset", type=Path, help="the ruleset file")
+    check.add_argument("ruleset", type=rs.locate, help="the ruleset file, or the name of a shipped ruleset")
     check.set_defaults(handler=_validate)
 
     download = commands.add_parser("fetch", help="download the data of a ruleset's sources into the cache")
-    download.add_argument("ruleset", type=Path, help="the ruleset file")
+    download.add_argument("ruleset", type=rs.locate, help="the ruleset file, or the name of a shipped ruleset")
     download.set_defaults(handler=_fetch)
     return top
 

@@ -12,6 +12,7 @@ import hashlib
 import http.server
 import io
 import json
+import os
 import tarfile
 import threading
 from collections.abc import Iterator
@@ -21,6 +22,7 @@ import pytest
 
 from license_classification import canonical, cli, sourcedata, sourceformats
 from license_classification import ruleset as rs
+from license_classification.validate import validate_ruleset
 from tests import helpers
 
 FIXTURES = Path(__file__).parent / "fixtures" / "sources"
@@ -316,3 +318,42 @@ def test_cli_fetch_of_an_invalid_ruleset_fails(tmp_path: Path) -> None:
     canonical.write(path, {**helpers.ruleset(), "name": "Not A Name"})
     assert cli.main(["--cache-dir", str(tmp_path), "fetch", str(path)]) == cli.EXIT_INVALID
 
+
+def test_a_shipped_ruleset_is_located_by_name(tmp_path: Path) -> None:
+    assert "reference" in rs.shipped()
+    assert rs.locate("reference") == rs.SHIPPED / "reference.json"
+    assert rs.locate("reference.json") == Path("reference.json")
+    assert rs.locate(str(tmp_path / "reference")) == tmp_path / "reference"
+
+
+def test_reference_ruleset_is_valid_and_canonical() -> None:
+    path = rs.locate("reference")
+    assert canonical.is_canonical(path.read_bytes())
+    reference = rs.read(path)
+    assert (reference.name, reference.version, reference.defaults) == ("reference", "1.0.0", ())
+    assert validate_ruleset(path, sourcedata.open_index) == []
+    for name, source in reference.sources.items():
+        assert source.data_license != "NOASSERTION", name
+        assert all(f.url.startswith("https://") for f in source.files), name
+
+
+@pytest.mark.network
+@pytest.mark.skipif(
+    os.environ.get("LICENSE_CLASSIFICATION_NETWORK_TESTS") != "1",
+    reason="downloads the reference ruleset's data; set LICENSE_CLASSIFICATION_NETWORK_TESTS=1",
+)
+def test_reference_ruleset_data_downloads_and_answers(tmp_path: Path) -> None:
+    path = rs.locate("reference")
+    reference = rs.read(path)
+    sourcedata.fetch(reference, tmp_path)
+    index = sourcedata.open_index(reference, tmp_path)
+    assert index.lookup("spdx", "MIT") == "osi-approved"
+    assert index.lookup("blue-oak-copyleft", "AGPL-3.0-only") == "network"
+    assert index.lookup("scancode", "LicenseRef-scancode-public-domain") == "Public Domain"
+    assert index.lookup("fedora", "Apache-2.0 WITH LLVM-exception") == "allowed"
+
+    document = reference.to_json()
+    document["defaults"].append(helpers.license_default("MIT", "copyleft", "weak"))
+    overriding = tmp_path / "overriding.json"
+    canonical.write(overriding, document)
+    assert any("'blue-oak-permissive'" in p for p in validate_ruleset(overriding, lambda r: sourcedata.open_index(r, tmp_path)))
