@@ -12,6 +12,9 @@
             "kind": {
               "const": "license"
             },
+            "license_flags": {
+              "$ref": "#/$defs/license_flags"
+            },
             "scores": {
               "$ref": "#/$defs/scores"
             }
@@ -29,6 +32,9 @@
           "properties": {
             "kind": {
               "const": "unknown"
+            },
+            "license_flags": {
+              "$ref": "#/$defs/license_flags"
             },
             "scores": {
               "$ref": "#/$defs/scores"
@@ -127,6 +133,22 @@
         "detections"
       ],
       "type": "object"
+    },
+    "license_flags": {
+      "description": "ScanCode Toolkit's is_license_* flags of the rules a detection's matches came from, verbatim and in ScanCode's order: whether each matched rule is a full license text, a notice, a reference to a license, a structured tag, an introduction to a license statement, or a mere clue.",
+      "items": {
+        "enum": [
+          "is_license_text",
+          "is_license_notice",
+          "is_license_reference",
+          "is_license_tag",
+          "is_license_intro",
+          "is_license_clue"
+        ]
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
     },
     "name": {
       "description": "A lowercase name: letters, digits, '.', '_' and '-'.",

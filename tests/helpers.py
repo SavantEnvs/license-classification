@@ -26,7 +26,14 @@ def evidence() -> dict[str, Any]:
             {
                 "path": "LICENSE",
                 "tool": {"name": "scancode-toolkit", "version": "33.0.0"},
-                "detections": [{"kind": "license", "expression": "MIT OR Apache-2.0", "scores": {"score": "100.0"}}],
+                "detections": [
+                    {
+                        "kind": "license",
+                        "expression": "MIT OR Apache-2.0",
+                        "scores": {"score": "100.0"},
+                        "license_flags": ["is_license_text"],
+                    }
+                ],
             },
             {
                 "path": "vendor/codec/LICENSE",

@@ -13,6 +13,15 @@ SCHEMA_VERSION = 1
 Role = Literal["project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear"]
 ROLES: tuple[Role, ...] = get_args(Role)
 ReaderKind = Literal["person", "agent"]
+LicenseFlag = Literal[
+    "is_license_text",
+    "is_license_notice",
+    "is_license_reference",
+    "is_license_tag",
+    "is_license_intro",
+    "is_license_clue",
+]
+LICENSE_FLAGS: tuple[LicenseFlag, ...] = get_args(LicenseFlag)
 Score: TypeAlias = int | str
 
 
@@ -102,28 +111,41 @@ class File:
         )
 
 
+def _with_flags(document: dict[str, Any], flags: tuple[LicenseFlag, ...]) -> dict[str, Any]:
+    if flags:
+        document["license_flags"] = list(flags)
+    return document
+
+
 @dataclass(frozen=True)
 class LicenseDetection:
-    """Text a tool matched to published licenses, as an SPDX expression."""
+    """Text a tool matched to published licenses, as an SPDX expression, with the flags of ScanCode's matched rules."""
 
     expression: str
     scores: Mapping[str, Score]
+    license_flags: tuple[LicenseFlag, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {"kind": "license", "expression": self.expression, "scores": dict(self.scores)}
+        """Return the JSON form, without license flags when there are none."""
+        return _with_flags(
+            {"kind": "license", "expression": self.expression, "scores": dict(self.scores)}, self.license_flags
+        )
 
 
 @dataclass(frozen=True)
 class UnknownDetection:
-    """Text that looks like a license but matches no published one, named by its hash."""
+    """Text that looks like a license but matches no published one, named by its hash, with the flags of ScanCode's
+    matched rules."""
 
     text_sha256: str
     scores: Mapping[str, Score]
+    license_flags: tuple[LicenseFlag, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {"kind": "unknown", "text_sha256": self.text_sha256, "scores": dict(self.scores)}
+        """Return the JSON form, without license flags when there are none."""
+        return _with_flags(
+            {"kind": "unknown", "text_sha256": self.text_sha256, "scores": dict(self.scores)}, self.license_flags
+        )
 
 
 Detection: TypeAlias = LicenseDetection | UnknownDetection
@@ -131,9 +153,10 @@ Detection: TypeAlias = LicenseDetection | UnknownDetection
 
 def detection_from_json(data: Mapping[str, Any]) -> Detection:
     """Build a detection from a schema-valid JSON form."""
+    flags = tuple(data.get("license_flags", ()))
     if data["kind"] == "license":
-        return LicenseDetection(expression=data["expression"], scores=dict(data["scores"]))
-    return UnknownDetection(text_sha256=data["text_sha256"], scores=dict(data["scores"]))
+        return LicenseDetection(expression=data["expression"], scores=dict(data["scores"]), license_flags=flags)
+    return UnknownDetection(text_sha256=data["text_sha256"], scores=dict(data["scores"]), license_flags=flags)
 
 
 @dataclass(frozen=True)
@@ -328,6 +351,9 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
             found.append(f"/findings/{index}: a second finding of {key[1]!r} for {key[0]!r}")
         tools_per_file.add(key)
         for position, detection in enumerate(finding["detections"]):
+            flags = detection.get("license_flags", [])
+            if flags != [f for f in LICENSE_FLAGS if f in flags]:
+                found.append(f"/findings/{index}/detections/{position}: license_flags are not in ScanCode's order")
             if detection["kind"] == "license":
                 found.extend(_expression_problems(f"/findings/{index}/detections/{position}", detection["expression"]))
     earlier: dict[str, str] = {}

@@ -49,6 +49,12 @@ def test_scan_writes_valid_deterministic_evidence(tmp_path: Path) -> None:
     assert scancode["tests/helper.c"] == ["GPL-2.0-or-later"]
     assert scancode["src/minizip/LICENSE"] == ["Zlib"]
     assert scancode["src/odd.c"] == ["unknown"]
+    flags = {
+        f.path: [d.license_flags for d in f.detections] for f in document.findings if f.tool.name == "scancode-toolkit"
+    }
+    assert flags["src/main.c"] == [("is_license_tag",)]
+    assert flags["tests/helper.c"] == [("is_license_notice",)]
+    assert flags["src/minizip/LICENSE"] == [("is_license_text",)]
     weird = [f for f in document.findings if f.path == "extras/weird/LICENSE"][0].detections
     digest = hashlib.sha256((FIXTURE / "extras/weird/LICENSE").read_bytes()).hexdigest()
     assert weird == (evidence.UnknownDetection(digest, {}),)

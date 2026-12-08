@@ -90,6 +90,8 @@ EVIDENCE_INVALID: dict[str, Mutation] = {
     "unknown reading kind": _set("readings/2/kind", "judgement"),
     "reading kind expression": _set("readings/0/kind", "expression"),
     "extra top-level field": _set("license", "MIT"),
+    "license flag outside scancode's": _set("findings/0/detections/0/license_flags", ["is_license_grant"]),
+    "empty license flags": _set("findings/0/detections/0/license_flags", []),
 }
 
 
@@ -105,6 +107,7 @@ EVIDENCE_INCONSISTENT: dict[str, Mutation] = {
     "finding for an unlisted file": _set("findings/0/path", "COPYING"),
     "second finding of one tool": lambda d: d["findings"].append(copy.deepcopy(d["findings"][0])),
     "malformed expression": _set("findings/0/detections/0/expression", "MIT AND"),
+    "license flags out of order": _set("findings/0/detections/0/license_flags", ["is_license_tag", "is_license_text"]),
     "duplicate reading id": _set("readings/1/id", "r1"),
     "supersedes a later reading": _set("readings/0/supersedes", ["r2"]),
     "supersedes a newer reading": _set("readings/2/date", "2026-11-30"),

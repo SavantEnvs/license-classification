@@ -32,6 +32,7 @@ LICENSEE_OPTIONS = ("detect", "--json", "--confidence", "70")
 _EXPRESSION = re.compile(schema.schema("license-evidence")["$defs"]["expression"]["pattern"])
 _SPDX_ID = re.compile(r"^[A-Za-z0-9.+-]+$")
 _LICENSEE_NO_LICENSE = frozenset({"NOASSERTION", "NONE", "OTHER"})
+_SYNTHETIC_SUFFIX = re.compile(r"-[0-9a-f]{40}$")
 _SHOWN_ERRORS = 10
 
 ReadBytes = Callable[[str], bytes]
@@ -140,6 +141,36 @@ def _unknown_keys(output: Mapping[str, Any]) -> frozenset[str]:
     return frozenset(keys)
 
 
+def _rule_key(identifier: str, synthetic: bool) -> str:
+    return _SYNTHETIC_SUFFIX.sub("", identifier) if synthetic else identifier
+
+
+def _rule_flags(output: Mapping[str, Any]) -> dict[str, tuple[evidence.LicenseFlag, ...]]:
+    """Return the is_license_* flags that hold for each ScanCode rule, keyed by the rule's identifier."""
+    return {
+        _rule_key(rule["identifier"], bool(rule.get("is_synthetic"))): tuple(
+            flag for flag in evidence.LICENSE_FLAGS if rule.get(flag)
+        )
+        for rule in output.get("license_rule_references", [])
+    }
+
+
+def _license_flags(
+    matches: Sequence[Mapping[str, Any]], rules: Mapping[str, tuple[evidence.LicenseFlag, ...]], path: str
+) -> tuple[evidence.LicenseFlag, ...]:
+    """Return the flags of the rules that the matches came from, in ScanCode's order."""
+    found: set[evidence.LicenseFlag] = set()
+    for match in matches:
+        identifier: str = match["rule_identifier"]
+        # A synthetic rule's identifier ends in a hash of the matched text, which the rule references recompute
+        # without that text, so such a rule is found by its identifier without the hash.
+        flags = rules.get(identifier, rules.get(_rule_key(identifier, True)))
+        if flags is None:
+            raise ScanError(f"ScanCode Toolkit matched {path} to rule {identifier!r}, which its rule references omit")
+        found.update(flags)
+    return tuple(flag for flag in evidence.LICENSE_FLAGS if flag in found)
+
+
 def _match_scores(matches: Sequence[Mapping[str, Any]]) -> dict[str, evidence.Score]:
     return {
         "score": _score(min(m["score"] for m in matches)),
@@ -173,23 +204,33 @@ def _group(expressions: Sequence[str]) -> str:
 
 
 def _scancode_detections(
-    path: str, entry: Mapping[str, Any], unknown: frozenset[str], read_bytes: ReadBytes, license_file: bool
+    path: str,
+    entry: Mapping[str, Any],
+    unknown: frozenset[str],
+    rules: Mapping[str, tuple[evidence.LicenseFlag, ...]],
+    read_bytes: ReadBytes,
+    license_file: bool,
 ) -> list[evidence.Detection]:
     detections: list[evidence.Detection] = []
     for detection in entry.get("license_detections", []):
         expression = _check_expression(detection["license_expression_spdx"], path, SCANCODE)
         matches: list[Mapping[str, Any]] = detection["matches"]
         if not any(name in unknown for name in map(spdx.base_license, spdx.licenses(expression))):
-            detections.append(evidence.LicenseDetection(expression, _match_scores(matches)))
+            detections.append(
+                evidence.LicenseDetection(expression, _match_scores(matches), _license_flags(matches, rules, path))
+            )
             continue
         unidentified = [m for m in matches if _is_unknown(m["license_expression_spdx"], unknown)]
         identified = [m for m in matches if not _is_unknown(m["license_expression_spdx"], unknown)]
         if identified:
             known = _group([_check_expression(m["license_expression_spdx"], path, SCANCODE) for m in identified])
-            detections.append(evidence.LicenseDetection(known, _match_scores(identified)))
+            detections.append(
+                evidence.LicenseDetection(known, _match_scores(identified), _license_flags(identified, rules, path))
+            )
         if unidentified:
             digest = _text_sha256(read_bytes(path), unidentified, whole=license_file)
-            detections.append(evidence.UnknownDetection(digest, _match_scores(unidentified)))
+            flags = _license_flags(unidentified, rules, path)
+            detections.append(evidence.UnknownDetection(digest, _match_scores(unidentified), flags))
     if not detections and license_file:
         detections.append(evidence.UnknownDetection(canonical.sha256_bytes(read_bytes(path)), {}))
     return _unique(detections)
@@ -268,13 +309,14 @@ def build_evidence(
         raise ScanError(f"ScanCode Toolkit reported {len(errors)} errors, so the evidence would be incomplete: {shown}")
     file_errors = _file_errors(files, scancode.tool)
     unknown = _unknown_keys(scancode.output)
+    rules = _rule_flags(scancode.output)
     detected: dict[tuple[str, str], list[evidence.Detection]] = {}
     relevant: set[str] = set(file_errors)
     for path, entry in files.items():
         license_file = roles.is_license_file(path) or bool(entry.get("is_legal"))
         if license_file:
             relevant.add(path)
-        found = _scancode_detections(path, entry, unknown, read_bytes, license_file)
+        found = _scancode_detections(path, entry, unknown, rules, read_bytes, license_file)
         if found:
             detected[(path, SCANCODE)] = found
             relevant.add(path)
