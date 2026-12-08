@@ -35,7 +35,7 @@ def coverage_problems(ruleset: rs.Ruleset, index: SourceIndex) -> list[str]:
 
 
 def validate_ruleset(path: Path, open_index: OpenIndex) -> list[str]:
-    """Return every problem of a ruleset file; the source index is opened only if a default needs it."""
+    """Return every problem of a ruleset file; the source index is opened only if a default on a license needs it."""
     try:
         ruleset = rs.read(path)
     except (schema.DocumentError, rs.RulesetError) as error:

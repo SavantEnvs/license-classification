@@ -229,7 +229,8 @@ def subject_from_json(data: Mapping[str, Any]) -> Subject:
 
 @dataclass(frozen=True)
 class Default:
-    """An owner's answer to one question for one subject that no authority answers, with its reason and reference."""
+    """The ruleset owner's answer to one question for one subject that no authority answers, with its reason and
+    reference."""
 
     id: str
     applies_to: Subject

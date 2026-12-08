@@ -224,7 +224,7 @@ def parser() -> argparse.ArgumentParser:
     )
     reviewer.set_defaults(handler=_review)
 
-    check = commands.add_parser("validate", help="check a ruleset")
+    check = commands.add_parser("validate", help="check that a ruleset is valid")
     check.add_argument("ruleset", type=rs.locate, help="the ruleset file, or the name of a shipped ruleset")
     check.set_defaults(handler=_validate)
 

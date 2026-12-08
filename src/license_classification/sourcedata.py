@@ -134,7 +134,8 @@ class PinnedIndex:
         self._entries = dict(entries)
 
     def lookup(self, source: str, license_id: str) -> str | None:
-        """Return the source's value for a license, or None when the source has no entry for it."""
+        """Return the source's value for a license, or None when the source has no entry for it and is
+        not-applicable."""
         return self._entries[source].get(sourceformats.key(license_id))
 
     def entries(self, source: str) -> Mapping[str, str]:

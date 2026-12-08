@@ -119,7 +119,7 @@ class Answer:
     dissent: tuple[Dissent, ...]
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, with dissent in procedure order."""
+        """Return the JSON form, with dissent in the authority's order."""
         return {
             "answer": self.answer,
             "decided_by": None if self.decided_by is None else self.decided_by.to_json(),
@@ -278,7 +278,8 @@ class RoleResult:
 
 @dataclass(frozen=True)
 class OpenItem:
-    """Something the ruleset leaves open, phrased as a question its owner can answer with a default."""
+    """Something the evidence and the ruleset leave open, phrased as a question that a reading or a default can
+    answer."""
 
     kind: OpenItemKind
     subject: str

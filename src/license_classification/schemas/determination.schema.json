@@ -92,7 +92,7 @@
           ]
         },
         "dissent": {
-          "description": "Later sources in the order whose answer differs from the decided one, in procedure order.",
+          "description": "The later sources in the authority's order whose answer differs from the decided one, in that order.",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -157,7 +157,7 @@
     },
     "open_item": {
       "additionalProperties": false,
-      "description": "Something the ruleset leaves open, phrased as a question its owner can answer with a default.",
+      "description": "Something the evidence and the ruleset leave open, phrased as a question that a reading or a default can answer.",
       "properties": {
         "kind": {
           "enum": [
@@ -184,7 +184,7 @@
           "type": "string"
         },
         "topic": {
-          "description": "The procedure question left open, or 'role'.",
+          "description": "The question left open: the name of an authority, 'class', 'license', or 'role'.",
           "minLength": 1,
           "type": "string"
         }
@@ -372,7 +372,7 @@
     },
     "subject_result": {
       "additionalProperties": false,
-      "description": "The answers for one license or unknown text found in the evidence.",
+      "description": "The answers and class of one license or unknown text found in the evidence, and the paths it was found in.",
       "properties": {
         "answers": {
           "additionalProperties": {

@@ -59,7 +59,7 @@
     },
     "combination": {
       "additionalProperties": false,
-      "description": "How the answers for a license give its class, and how classes combine into the project's class. Combining algorithms are named after XACML's where one fits.",
+      "description": "How the answers for a license give its class, and how classes combine into the class of the concluded license. Combining algorithms are named after XACML's where one fits.",
       "properties": {
         "and": {
           "description": "How 'A AND B' combines: most-restrictive takes the class ranked first, least-restrictive the one ranked last.",
@@ -69,7 +69,7 @@
           ]
         },
         "classes": {
-          "description": "Rules that give a license's class from its answers, combined first-applicable. A rule matches answers, so public domain is classed by a rule on the answer an authority maps from a source's public-domain value.",
+          "description": "Rules that give a license's class from its answers, combined first-applicable.",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -145,7 +145,7 @@
           "uniqueItems": true
         },
         "roles_counted": {
-          "description": "The roles whose licenses combine into the concluded license; other roles are listed as excluded.",
+          "description": "The roles whose licenses combine into the concluded license; the determination records the other roles as not counted.",
           "items": {
             "$ref": "#/$defs/role"
           },
@@ -391,7 +391,7 @@
           "additionalProperties": {
             "type": "string"
           },
-          "description": "Source vocabulary value to answer; '*' maps every value. An unmapped value is not an answer.",
+          "description": "The answer each value of the source's vocabulary gives, where '*' maps every value. A value the map does not list gives no answer, and the walk moves on to the next source.",
           "minProperties": 1,
           "type": "object"
         },
