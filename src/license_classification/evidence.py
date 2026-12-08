@@ -227,16 +227,20 @@ class Evidence:
     files: tuple[File, ...]
     findings: tuple[Finding, ...]
     readings: tuple[Reading, ...]
+    tools: tuple[Tool, ...] | None = None
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, with files and findings sorted and readings in recorded order."""
-        return {
+        """Return the JSON form, with files, findings, and tools sorted and readings in recorded order."""
+        document: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "snapshot": self.snapshot.to_json(),
             "files": [f.to_json() for f in sorted(self.files, key=lambda f: f.path)],
             "findings": [f.to_json() for f in sorted(self.findings, key=lambda f: (f.path, f.tool.name))],
             "readings": [r.to_json() for r in self.readings],
         }
+        if self.tools is not None:
+            document["tools"] = [t.to_json() for t in sorted(self.tools, key=lambda t: t.name)]
+        return document
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Evidence":
@@ -246,6 +250,7 @@ class Evidence:
             files=tuple(File.from_json(f) for f in data["files"]),
             findings=tuple(Finding.from_json(f) for f in data["findings"]),
             readings=tuple(reading_from_json(r) for r in data["readings"]),
+            tools=tuple(Tool.from_json(t) for t in data["tools"]) if "tools" in data else None,
         )
 
     def sha256(self) -> str:
@@ -265,9 +270,18 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
         if file["path"] in paths:
             found.append(f"/files/{index}: duplicate path {file['path']!r}")
         paths.add(file["path"])
+    tools: set[tuple[str, str]] | None = None
+    if "tools" in data:
+        tools = set()
+        for index, tool in enumerate(data["tools"]):
+            if any(name == tool["name"] for name, _ in tools):
+                found.append(f"/tools/{index}: a second entry for {tool['name']!r}")
+            tools.add((tool["name"], tool["version"]))
     tools_per_file: set[tuple[str, str]] = set()
     for index, finding in enumerate(data["findings"]):
         key = (finding["path"], finding["tool"]["name"])
+        if tools is not None and (finding["tool"]["name"], finding["tool"]["version"]) not in tools:
+            found.append(f"/findings/{index}: tool {key[1]!r} at version {finding['tool']['version']!r} is not in tools")
         if finding["path"] not in paths:
             found.append(f"/findings/{index}: path {finding['path']!r} is not in files")
         if key in tools_per_file:

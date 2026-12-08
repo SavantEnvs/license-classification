@@ -348,6 +348,13 @@
     },
     "snapshot": {
       "$ref": "#/$defs/snapshot"
+    },
+    "tools": {
+      "description": "The scanning tools that ran over the snapshot, with their versions. A tool that is not listed did not run, so the absence of its findings says nothing about the files.",
+      "items": {
+        "$ref": "#/$defs/tool"
+      },
+      "type": "array"
     }
   },
   "required": [

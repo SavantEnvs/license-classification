@@ -251,3 +251,18 @@ def test_determination_is_byte_identical_for_reordered_input(tmp_path: Path) -> 
     assert determination.read(tmp_path / "1.json") == determination.Determination.from_json(
         canonical.loads((tmp_path / "1.json").read_bytes())
     )
+
+
+def test_evidence_lists_the_tools_that_ran() -> None:
+    document = helpers.evidence()
+    document["tools"] = [{"name": "scancode-toolkit", "version": "33.0.0"}]
+    assert schema.problems("license-evidence", document) == []
+    assert evidence.consistency_problems(document) == []
+    loaded = evidence.Evidence.from_json(document)
+    assert loaded.to_json() == document
+    assert "tools" not in evidence.Evidence.from_json(helpers.evidence()).to_json()
+    document["tools"] = [{"name": "scancode-toolkit", "version": "32.0.0"}]
+    assert evidence.consistency_problems(document) == [
+        "/findings/0: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
+        "/findings/1: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
+    ]
