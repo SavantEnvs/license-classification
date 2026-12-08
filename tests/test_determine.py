@@ -279,7 +279,17 @@ def _open_question(result: dict[str, Any]) -> None:
 def _roles(expected: Mapping[str, list[str]]) -> Callable[[dict[str, Any]], None]:
     def check(result: dict[str, Any]) -> None:
         for role, paths in expected.items():
-            assert result["roles"][role] == {"counted": role in ("project", "vendored", "assets"), "paths": paths}
+            assert result["roles"][role]["counted"] == (role in ("project", "vendored", "assets"))
+            assert result["roles"][role]["paths"] == paths
+            assert sorted(result["roles"][role]["settled_by"]) == paths
+
+    return check
+
+
+def _settled(expected: Mapping[str, tuple[str, dict[str, str]]]) -> Callable[[dict[str, Any]], None]:
+    def check(result: dict[str, Any]) -> None:
+        for path, (role, settlement) in expected.items():
+            assert result["roles"][role]["settled_by"][path] == settlement
 
     return check
 
@@ -361,7 +371,12 @@ CASES: dict[str, Case] = {
         files={"LICENSE": ("project", ["MIT"]), "vendor/x/LICENSE": ("test", ["GPL-2.0-only"])},
         readings=[reading("r1", "role", "2026-12-01", ["vendor/x/LICENSE"], path="vendor/x", role="vendored")],
         concluded=("strong", "GPL-2.0-only AND MIT"),
-        check=_roles({"vendored": ["vendor/x/LICENSE"], "test": []}),
+        check=_settled(
+            {
+                "vendor/x/LICENSE": ("vendored", {"kind": "reading", "reading": "r1"}),
+                "LICENSE": ("project", {"kind": "scan", "reason": "from its location"}),
+            }
+        ),
     ),
     "the newest role reading wins": Case(
         files={"LICENSE": ("project", ["MIT"]), "vendor/x/LICENSE": ("vendored", ["GPL-2.0-only"])},
@@ -385,11 +400,15 @@ CASES: dict[str, Case] = {
         files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
         concluded=(None, None),
         open_items=[("role", "third_party/LICENSE", "role")],
+        check=_settled({"third_party/LICENSE": ("unclear", {"kind": "scan", "reason": "from its location"})}),
     ),
     "a role default settles an unclear role": Case(
         files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
         edit=with_defaults(default({"repository": REPOSITORY, "path": "third_party"}, "role", "vendored")),
         concluded=("strong", "GPL-2.0-only AND MIT"),
+        check=_settled(
+            {"third_party/LICENSE": ("vendored", {"kind": "default", "default": "d1", "reference": "contract clause d1"})}
+        ),
     ),
     "a role default for another repository does not apply": Case(
         files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
@@ -409,7 +428,12 @@ CASES: dict[str, Case] = {
             default({"text_sha256": TEXT}, "open-source", "yes", id="os"),
             default({"text_sha256": TEXT}, "copyleft", "weak", id="cl"),
         ),
-        concluded=("weak", "MIT"),
+        concluded=("weak", f"LicenseRef-sha256-{TEXT} AND MIT"),
+    ),
+    "an unknown text alone is named by its digest": Case(
+        files={"LICENSE": ("project", [unknown(TEXT)])},
+        edit=with_defaults(default({"text_sha256": TEXT}, "open-source", "no", id="os")),
+        concluded=("non-open-source", f"LicenseRef-sha256-{TEXT}"),
     ),
     "a license nothing answers leaves the determination undetermined": Case(
         files={"LICENSE": ("project", ["LicenseRef-scancode-custom"])},
@@ -586,3 +610,15 @@ def test_cli_exit_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
 
     assert cli.main(["determine", str(tmp_path / "missing.json"), "--ruleset", str(ruleset_path)]) == cli.EXIT_INVALID
     assert "missing.json: cannot be read" in capsys.readouterr().err
+
+
+def test_only_the_concluded_expression_names_texts_by_digest() -> None:
+    named = f"LicenseRef-sha256-{TEXT} AND MIT"
+    document = helpers.determination()
+    document["concluded"]["expression"] = named
+    assert schema.problems("determination", document) == []
+    for wrong in ["LicenseRef-custom AND MIT", f"LicenseRef-sha256-{TEXT[:-1]} AND MIT"]:
+        document["concluded"]["expression"] = wrong
+        assert schema.problems("determination", document) != [], wrong
+    finding = evidence({"LICENSE": ("project", [named])})
+    assert schema.problems("license-evidence", finding) != []

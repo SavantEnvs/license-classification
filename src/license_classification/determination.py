@@ -207,20 +207,79 @@ class SubjectResult:
 
 
 @dataclass(frozen=True)
+class ScanRole:
+    """A role as the scan inferred it, with the scan's reason."""
+
+    reason: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"kind": "scan", "reason": self.reason}
+
+
+@dataclass(frozen=True)
+class ReadingRole:
+    """A role stated by a role reading."""
+
+    reading: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"kind": "reading", "reading": self.reading}
+
+
+@dataclass(frozen=True)
+class DefaultRole:
+    """A role given by a ruleset default, with the reference where the ruleset's owner stated it."""
+
+    default: str
+    reference: str
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"kind": "default", "default": self.default, "reference": self.reference}
+
+
+RoleSettlement: TypeAlias = ScanRole | ReadingRole | DefaultRole
+
+
+def role_settlement_from_json(data: Mapping[str, Any]) -> RoleSettlement:
+    """Build a role settlement from a schema-valid JSON form."""
+    if data["kind"] == "scan":
+        return ScanRole(reason=data["reason"])
+    if data["kind"] == "reading":
+        return ReadingRole(reading=data["reading"])
+    return DefaultRole(default=data["default"], reference=data["reference"])
+
+
+@dataclass(frozen=True)
 class RoleResult:
-    """Whether a role counted toward the concluded license, and the paths that have it."""
+    """Whether a role counted toward the concluded license, and the paths that have it, each with where its role came
+    from."""
 
     counted: bool
-    paths: tuple[str, ...]
+    settled_by: Mapping[str, RoleSettlement]
+
+    @property
+    def paths(self) -> tuple[str, ...]:
+        """Return the paths that have the role, sorted."""
+        return tuple(sorted(self.settled_by))
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form, with paths sorted."""
-        return {"counted": self.counted, "paths": sorted(set(self.paths))}
+        return {
+            "counted": self.counted,
+            "paths": list(self.paths),
+            "settled_by": {p: s.to_json() for p, s in self.settled_by.items()},
+        }
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "RoleResult":
         """Build from a schema-valid JSON form."""
-        return cls(counted=data["counted"], paths=tuple(data["paths"]))
+        return cls(
+            counted=data["counted"],
+            settled_by={p: role_settlement_from_json(s) for p, s in data["settled_by"].items()},
+        )
 
 
 @dataclass(frozen=True)

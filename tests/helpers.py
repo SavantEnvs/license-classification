@@ -173,10 +173,11 @@ def license_default(license_id: str, question: str = "copyleft", answer: str = "
 def determination() -> dict[str, Any]:
     """Return a valid, determined determination."""
     roles: dict[str, dict[str, Any]] = {
-        r: {"counted": r in ("project", "vendored", "assets"), "paths": []}
+        r: {"counted": r in ("project", "vendored", "assets"), "paths": [], "settled_by": {}}
         for r in ("project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear")
     }
     roles["project"]["paths"] = ["LICENSE"]
+    roles["project"]["settled_by"] = {"LICENSE": {"kind": "scan", "reason": "at the root of the tree"}}
     return {
         "schema_version": 1,
         "ruleset": {"name": "reference", "version": "1.0.0", "sha256": SHA_A},

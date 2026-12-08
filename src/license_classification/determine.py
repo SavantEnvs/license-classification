@@ -12,7 +12,7 @@ from license_classification.sourcedata import SourceIndex
 CLASS = "class"
 NO_LICENSE = "NONE"
 TOPIC_LICENSE = "license"
-TEXT_ONLY_EXPRESSION = "NOASSERTION"
+TEXT_LICENSEREF = "LicenseRef-sha256-"
 
 OpenKey = tuple[dt.OpenItemKind, str, str]
 
@@ -60,29 +60,33 @@ def _active(readings: Sequence[ev.Reading]) -> list[tuple[int, ev.Reading]]:
     return [(i, r) for i, r in enumerate(readings) if r.id not in superseded]
 
 
-def _roles(evidence: ev.Evidence, ruleset: rs.Ruleset) -> dict[str, ev.Role]:
-    """Return the role of every file: the scan's, replaced by role readings, with unclear roles answered by defaults."""
+def _roles(evidence: ev.Evidence, ruleset: rs.Ruleset) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
+    """Return the role of every file and where it came from: the scan, replaced by role readings, with unclear roles
+    answered by defaults."""
     readings = [(i, r) for i, r in _active(evidence.readings) if isinstance(r, ev.RoleReading)]
     defaults = [
         d
         for d in ruleset.defaults
         if isinstance(d.applies_to, rs.PathSubject) and d.applies_to.repository == evidence.snapshot.repository
     ]
-    roles: dict[str, ev.Role] = {}
+    roles: dict[str, tuple[ev.Role, dt.RoleSettlement]] = {}
     for file in evidence.files:
         role: ev.Role = file.role
+        settlement: dt.RoleSettlement = dt.ScanRole(file.role_reason)
         covering = [(i, r) for i, r in readings if _covers(r.path, file.path)]
         if covering:
-            role = max(covering, key=lambda entry: (len(entry[1].path), entry[1].date, entry[0]))[1].role
+            newest = max(covering, key=lambda entry: (len(entry[1].path), entry[1].date, entry[0]))[1]
+            role, settlement = newest.role, dt.ReadingRole(newest.id)
         if role == "unclear":
             settled = [
-                (len(d.applies_to.path), d.answer)
+                (len(d.applies_to.path), d)
                 for d in defaults
                 if isinstance(d.applies_to, rs.PathSubject) and _covers(d.applies_to.path, file.path)
             ]
             if settled:
-                role = _role(max(settled)[1])
-        roles[file.path] = role
+                chosen = max(settled, key=lambda entry: entry[0])[1]
+                role, settlement = _role(chosen.answer), dt.DefaultRole(chosen.id, chosen.reference)
+        roles[file.path] = (role, settlement)
     return roles
 
 
@@ -319,7 +323,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
 
     counted: list[str] = []
     for path in sorted(roles):
-        role = roles[path]
+        role = roles[path][0]
         if role in combination.roles_counted:
             counted.append(path)
         elif role == "unclear":
@@ -349,11 +353,8 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
 
     nodes = [node for path in counted for node in contents[path].licenses]
     states = [_class_of(node, classes, combination) for node in nodes] + [text_classes[t] for t in sorted(text_paths)]
-    expression: str | None = None
-    if nodes:
-        expression = spdx.render(spdx.combine("AND", nodes))
-    elif text_paths:
-        expression = TEXT_ONLY_EXPRESSION
+    named = nodes + [spdx.License(TEXT_LICENSEREF + t) for t in sorted(text_paths)]
+    expression = spdx.render(spdx.combine("AND", named)) if named else None
     if states:
         concluded = _combine_classes(combination.and_, states, combination.ranking)
         if isinstance(concluded, _Unknown):
@@ -369,7 +370,9 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
         evidence=dt.EvidenceRef(evidence.sha256(), evidence.snapshot),
         licenses=tuple(results),
         roles={
-            role: dt.RoleResult(role in combination.roles_counted, tuple(p for p in roles if roles[p] == role))
+            role: dt.RoleResult(
+                role in combination.roles_counted, {p: settled for p, (r, settled) in roles.items() if r == role}
+            )
             for role in ev.ROLES
         },
         concluded_class=concluded.value if determined and isinstance(concluded, _Known) else None,

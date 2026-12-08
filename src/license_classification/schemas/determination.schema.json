@@ -139,10 +139,10 @@
       },
       "type": "object"
     },
-    "expression": {
-      "description": "An SPDX license expression over SPDX identifiers and LicenseRef-scancode-<key> names.",
+    "concluded_expression": {
+      "description": "An SPDX license expression over SPDX identifiers, LicenseRef-scancode-<key> names, and LicenseRef-sha256-<digest> names, each naming an unknown text by the SHA-256 digest of its content.",
       "minLength": 1,
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+() -]+$",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-|sha256-[0-9a-f]{64}(?:[ )]|$))))[A-Za-z0-9.+() -]+$",
       "type": "string"
     },
     "license": {
@@ -229,13 +229,85 @@
           },
           "type": "array",
           "uniqueItems": true
+        },
+        "settled_by": {
+          "additionalProperties": {
+            "$ref": "#/$defs/role_settlement"
+          },
+          "description": "Where the role of each of the paths came from, by path.",
+          "propertyNames": {
+            "$ref": "#/$defs/path"
+          },
+          "type": "object"
         }
       },
       "required": [
         "counted",
-        "paths"
+        "paths",
+        "settled_by"
       ],
       "type": "object"
+    },
+    "role_settlement": {
+      "description": "Where a path's role came from: the scan, with its reason; a role reading; or a ruleset default, with its reference.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "scan"
+            },
+            "reason": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reason"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "reading"
+            },
+            "reading": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "reading"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "default": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "kind": {
+              "const": "default"
+            },
+            "reference": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "default",
+            "reference"
+          ],
+          "type": "object"
+        }
+      ]
     },
     "sha256": {
       "description": "A SHA-256 digest in lowercase hexadecimal.",
@@ -406,7 +478,7 @@
         "expression": {
           "anyOf": [
             {
-              "$ref": "#/$defs/expression"
+              "$ref": "#/$defs/concluded_expression"
             },
             {
               "type": "null"
