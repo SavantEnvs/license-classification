@@ -361,6 +361,18 @@
           "minItems": 1,
           "type": "array"
         },
+        "format": {
+          "description": "The layout of the source's data files, which decides how they are read: spdx-license-list (licenses.json and exceptions.json of spdx/license-list-data), fsf-api (licenses-full.json of spdx/fsf-api), fedora-license-data (the release tarball of fedora-license-data), blue-oak-copyleft (Blue Oak Council's copyleft.json), blue-oak-list (Blue Oak Council's list.json), osadl-copyleft (OSADL's copyleft.json), or scancode-licensedb (index.json of ScanCode LicenseDB).",
+          "enum": [
+            "spdx-license-list",
+            "fsf-api",
+            "fedora-license-data",
+            "blue-oak-copyleft",
+            "blue-oak-list",
+            "osadl-copyleft",
+            "scancode-licensedb"
+          ]
+        },
         "title": {
           "minLength": 1,
           "type": "string"
@@ -382,6 +394,7 @@
       },
       "required": [
         "title",
+        "format",
         "version",
         "data_license",
         "files",

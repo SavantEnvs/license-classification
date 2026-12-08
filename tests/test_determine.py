@@ -49,9 +49,10 @@ ENTRIES: dict[tuple[str, str], str] = {
 }
 
 
-def _source(title: str, vocabulary: list[str]) -> dict[str, Any]:
+def _source(title: str, data_format: str, vocabulary: list[str]) -> dict[str, Any]:
     return {
         "title": title,
+        "format": data_format,
         "version": f"{title.lower()}-1",
         "data_license": "NOASSERTION",
         "files": [{"url": f"https://example.org/{title.lower()}.json", "sha256": helpers.SHA_A}],
@@ -66,10 +67,10 @@ def ruleset() -> dict[str, Any]:
         "name": "test",
         "version": "1.0.0",
         "sources": {
-            "spdx": _source("SPDX", ["osi-approved", "listed"]),
-            "fsf": _source("FSF", ["libre", "nonfree"]),
+            "spdx": _source("SPDX", "spdx-license-list", ["osi-approved", "listed"]),
+            "fsf": _source("FSF", "fsf-api", ["libre", "nonfree"]),
             "scancode": _source(
-                "ScanCode", ["Permissive", "Copyleft", "Copyleft Limited", "Public Domain", "Proprietary Free"]
+                "ScanCode", "scancode-licensedb", ["Permissive", "Copyleft", "Copyleft Limited", "Public Domain", "Proprietary Free"]
             ),
         },
         "authorities": {

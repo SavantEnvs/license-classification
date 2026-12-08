@@ -15,6 +15,15 @@ DEFAULTS = "defaults"
 WILDCARD = "*"
 
 ExceptionRule = Literal["class_of_base_license", "per_pair"]
+SourceFormat = Literal[
+    "spdx-license-list",
+    "fsf-api",
+    "fedora-license-data",
+    "blue-oak-copyleft",
+    "blue-oak-list",
+    "osadl-copyleft",
+    "scancode-licensedb",
+]
 Combining = Literal["most-restrictive", "least-restrictive"]
 
 
@@ -31,6 +40,7 @@ class Source:
     """An external source pinned to a version, with its data files and its vocabulary."""
 
     title: str
+    format: SourceFormat
     version: str
     data_license: str
     files: tuple[SourceFile, ...]
@@ -40,6 +50,7 @@ class Source:
         """Return the JSON form."""
         return {
             "title": self.title,
+            "format": self.format,
             "version": self.version,
             "data_license": self.data_license,
             "files": [{"url": f.url, "sha256": f.sha256} for f in self.files],
@@ -51,6 +62,7 @@ class Source:
         """Build from a schema-valid JSON form."""
         return cls(
             title=data["title"],
+            format=data["format"],
             version=data["version"],
             data_license=data["data_license"],
             files=tuple(SourceFile(url=f["url"], sha256=f["sha256"]) for f in data["files"]),
@@ -404,3 +416,4 @@ def read(path: Path) -> Ruleset:
     if found:
         raise RulesetError(str(path), found)
     return ruleset
+

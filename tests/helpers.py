@@ -82,6 +82,7 @@ def ruleset() -> dict[str, Any]:
         "sources": {
             "spdx": {
                 "title": "SPDX License List",
+                "format": "spdx-license-list",
                 "version": "3.29.0",
                 "data_license": "NOASSERTION",
                 "files": [{"url": "https://example.org/spdx/licenses.json", "sha256": SHA_A}],
@@ -89,6 +90,7 @@ def ruleset() -> dict[str, Any]:
             },
             "scancode": {
                 "title": "ScanCode LicenseDB",
+                "format": "scancode-licensedb",
                 "version": "33.0.0",
                 "data_license": "CC-BY-4.0",
                 "files": [{"url": "https://example.org/scancode/index.json", "sha256": SHA_B}],
