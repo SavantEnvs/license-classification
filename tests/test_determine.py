@@ -534,6 +534,35 @@ def test_a_counted_file_a_tool_could_not_read_is_an_open_item() -> None:
     assert [e["subject"]["license"] for e in result["licenses"]] == ["MIT"]
 
 
+def test_a_declared_reading_of_a_file_a_tool_could_not_read_closes_it() -> None:
+    document = _unreadable("src/big.c", {"LICENSE": ("project", ["MIT"]), "src/big.c": ("project", [])})
+    document["readings"] = [
+        reading("r1", "declared", "2026-12-01", ["src/big.c"], scope="src/big.c", expression="Apache-2.0")
+    ]
+    result = run(document, ruleset())
+    assert result["open_items"] == []
+    assert (result["status"], result["concluded"]) == (
+        "determined",
+        {"class": "permissive", "expression": "Apache-2.0 AND MIT"},
+    )
+
+
+def test_a_declared_reading_contradicting_what_a_tool_found_leaves_an_unread_file_open() -> None:
+    document = _unreadable("src/big.c", {"LICENSE": ("project", ["MIT"]), "src/big.c": ("project", ["GPL-2.0-only"])})
+    document["readings"] = [reading("r1", "declared", "2026-12-01", ["src/big.c"], scope="src/big.c", expression="MIT")]
+    result = run(document, ruleset())
+    assert result["status"] == "undetermined"
+    assert ("file", "src/big.c") in [(item["kind"], item["subject"]) for item in result["open_items"]]
+
+
+def test_a_declared_reading_not_citing_an_unread_file_leaves_it_open() -> None:
+    document = _unreadable("src/big.c", {"LICENSE": ("project", ["MIT"]), "src/big.c": ("project", [])})
+    document["readings"] = [reading("r1", "declared", "2026-12-01", ["LICENSE"], scope=".", expression="MIT")]
+    result = run(document, ruleset())
+    assert result["status"] == "undetermined"
+    assert [(item["kind"], item["subject"]) for item in result["open_items"]] == [("file", "src/big.c")]
+
+
 def test_an_excluded_file_a_tool_could_not_read_does_not_count() -> None:
     result = run(_unreadable("test/big.c", {"LICENSE": ("project", ["MIT"]), "test/big.c": ("test", [])}), ruleset())
     assert (result["status"], result["concluded"]) == ("determined", {"class": "permissive", "expression": "MIT"})

@@ -99,16 +99,21 @@ def _role(answer: str) -> ev.Role:
 
 @dataclass(frozen=True)
 class _Contents:
-    """The licenses and unknown texts detected in one file."""
+    """The licenses and unknown texts detected in one file, and the declared reading applied to it, if any."""
 
     licenses: tuple[spdx.Node, ...]
     texts: tuple[str, ...]
+    declared: str | None = None
 
 
 def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
-    """Return what was detected in each file, with declared readings applied to the files they cite."""
+    """Return what was detected in each file, with declared readings applied to the files they cite.
+
+    A reading states the license of a file that a tool could not read even where no tool detected any license in it.
+    """
     licenses: dict[str, set[spdx.Node]] = {f.path: set() for f in evidence.files}
     texts: dict[str, set[str]] = {f.path: set() for f in evidence.files}
+    unread = {f.path for f in evidence.files if f.errors}
     for finding in evidence.findings:
         for detection in finding.detections:
             if isinstance(detection, ev.LicenseDetection):
@@ -116,17 +121,23 @@ def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
             else:
                 texts[finding.path].add(detection.text_sha256)
     declared = [(r.date, i, r) for i, r in _active(evidence.readings) if isinstance(r, ev.DeclaredReading)]
+    applied: dict[str, str] = {}
     for path in licenses:
         applicable = [(d, i, r) for d, i, r in declared if path in r.files and _covers(r.scope, path)]
-        if not applicable or texts[path] or not licenses[path]:
+        if not applicable or texts[path] or not (licenses[path] or path in unread):
             continue
         reading = max(applicable, key=lambda entry: (entry[0], entry[1]))[2]
         stated = spdx.parse(reading.expression)
         found = {leaf for node in licenses[path] for leaf in spdx.leaves(node)}
         if found <= set(spdx.leaves(stated)):
             licenses[path] = {stated}
+            applied[path] = reading.id
     return {
-        path: _Contents(licenses=tuple(sorted(licenses[path], key=spdx.render)), texts=tuple(sorted(texts[path])))
+        path: _Contents(
+            licenses=tuple(sorted(licenses[path], key=spdx.render)),
+            texts=tuple(sorted(texts[path])),
+            declared=applied.get(path),
+        )
         for path in licenses
     }
 
@@ -327,7 +338,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
         role = roles[path][0]
         if role in combination.roles_counted:
             counted.append(path)
-            if path in errors:
+            if path in errors and contents[path].declared is None:
                 tools = " and ".join(sorted({e.tool.name for e in errors[path]}))
                 question = f"What license does {path} carry, since {tools} could not read it?"
                 blockers.add(items.add(dt.OpenItem("file", path, TOPIC_LICENSE, (path,), question)))
