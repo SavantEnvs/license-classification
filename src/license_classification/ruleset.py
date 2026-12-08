@@ -47,10 +47,11 @@ class Source:
     data_license: str
     files: tuple[SourceFile, ...]
     vocabulary: tuple[str, ...]
+    homepage: str | None = None
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
-        return {
+        data: dict[str, Any] = {
             "title": self.title,
             "format": self.format,
             "version": self.version,
@@ -58,6 +59,9 @@ class Source:
             "files": [{"url": f.url, "sha256": f.sha256} for f in self.files],
             "vocabulary": list(self.vocabulary),
         }
+        if self.homepage is not None:
+            data["homepage"] = self.homepage
+        return data
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Source":
@@ -69,6 +73,7 @@ class Source:
             data_license=data["data_license"],
             files=tuple(SourceFile(url=f["url"], sha256=f["sha256"]) for f in data["files"]),
             vocabulary=tuple(data["vocabulary"]),
+            homepage=data.get("homepage"),
         )
 
 

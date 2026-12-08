@@ -350,6 +350,11 @@
             "scancode-licensedb"
           ]
         },
+        "homepage": {
+          "description": "Where the publisher serves the source's data, when the files are pinned to an immutable copy elsewhere, such as an Internet Archive capture.",
+          "pattern": "^https://",
+          "type": "string"
+        },
         "title": {
           "minLength": 1,
           "type": "string"

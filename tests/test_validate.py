@@ -146,6 +146,14 @@ def test_ruleset_digest_is_of_the_canonical_form(tmp_path: Path) -> None:
     assert rs.read(path).sha256() == canonical.sha256(helpers.ruleset())
 
 
+def test_source_homepage_is_kept(tmp_path: Path) -> None:
+    document = helpers.ruleset()
+    document["sources"]["spdx"]["homepage"] = "https://spdx.org/licenses/"
+    ruleset = rs.read(_write(tmp_path, document))
+    assert ruleset.sources["spdx"].homepage == "https://spdx.org/licenses/"
+    assert ruleset.to_json() == document
+
+
 def test_cli_validate_exit_status(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     valid = _write(tmp_path, helpers.ruleset())
     assert cli.main(["validate", str(valid)]) == cli.EXIT_OK
