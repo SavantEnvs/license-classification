@@ -171,12 +171,3 @@ def test_cli_validate_exit_status(tmp_path: Path, capsys: pytest.CaptureFixture[
     document["defaults"].append(helpers.license_default("MIT"))
     canonical.write(needs_data, document)
     assert cli.main(["validate", str(needs_data)]) == cli.EXIT_UNAVAILABLE
-
-
-@pytest.mark.parametrize(
-    "argv",
-    [["review", "e.json"]],
-)
-def test_unimplemented_commands_exit_2(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
-    assert cli.main(argv) == 2
-    assert "not implemented yet" in capsys.readouterr().err
