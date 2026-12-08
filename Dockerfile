@@ -52,8 +52,11 @@ RUN apt-get update \
 COPY --from=python-build /opt/license-classification /opt/license-classification
 COPY --from=python-build /usr/share/license-classification /usr/share/license-classification
 COPY --from=ruby-build /opt/licensee /opt/licensee
+# HOME points at a directory every uid can write, because the action runs the image as the runner's uid, which
+# has no home directory here, and ScanCode creates its cache under HOME.
 ENV PATH=/opt/license-classification/bin:/opt/licensee/bin:$PATH \
-    LICENSE_CLASSIFICATION_CACHE_DIR=/usr/share/license-classification/sources
+    LICENSE_CLASSIFICATION_CACHE_DIR=/usr/share/license-classification/sources \
+    HOME=/tmp
 # The reference ruleset's source data is licensed under terms, such as CC-BY-3.0, that require their notices to
 # travel with the data.
 COPY src/license_classification/rulesets/reference.NOTICE /usr/share/doc/license-classification/reference.NOTICE
