@@ -110,7 +110,6 @@ INCONSISTENT: dict[str, tuple[dict[str, Any], str]] = {
         _mutated("authorities/open-source/ask_when", {"copyleft": ["strong"]}),
         "depends on itself through other questions",
     ),
-    "unknown spdx list": (_mutated("combination/published_keys", {"spdx_list": "fsf", "licenseref_prefixes": []}), "fsf"),
     "default on an unknown question": (
         _mutated("defaults/0", {**helpers.ruleset()["defaults"][0], "question": "kind"}),
         "unknown question",

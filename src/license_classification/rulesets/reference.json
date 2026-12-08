@@ -188,12 +188,6 @@
       "rule": "class_of_base_license"
     },
     "or": "least-restrictive",
-    "published_keys": {
-      "licenseref_prefixes": [
-        "LicenseRef-scancode-"
-      ],
-      "spdx_list": "spdx"
-    },
     "ranking": [
       "non-open-source",
       "maximal",

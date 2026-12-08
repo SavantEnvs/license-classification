@@ -137,7 +137,6 @@ def ruleset() -> dict[str, Any]:
             "and": "most-restrictive",
             "or": "least-restrictive",
             "roles_counted": ["project", "vendored", "assets"],
-            "published_keys": {"spdx_list": "spdx", "licenseref_prefixes": ["LicenseRef-scancode-"]},
         },
         "defaults": [
             {

@@ -148,8 +148,6 @@ class Combination:
     and_: Combining
     or_: Combining
     roles_counted: tuple[Role, ...]
-    spdx_list: str
-    licenseref_prefixes: tuple[str, ...]
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
@@ -160,7 +158,6 @@ class Combination:
             "and": self.and_,
             "or": self.or_,
             "roles_counted": list(self.roles_counted),
-            "published_keys": {"spdx_list": self.spdx_list, "licenseref_prefixes": list(self.licenseref_prefixes)},
         }
 
     @classmethod
@@ -176,8 +173,6 @@ class Combination:
             and_=data["and"],
             or_=data["or"],
             roles_counted=tuple(data["roles_counted"]),
-            spdx_list=data["published_keys"]["spdx_list"],
-            licenseref_prefixes=tuple(data["published_keys"]["licenseref_prefixes"]),
         )
 
 
@@ -317,9 +312,6 @@ class RulesetError(Exception):
 
 def _source_problems(ruleset: Ruleset) -> list[str]:
     found: list[str] = []
-    spdx_list = ruleset.combination.spdx_list
-    if spdx_list not in ruleset.sources:
-        found.append(f"/combination/published_keys/spdx_list: unknown source {spdx_list!r}")
     for name, authority in ruleset.authorities.items():
         for index, step in enumerate(authority.order):
             where = f"/{AUTHORITIES}/{name}/order/{index}"

@@ -134,28 +134,6 @@
             "least-restrictive"
           ]
         },
-        "published_keys": {
-          "additionalProperties": false,
-          "description": "Which identifiers count as published: those of the SPDX list source, and names with these prefixes.",
-          "properties": {
-            "licenseref_prefixes": {
-              "items": {
-                "pattern": "^LicenseRef-[A-Za-z0-9.-]*$",
-                "type": "string"
-              },
-              "type": "array",
-              "uniqueItems": true
-            },
-            "spdx_list": {
-              "$ref": "#/$defs/name"
-            }
-          },
-          "required": [
-            "spdx_list",
-            "licenseref_prefixes"
-          ],
-          "type": "object"
-        },
         "ranking": {
           "description": "The classes, most restrictive first.",
           "items": {
@@ -181,8 +159,7 @@
         "exceptions",
         "and",
         "or",
-        "roles_counted",
-        "published_keys"
+        "roles_counted"
       ],
       "type": "object"
     },
