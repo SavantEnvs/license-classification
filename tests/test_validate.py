@@ -175,7 +175,7 @@ def test_cli_validate_exit_status(tmp_path: Path, capsys: pytest.CaptureFixture[
 
 @pytest.mark.parametrize(
     "argv",
-    [["scan", ".", "--commit", helpers.COMMIT], ["review", "e.json"]],
+    [["review", "e.json"]],
 )
 def test_unimplemented_commands_exit_2(argv: list[str], capsys: pytest.CaptureFixture[str]) -> None:
     assert cli.main(argv) == 2

@@ -46,4 +46,7 @@ stubPath = "stubs"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["network: downloads third-party data; runs only with LICENSE_CLASSIFICATION_NETWORK_TESTS=1"]
+markers = [
+    "network: downloads third-party data; runs only with LICENSE_CLASSIFICATION_NETWORK_TESTS=1",
+    "scancode: runs ScanCode Toolkit, which the scan extra installs; skipped without it",
+]

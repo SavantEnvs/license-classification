@@ -6,7 +6,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from license_classification import __version__, canonical, determine, schema, sourcedata, validate
+from license_classification import __version__, canonical, determine, scan, schema, sourcedata, tree, validate
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
 
@@ -18,6 +18,22 @@ EXIT_UNAVAILABLE = 2
 def _not_implemented(args: argparse.Namespace) -> int:
     print(f"license-classification {args.command}: not implemented yet", file=sys.stderr)
     return EXIT_UNAVAILABLE
+
+
+def _scan(args: argparse.Namespace) -> int:
+    source: Path = args.tree
+    try:
+        result = scan.scan(source, args.commit, args.repository, args.processes)
+    except tree.TreeError as error:
+        print(f"license-classification scan: {error}", file=sys.stderr)
+        return EXIT_INVALID
+    except (scan.ScanError, schema.DocumentError) as error:
+        print(f"license-classification scan: {error}", file=sys.stderr)
+        return EXIT_UNAVAILABLE
+    output: Path = args.output
+    result.write(output)
+    print(f"{output}: {len(result.files)} files, {len(result.findings)} findings")
+    return EXIT_OK
 
 
 def _validate(args: argparse.Namespace) -> int:
@@ -104,11 +120,19 @@ def parser() -> argparse.ArgumentParser:
     )
     commands = top.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
-    scan = commands.add_parser("scan", help="write the license evidence of a source tree")
-    scan.add_argument("tree", type=Path, help="the source tree to scan")
-    scan.add_argument("--commit", required=True, help="the commit the tree was checked out at")
-    scan.add_argument("--output", type=Path, default=Path("license-evidence.json"), help="where to write the evidence")
-    scan.set_defaults(handler=_not_implemented)
+    scanner = commands.add_parser("scan", help="write the license evidence of a source tree")
+    scanner.add_argument("tree", type=Path, help="the source tree to scan")
+    scanner.add_argument("--commit", required=True, help="the commit the tree was checked out at")
+    scanner.add_argument(
+        "--repository", default=None, help="the repository of the commit (default: the origin remote of a checkout)"
+    )
+    scanner.add_argument(
+        "-o", "--output", type=Path, default=Path("license-evidence.json"), help="where to write the evidence"
+    )
+    scanner.add_argument(
+        "--processes", type=int, default=None, help="the number of ScanCode processes (default: one per CPU)"
+    )
+    scanner.set_defaults(handler=_scan)
 
     determine = commands.add_parser("determine", help="apply a ruleset to license evidence")
     determine.add_argument("evidence", type=Path, help="the license evidence file")
