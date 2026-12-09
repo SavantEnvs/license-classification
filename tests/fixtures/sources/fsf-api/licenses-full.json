@@ -1,49 +1,47 @@
 {
-  "@context": "https://spdx.github.io/fsf-api/schema/licenses.jsonld",
+  "@context": "https://example.org/fsf-api/schema/licenses.jsonld",
   "licenses": {
-    "Expat": {
-      "id": "Expat",
+    "Driftwood": {
+      "id": "Driftwood",
       "identifiers": {
         "spdx": [
-          "MIT"
+          "LicenseRef-Driftwood"
         ]
       },
-      "name": "Expat License",
+      "name": "The Driftwood License",
+      "tags": [
+        "non-free"
+      ],
+      "uris": [
+        "https://example.org/license-list.html#Driftwood"
+      ]
+    },
+    "Lantern": {
+      "id": "Lantern",
+      "identifiers": {
+        "spdx": [
+          "LicenseRef-Lantern-1.0"
+        ]
+      },
+      "name": "Lantern License",
       "tags": [
         "gpl-2-compatible",
         "gpl-3-compatible",
         "libre"
       ],
       "uris": [
-        "https://www.gnu.org/licenses/license-list.html#Expat",
-        "https://directory.fsf.org/wiki/License:Expat"
+        "https://example.org/license-list.html#Lantern",
+        "https://example.org/directory/License:Lantern"
       ]
     },
-    "GNUVerbatim": {
-      "id": "GNUVerbatim",
-      "name": "GNU Verbatim Copying License",
+    "Pamphlet": {
+      "id": "Pamphlet",
+      "name": "Pamphlet Copying License",
       "tags": [
         "viewpoint"
       ],
       "uris": [
-        "https://www.gnu.org/licenses/license-list.html#GNUVerbatim",
-        "https://www.gnu.org/licenses/licenses.html#VerbatimCopying"
-      ]
-    },
-    "JSON": {
-      "id": "JSON",
-      "identifiers": {
-        "spdx": [
-          "JSON"
-        ]
-      },
-      "name": "The JSON License",
-      "tags": [
-        "non-free"
-      ],
-      "uris": [
-        "https://www.gnu.org/licenses/license-list.html#JSON",
-        "https://directory.fsf.org/wiki/License:JSON"
+        "https://example.org/license-list.html#Pamphlet"
       ]
     }
   }

@@ -1,0 +1,18 @@
+[license]
+
+expression = "LicenseRef-Lantern-1.0"
+status = [ "allowed" ]
+
+url = '''
+https://example.org/lantern/1.0
+'''
+
+[fedora]
+
+legacy-name = [
+    "Lantern License"
+]
+
+legacy-abbreviation = [
+    "Lantern"
+]

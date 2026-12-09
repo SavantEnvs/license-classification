@@ -1,36 +1,36 @@
 {
-  "version": "16",
+  "version": "1",
   "ratings": [
     {
       "name": "Model",
-      "notes": "The model license demonstrates all the characteristics the council looks for in a permissive open software license.",
+      "notes": "An invented rating that holds one invented license.",
       "licenses": [
         {
-          "name": "Blue Oak Model License 1.0.0",
-          "id": "BlueOak-1.0.0",
-          "url": "https://blueoakcouncil.org/license/1.0.0"
+          "name": "Example Model License 1.0",
+          "id": "LicenseRef-Example-Model-1.0",
+          "url": "https://example.org/model/1.0"
         }
       ]
     },
     {
       "name": "Silver",
-      "notes": "These licenses use robust language but either fail to address patents explicitly or require more than simple notice of license terms and copyright notices.",
+      "notes": "An invented rating that holds one invented license.",
       "licenses": [
         {
-          "name": "MIT License",
-          "id": "MIT",
-          "url": "https://spdx.org/licenses/MIT.html"
+          "name": "Lantern License 1.0",
+          "id": "LicenseRef-Lantern-1.0",
+          "url": "https://example.org/lantern/1.0"
         }
       ]
     },
     {
       "name": "Lead",
-      "notes": "These licenses lack one or more essential elements of permissive open software licenses or impose unusually burdensome requirements.  Many use unclear, jocular, or incomplete language.",
+      "notes": "An invented rating whose license lists its members in another order.",
       "licenses": [
         {
-          "id": "NASA-1.3",
-          "url": "https://spdx.org/licenses/NASA-1.3.html",
-          "name": "NASA Open Source Agreement 1.3"
+          "id": "LicenseRef-Driftwood",
+          "url": "https://example.org/driftwood/license.html",
+          "name": "Driftwood License"
         }
       ]
     }

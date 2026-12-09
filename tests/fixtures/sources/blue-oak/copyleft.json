@@ -1,53 +1,53 @@
 {
-  "version": "11",
+  "version": "1",
   "families": {
     "weak": [
       {
-        "name": "Mozilla Public License",
+        "name": "Weakling Public License",
         "versions": [
           {
-            "id": "MPL-1.0",
-            "name": "Mozilla Public License 1.0",
-            "url": "https://spdx.org/licenses/MPL-1.0"
+            "id": "LicenseRef-Weakling-1.0",
+            "name": "Weakling Public License 1.0",
+            "url": "https://example.org/weakling/1.0"
           },
           {
-            "id": "MPL-1.1",
-            "name": "Mozilla Public License 1.1",
-            "url": "https://spdx.org/licenses/MPL-1.1"
+            "id": "LicenseRef-Weakling-1.1",
+            "name": "Weakling Public License 1.1",
+            "url": "https://example.org/weakling/1.1"
           }
         ]
       }
     ],
     "strong": [
       {
-        "name": "GNU General Public License",
+        "name": "Tidewater Shared License",
         "versions": [
           {
-            "id": "GPL-1.0-only",
-            "name": "GNU General Public License v1.0 only",
-            "url": "https://spdx.org/licenses/GPL-1.0-only"
+            "id": "LicenseRef-Tidewater-1.0-only",
+            "name": "Tidewater Shared License v1.0 only",
+            "url": "https://example.org/tidewater/1.0"
           },
           {
-            "id": "GPL-1.0-or-later",
-            "name": "GNU General Public License v1.0 or later",
-            "url": "https://spdx.org/licenses/GPL-1.0-or-later"
+            "id": "LicenseRef-Tidewater-1.0-or-later",
+            "name": "Tidewater Shared License v1.0 or later",
+            "url": "https://example.org/tidewater/1.0"
           }
         ]
       }
     ],
     "network": [
       {
-        "name": "Affero General Public License",
+        "name": "Wharf Network License",
         "versions": [
           {
-            "id": "AGPL-1.0-only",
-            "name": "Affero General Public License v1.0 only",
-            "url": "https://spdx.org/licenses/AGPL-1.0-only"
+            "id": "LicenseRef-Wharf-1.0-only",
+            "name": "Wharf Network License v1.0 only",
+            "url": "https://example.org/wharf/1.0"
           },
           {
-            "id": "AGPL-1.0-or-later",
-            "name": "Affero General Public License v1.0 or later",
-            "url": "https://spdx.org/licenses/AGPL-1.0-or-later"
+            "id": "LicenseRef-Wharf-1.0-or-later",
+            "name": "Wharf Network License v1.0 or later",
+            "url": "https://example.org/wharf/1.0"
           }
         ]
       }

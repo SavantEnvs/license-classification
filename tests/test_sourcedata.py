@@ -1,10 +1,9 @@
 """Tests of the source readers, the source cache, and the reference ruleset.
 
-The fixtures under tests/fixtures/sources are cut from the files the reference ruleset pins, keeping a few entries:
-spdx/ from spdx/license-list-data v3.29.0 json/licenses.json and json/exceptions.json; fsf-api/ from spdx/fsf-api
-licenses-full.json at 21306f84f7f9; fedora/data/ are five TOML files of fedora-license-data 1.76, packed into a tarball
-by the tests; blue-oak/ from blueoakcouncil.org copyleft.json version 11 and list.json version 16; osadl/ from
-osadl.org copyleft.json of 2026-10-22; scancode/ from ScanCode LicenseDB docs/index.json at 20f5e051b8ae.
+The fixtures under tests/fixtures/sources have the layout of the files the reference ruleset pins, but every entry in
+them is invented: the licenses are fictional LicenseRef- and AdditionRef- identifiers with made-up names and
+example.org URLs. fedora/data/ holds TOML files that the tests pack into a tarball. Only the network test reads the
+real data, which it downloads.
 """
 
 import functools
@@ -34,9 +33,9 @@ def _fedora_tarball() -> bytes:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
         for path in sorted((FIXTURES / "fedora" / "data").glob("*.toml")):
-            archive.add(path, arcname=f"fedora-license-data-1.76/data/{path.name}")
+            archive.add(path, arcname=f"license-data-0.1/data/{path.name}")
         readme = b"not license data\n"
-        info = tarfile.TarInfo("fedora-license-data-1.76/README.md")
+        info = tarfile.TarInfo("license-data-0.1/README.md")
         info.size = len(readme)
         archive.addfile(info, io.BytesIO(readme))
     return buffer.getvalue()
@@ -49,10 +48,10 @@ def _fixture(name: str) -> bytes:
 def test_spdx_license_list() -> None:
     entries = sourceformats.read("spdx-license-list", [_fixture("spdx/exceptions.json"), _fixture("spdx/licenses.json")])
     assert entries == {
-        "mit": "osi-approved",
-        "gpl-2.0-only": "osi-approved",
-        "json": "listed",
-        "classpath-exception-2.0": "exception",
+        "licenseref-lantern-1.0": "osi-approved",
+        "licenseref-tidewater-2.0-only": "osi-approved",
+        "licenseref-driftwood": "listed",
+        "additionref-harbor-exception-1.0": "exception",
     }
 
 
@@ -74,15 +73,18 @@ def test_spdx_license_list_needs_one_file_of_each_kind(names: list[str]) -> None
 
 
 def test_fsf_api_keys_by_spdx_identifier_and_skips_unrated_entries() -> None:
-    assert sourceformats.read("fsf-api", [_fixture("fsf-api/licenses-full.json")]) == {"mit": "libre", "json": "non-free"}
+    assert sourceformats.read("fsf-api", [_fixture("fsf-api/licenses-full.json")]) == {
+        "licenseref-lantern-1.0": "libre",
+        "licenseref-driftwood": "non-free",
+    }
 
 
 def test_fedora_license_data_reads_the_toml_files_of_the_tarball() -> None:
     assert sourceformats.read("fedora-license-data", [_fedora_tarball()]) == {
-        "mit": "allowed",
-        "json": "not-allowed",
-        "cc-by-2.5-au": "allowed-content, allowed-documentation",
-        "apache-2.0 with llvm-exception": "allowed",
+        "licenseref-lantern-1.0": "allowed",
+        "licenseref-driftwood": "not-allowed",
+        "licenseref-mural-1.0": "allowed-content, allowed-documentation",
+        "licenseref-tidewater-2.0-only with additionref-harbor-exception-1.0": "allowed",
     }
 
 
@@ -93,40 +95,42 @@ def test_fedora_license_data_that_is_not_a_tarball_fails() -> None:
 
 def test_blue_oak_copyleft() -> None:
     assert sourceformats.read("blue-oak-copyleft", [_fixture("blue-oak/copyleft.json")]) == {
-        "mpl-1.0": "weak",
-        "mpl-1.1": "weak",
-        "gpl-1.0-only": "strong",
-        "gpl-1.0-or-later": "strong",
-        "agpl-1.0-only": "network",
-        "agpl-1.0-or-later": "network",
+        "licenseref-weakling-1.0": "weak",
+        "licenseref-weakling-1.1": "weak",
+        "licenseref-tidewater-1.0-only": "strong",
+        "licenseref-tidewater-1.0-or-later": "strong",
+        "licenseref-wharf-1.0-only": "network",
+        "licenseref-wharf-1.0-or-later": "network",
     }
 
 
 def test_blue_oak_list() -> None:
     assert sourceformats.read("blue-oak-list", [_fixture("blue-oak/list.json")]) == {
-        "blueoak-1.0.0": "Model",
-        "mit": "Silver",
-        "nasa-1.3": "Lead",
+        "licenseref-example-model-1.0": "Model",
+        "licenseref-lantern-1.0": "Silver",
+        "licenseref-driftwood": "Lead",
     }
 
 
 def test_osadl_copyleft_rates_a_pair() -> None:
     entries = sourceformats.read("osadl-copyleft", [_fixture("osadl/copyleft.json")])
-    assert entries["gpl-2.0-only with classpath-exception-2.0"] == "Yes (restricted)"
-    assert entries["mit"] == "No"
-    assert entries["gpl-2.0-only"] == "Yes"
+    assert entries["licenseref-tidewater-2.0-only with additionref-harbor-exception-1.0"] == "Yes (restricted)"
+    assert entries["licenseref-lantern-1.0"] == "No"
+    assert entries["licenseref-tidewater-2.0-only"] == "Yes"
 
 
 def test_scancode_licensedb_maps_spdx_identifiers_and_licenseref_names_to_categories() -> None:
     entries = sourceformats.read("scancode-licensedb", [_fixture("scancode/index.json")])
-    assert entries["mit"] == "Permissive"
-    assert entries["licenseref-scancode-mit"] == "Permissive"
-    assert entries["gpl-2.0"] == "Copyleft"
-    assert entries["licenseref-scancode-public-domain"] == "Public Domain"
-    assert entries["licenseref-scancode-avisynth-c-exception"] == "Copyleft Limited"
-    assert entries["licenseref-scancode-avisynth-c-interface-exception"] == "Copyleft Limited"
-    assert entries["licenseref-scancode-agpl-3.0-bacula"] == "Copyleft"
-    assert entries["licenseref-scancode-commercial-license"] == "Commercial"
+    assert entries["licenseref-lantern-1.0"] == "Permissive"
+    assert entries["licenseref-scancode-lantern"] == "Permissive"
+    assert entries["licenseref-lantern-variant-b"] == "Permissive"
+    assert entries["licenseref-tidewater-2.0"] == "Copyleft"
+    assert entries["tidewater 2.0"] == "Copyleft"
+    assert entries["licenseref-scancode-example-public-domain"] == "Public Domain"
+    assert entries["licenseref-scancode-harbor-exception"] == "Copyleft Limited"
+    assert entries["licenseref-scancode-harbor-interface-exception"] == "Copyleft Limited"
+    assert entries["licenseref-scancode-tidewater-3.0-harbor"] == "Copyleft"
+    assert entries["licenseref-scancode-example-commercial"] == "Commercial"
 
 
 def test_scancode_licensedb_prefers_a_key_that_is_not_deprecated() -> None:
@@ -146,11 +150,11 @@ def test_scancode_licensedb_prefers_a_key_that_is_not_deprecated() -> None:
 
 def test_exceptions_of_the_spdx_license_list_and_scancode_licensedb() -> None:
     spdx_files = [_fixture("spdx/exceptions.json"), _fixture("spdx/licenses.json")]
-    assert "classpath-exception-2.0" in sourceformats.read_exceptions("spdx-license-list", spdx_files)
-    assert "mit" not in sourceformats.read_exceptions("spdx-license-list", spdx_files)
+    assert "additionref-harbor-exception-1.0" in sourceformats.read_exceptions("spdx-license-list", spdx_files)
+    assert "licenseref-lantern-1.0" not in sourceformats.read_exceptions("spdx-license-list", spdx_files)
     scancode = sourceformats.read_exceptions("scancode-licensedb", [_fixture("scancode/index.json")])
-    assert {"licenseref-scancode-avisynth-c-exception", "licenseref-scancode-agpl-3.0-bacula"} <= scancode
-    assert "licenseref-scancode-mit" not in scancode
+    assert {"licenseref-scancode-harbor-exception", "licenseref-scancode-tidewater-3.0-harbor"} <= scancode
+    assert "licenseref-scancode-lantern" not in scancode
     assert all(name.startswith("licenseref-scancode-") for name in scancode)
     assert sourceformats.read_exceptions("osadl-copyleft", [b"{}"]) == frozenset()
 
@@ -245,12 +249,13 @@ def test_fetch_downloads_once_and_then_reads_the_cache(tmp_path: Path, server: _
     assert [f.outcome for f in second] == ["cached"] * 4
     assert len(server.requests) == 4
     index = sourcedata.open_index(ruleset, tmp_path)
-    assert index.lookup("spdx", "mit") == "osi-approved"
-    assert index.lookup("osadl", "GPL-2.0-only  WITH Classpath-exception-2.0") == "Yes (restricted)"
+    assert index.lookup("spdx", "licenseref-lantern-1.0") == "osi-approved"
+    pair = "LicenseRef-Tidewater-2.0-only  WITH AdditionRef-Harbor-exception-1.0"
+    assert index.lookup("osadl", pair) == "Yes (restricted)"
     assert index.lookup("spdx", "LicenseRef-scancode-unknown") is None
-    assert index.is_exception("spdx", "Classpath-exception-2.0")
-    assert not index.is_exception("spdx", "MIT")
-    assert not index.is_exception("osadl", "Classpath-exception-2.0")
+    assert index.is_exception("spdx", "AdditionRef-Harbor-exception-1.0")
+    assert not index.is_exception("spdx", "LicenseRef-Lantern-1.0")
+    assert not index.is_exception("osadl", "AdditionRef-Harbor-exception-1.0")
 
 
 def test_fetch_refuses_data_that_does_not_match_its_digest(tmp_path: Path, server: _Server) -> None:
@@ -269,7 +274,7 @@ def test_fetch_replaces_a_corrupted_cached_file(tmp_path: Path, server: _Server)
         sourcedata.open_index(ruleset, tmp_path)
     outcomes = {f.url: f.outcome for f in sourcedata.fetch(ruleset, tmp_path)}
     assert outcomes[osadl.url] == "downloaded"
-    assert sourcedata.open_index(ruleset, tmp_path).lookup("osadl", "MIT") == "No"
+    assert sourcedata.open_index(ruleset, tmp_path).lookup("osadl", "LicenseRef-Lantern-1.0") == "No"
 
 
 def test_unreachable_data_fails_naming_the_url(tmp_path: Path, server: _Server) -> None:
@@ -344,8 +349,8 @@ def _prefetched_with(root: Path, name: str, contents: list[bytes]) -> rs.Ruleset
 
 def _scancode_element(**fields: object) -> dict[str, object]:
     element: dict[str, object] = {
-        "license_key": "mit",
-        "spdx_license_key": "MIT",
+        "license_key": "lantern",
+        "spdx_license_key": "LicenseRef-Lantern-1.0",
         "other_spdx_license_keys": [],
         "is_deprecated": False,
         "is_exception": False,
@@ -355,12 +360,12 @@ def _scancode_element(**fields: object) -> dict[str, object]:
 
 
 MALFORMED_VALUES: dict[str, tuple[str, list[bytes]]] = {
-    "osadl list value": ("osadl", [json.dumps({"copyleft": {"MIT": ["No"]}}).encode()]),
+    "osadl list value": ("osadl", [json.dumps({"copyleft": {"LicenseRef-Lantern-1.0": ["No"]}}).encode()]),
     "scancode null and string categories": (
         "scancode",
         [
             json.dumps(
-                [_scancode_element(category=None), _scancode_element(license_key="foo", spdx_license_key="Foo", category="Foo")]
+                [_scancode_element(category=None), _scancode_element(license_key="foo", spdx_license_key="LicenseRef-Foo", category="Foo")]
             ).encode()
         ],
     ),
@@ -385,19 +390,19 @@ def test_a_value_that_is_not_a_string_makes_the_data_unavailable(
 
 def _spdx_files(license: dict[str, object]) -> list[bytes]:
     return [
-        json.dumps({"licenses": [{"licenseId": "MIT", **license}]}).encode(),
-        json.dumps({"exceptions": [{"licenseExceptionId": "Classpath-exception-2.0"}]}).encode(),
+        json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", **license}]}).encode(),
+        json.dumps({"exceptions": [{"licenseExceptionId": "AdditionRef-Harbor-exception-1.0"}]}).encode(),
     ]
 
 
 def _fsf_files(member: dict[str, object]) -> list[bytes]:
-    return [json.dumps({"licenses": {"Expat": member}}).encode()]
+    return [json.dumps({"licenses": {"Lantern": member}}).encode()]
 
 
 def _fedora_files(toml: bytes) -> list[bytes]:
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
-        info = tarfile.TarInfo("fedora-license-data-1.76/data/MIT.toml")
+        info = tarfile.TarInfo("license-data-0.1/data/LicenseRef-Lantern-1.0.toml")
         info.size = len(toml)
         archive.addfile(info, io.BytesIO(toml))
     return [buffer.getvalue()]
@@ -412,14 +417,14 @@ MISTYPED_FIELDS: dict[str, tuple[rs.SourceFormat, list[bytes], str]] = {
     "spdx isOsiApproved a string": ("spdx-license-list", _spdx_files({"isOsiApproved": "false"}), "not true or false"),
     "fsf identifiers.spdx a string": (
         "fsf-api",
-        _fsf_files({"tags": ["libre"], "identifiers": {"spdx": "MIT"}}),
+        _fsf_files({"tags": ["libre"], "identifiers": {"spdx": "LicenseRef-Lantern-1.0"}}),
         "not a list",
     ),
-    "fsf tags a string": ("fsf-api", _fsf_files({"tags": "libre", "identifiers": {"spdx": ["MIT"]}}), "not a list"),
-    "fsf identifiers a list": ("fsf-api", _fsf_files({"tags": ["libre"], "identifiers": ["MIT"]}), "not an object"),
+    "fsf tags a string": ("fsf-api", _fsf_files({"tags": "libre", "identifiers": {"spdx": ["LicenseRef-Lantern-1.0"]}}), "not a list"),
+    "fsf identifiers a list": ("fsf-api", _fsf_files({"tags": ["libre"], "identifiers": ["LicenseRef-Lantern-1.0"]}), "not an object"),
     "fedora status a table": (
         "fedora-license-data",
-        _fedora_files(b'[license]\nexpression = "MIT"\nstatus = { allowed = 1 }\n'),
+        _fedora_files(b'[license]\nexpression = "LicenseRef-Lantern-1.0"\nstatus = { allowed = 1 }\n'),
         "not a list",
     ),
     "fedora expression missing": ("fedora-license-data", _fedora_files(b'[license]\nstatus = "allowed"\n'), "no 'expression'"),
@@ -428,7 +433,7 @@ MISTYPED_FIELDS: dict[str, tuple[rs.SourceFormat, list[bytes], str]] = {
         [json.dumps({"ratings": [{"name": "Gold", "licenses": [{"id": 1}]}]}).encode()],
         "not a string",
     ),
-    "osadl copyleft a list": ("osadl-copyleft", [json.dumps({"copyleft": ["MIT"]}).encode()], "not an object"),
+    "osadl copyleft a list": ("osadl-copyleft", [json.dumps({"copyleft": ["LicenseRef-Lantern-1.0"]}).encode()], "not an object"),
     "scancode is_deprecated a string": ("scancode-licensedb", _scancode_files(is_deprecated="false"), "not true or false"),
     "scancode is_exception a string": ("scancode-licensedb", _scancode_files(is_exception="false"), "not true or false"),
     "scancode other_spdx_license_keys null": (
@@ -459,7 +464,7 @@ def test_a_field_of_the_wrong_type_is_a_layout_error(format: rs.SourceFormat, fi
 @pytest.mark.parametrize("order", [0, 1])
 def test_an_spdx_file_with_both_members_is_a_layout_error(order: int) -> None:
     both = json.dumps({"licenses": [], "exceptions": []}).encode()
-    licenses = json.dumps({"licenses": [{"licenseId": "MIT", "isOsiApproved": True}]}).encode()
+    licenses = json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", "isOsiApproved": True}]}).encode()
     files = [both, licenses] if order == 0 else [licenses, both]
     with pytest.raises(sourceformats.SourceFormatError, match="both a licenses and an exceptions member"):
         sourceformats.read("spdx-license-list", files)
@@ -475,33 +480,33 @@ def _fedora_archive(files: list[tuple[str, bytes]]) -> list[bytes]:
     return [buffer.getvalue()]
 
 
-MIT_TOML = b'[license]\nexpression = "MIT"\nstatus = "allowed"\n'
-SPDX_EXCEPTIONS = json.dumps({"exceptions": [{"licenseExceptionId": "Classpath-exception-2.0"}]}).encode()
+LANTERN_TOML = b'[license]\nexpression = "LicenseRef-Lantern-1.0"\nstatus = "allowed"\n'
+SPDX_EXCEPTIONS = json.dumps({"exceptions": [{"licenseExceptionId": "AdditionRef-Harbor-exception-1.0"}]}).encode()
 DUPLICATE_RECORD_KEYS: dict[str, tuple[rs.SourceFormat, list[bytes]]] = {
     "spdx licenseId": (
         "spdx-license-list",
-        [json.dumps({"licenses": [{"licenseId": "MIT", "isOsiApproved": True}] * 2}).encode(), SPDX_EXCEPTIONS],
+        [json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", "isOsiApproved": True}] * 2}).encode(), SPDX_EXCEPTIONS],
     ),
     "spdx licenseExceptionId": (
         "spdx-license-list",
         [
             _spdx_files({"isOsiApproved": True})[0],
-            json.dumps({"exceptions": [{"licenseExceptionId": "Classpath-exception-2.0"}] * 2}).encode(),
+            json.dumps({"exceptions": [{"licenseExceptionId": "AdditionRef-Harbor-exception-1.0"}] * 2}).encode(),
         ],
     ),
-    "fsf-api member name": ("fsf-api", [b'{"licenses": {"Expat": {"tags": ["libre"]}, "Expat": {"tags": ["libre"]}}}']),
-    "osadl member name": ("osadl-copyleft", [b'{"copyleft": {"MIT": "No", "MIT": "No"}}']),
+    "fsf-api member name": ("fsf-api", [b'{"licenses": {"Lantern": {"tags": ["libre"]}, "Lantern": {"tags": ["libre"]}}}']),
+    "osadl member name": ("osadl-copyleft", [b'{"copyleft": {"LicenseRef-Lantern-1.0": "No", "LicenseRef-Lantern-1.0": "No"}}']),
     "fedora archive file": (
         "fedora-license-data",
-        _fedora_archive([("fedora-license-data-1.76/data/MIT.toml", MIT_TOML)] * 2),
+        _fedora_archive([("license-data-0.1/data/LicenseRef-Lantern-1.0.toml", LANTERN_TOML)] * 2),
     ),
     "blue oak copyleft version id": (
         "blue-oak-copyleft",
-        [json.dumps({"families": {"weak": [{"versions": [{"id": "MPL-2.0"}]}] * 2}}).encode()],
+        [json.dumps({"families": {"weak": [{"versions": [{"id": "LicenseRef-Weakling-2.0"}]}] * 2}}).encode()],
     ),
     "blue oak list license id": (
         "blue-oak-list",
-        [json.dumps({"ratings": [{"name": "Gold", "licenses": [{"id": "MIT"}]}] * 2}).encode()],
+        [json.dumps({"ratings": [{"name": "Gold", "licenses": [{"id": "LicenseRef-Lantern-1.0"}]}] * 2}).encode()],
     ),
     "scancode license_key": ("scancode-licensedb", [json.dumps([_scancode_element(), _scancode_element()]).encode()]),
 }
@@ -514,16 +519,19 @@ def test_a_record_key_that_occurs_twice_is_malformed_data(format: rs.SourceForma
 
 
 def test_license_strings_that_are_not_record_keys_may_repeat() -> None:
-    member = {"tags": ["libre"], "identifiers": {"spdx": ["MIT"]}}
+    member = {"tags": ["libre"], "identifiers": {"spdx": ["LicenseRef-Lantern-1.0"]}}
     fsf = [json.dumps({"licenses": {"A": member, "B": member}}).encode()]
-    assert sourceformats.read("fsf-api", fsf) == {"mit": "libre"}
-    fedora = _fedora_archive([("x/data/a.toml", MIT_TOML), ("x/data/b.toml", MIT_TOML)])
-    assert sourceformats.read("fedora-license-data", fedora) == {"mit": "allowed"}
+    assert sourceformats.read("fsf-api", fsf) == {"licenseref-lantern-1.0": "libre"}
+    fedora = _fedora_archive([("x/data/a.toml", LANTERN_TOML), ("x/data/b.toml", LANTERN_TOML)])
+    assert sourceformats.read("fedora-license-data", fedora) == {"licenseref-lantern-1.0": "allowed"}
 
 
 def test_scancode_skips_null_and_empty_names() -> None:
-    files = _scancode_files(spdx_license_key=None, other_spdx_license_keys=["", None, "Expat"])
-    assert sourceformats.read("scancode-licensedb", files) == {"licenseref-scancode-mit": "Permissive", "expat": "Permissive"}
+    files = _scancode_files(spdx_license_key=None, other_spdx_license_keys=["", None, "LicenseRef-Lantern"])
+    assert sourceformats.read("scancode-licensedb", files) == {
+        "licenseref-scancode-lantern": "Permissive",
+        "licenseref-lantern": "Permissive",
+    }
 
 
 def test_cache_root_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,17 +1,16 @@
 {
-  "licenseListVersion": "3.29.0",
-  "releaseDate": "2026-09-16T00:00:00Z",
+  "licenseListVersion": "0.1.0",
+  "releaseDate": "2000-01-01T00:00:00Z",
   "exceptions": [
     {
-      "reference": "https://spdx.org/licenses/Classpath-exception-2.0.html",
+      "reference": "https://example.org/licenses/AdditionRef-Harbor-exception-1.0.html",
       "isDeprecatedLicenseId": false,
-      "detailsUrl": "https://spdx.org/licenses/Classpath-exception-2.0.json",
-      "referenceNumber": 35,
-      "name": "Classpath exception 2.0",
-      "licenseExceptionId": "Classpath-exception-2.0",
+      "detailsUrl": "https://example.org/licenses/AdditionRef-Harbor-exception-1.0.json",
+      "referenceNumber": 1,
+      "name": "Harbor exception 1.0",
+      "licenseExceptionId": "AdditionRef-Harbor-exception-1.0",
       "seeAlso": [
-        "http://www.gnu.org/software/classpath/license.html",
-        "https://fedoraproject.org/wiki/Licensing/GPL_Classpath_Exception"
+        "https://example.org/harbor-exception/1.0"
       ]
     }
   ]
