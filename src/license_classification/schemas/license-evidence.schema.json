@@ -158,7 +158,7 @@
     "path": {
       "description": "A relative POSIX path inside the snapshot, without '.' or '..' segments.",
       "minLength": 1,
-      "pattern": "^(?!/)(?!.*//)(?!.*/$)(?!(?:.*/)?\\.\\.?(?:/|$))[^\\u0000]+$",
+      "pattern": "^(?!/)(?![\\s\\S]*//)(?![\\s\\S]*/(?![\\s\\S]))(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|(?![\\s\\S])))[^\\u0000]+(?![\\s\\S])",
       "type": "string"
     },
     "reading": {

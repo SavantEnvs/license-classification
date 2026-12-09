@@ -27,6 +27,37 @@ def test_shared_definitions_are_identical_across_schemas() -> None:
             assert seen.setdefault(key, definition) == definition, key
 
 
+VALID_PATHS = ["a", "a/b", "a.b", ".a", "..a", "a..", "a/.b/c", "a b", "foo/\n", ".\n", "..\n", "a\nb", "\n"]
+INVALID_PATHS = [
+    "",
+    "/a",
+    "a/",
+    "a//b",
+    ".",
+    "..",
+    "./a",
+    "a/./b",
+    "a/..",
+    "a\u0000b",
+    "a\n/../b",
+    "a\n//b",
+    "x\n/.",
+    "a\n/",
+    "\n/a/..",
+]
+
+
+@pytest.mark.parametrize("name", schema.SCHEMA_NAMES)
+def test_path_pattern_follows_the_path_rule_across_newlines(name: schema.SchemaName) -> None:
+    validator = Draft202012Validator(schema.schema(name)["$defs"]["path"])
+
+    def valid(path: str) -> bool:
+        return not any(validator.iter_errors(path))  # pyright: ignore[reportUnknownMemberType]
+
+    assert [p for p in VALID_PATHS if not valid(p)] == []
+    assert [p for p in INVALID_PATHS if valid(p)] == []
+
+
 def test_schemas_ship_in_canonical_form() -> None:
     directory = Path(schema.__file__).parent / "schemas"
     paths = sorted(directory.glob("*.schema.json"))
