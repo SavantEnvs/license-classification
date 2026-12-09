@@ -284,7 +284,14 @@ or that lacks a field the reader uses, also makes the data unavailable.
 | `blue-oak-copyleft` | One JSON file, copyleft.json. | For each member `kind` of `families`, each family in it, and each element of the family's `versions`, the element's `id` with `kind`. |
 | `blue-oak-list` | One JSON file, list.json. | For each element of `ratings` and each element of its `licenses`, the license's `id` with the rating's `name`. |
 | `osadl-copyleft` | One JSON file, copyleft.json. | For each member of `copyleft`, its name with its value. |
-| `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in ascending order of the pair (`is_deprecated` is true, `license_key`), with false before true. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. |
+| `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in ascending order of the pair (`is_deprecated` is true, `license_key`), with false before true. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. The same order gives the exception keys: a name that starts with `LicenseRef-scancode-` is an exception when the first element in this order that has the name has `is_exception` true. |
+
+Two formats also give a source `s` a set `Xₛ` of **exception keys**, the keys of the identifiers it names as license
+exceptions rather than licenses. For `spdx-license-list`, `Xₛ` is the set of keys of the `licenseExceptionId` of every
+element of `exceptions`. For `scancode-licensedb`, it is the set of keys of the `LicenseRef-scancode-` names that the
+row above makes exceptions; the source's other names, which are SPDX identifiers, are never exception keys, so the SPDX
+License List alone decides which SPDX identifiers are exceptions. For every other format, `Xₛ = ∅`. A file that lacks
+`is_exception` makes the data of a `scancode-licensedb` source unavailable.
 
 ### 4.4 Vocabulary
 
@@ -305,8 +312,8 @@ A source with `Lₛ(ℓ) = ⊥` has no entry for `ℓ`. It is not applicable to 
 ## 5. Validity of a ruleset
 
 A ruleset is valid when it passes every check of this section. An implementation MUST compute no determination under
-an invalid ruleset. The checks of sections 5.1 to 5.4 need only the ruleset; the coverage rule of section 5.5 also
-needs the source data.
+an invalid ruleset. The checks of sections 5.1 to 5.4 need only the ruleset, except the typing rule of section 5.3,
+which also needs the source data, as does the coverage rule of section 5.5.
 
 ### 5.1 Form
 
@@ -340,9 +347,12 @@ to be a single identifier, a pair, a text digest, or a repository with a path. A
    | `text t` | always |
    | `path-role (repo, l)` | always |
 
-   An **exception identifier** is an identifier `Y` for which some source of the ruleset with the format
-   `spdx-license-list` has the value `exception`, that is, `Lₛ(Y) = exception`. An exception is a clause, not a
-   license, so a default keyed on it alone can never be consulted. This rule needs the source data.
+   An **exception identifier** is an identifier `Y` that some source `s` of the ruleset names as an exception, that
+   is, `key(Y) ∈ Xₛ` (section 4.3): an exception of the SPDX License List, or a `LicenseRef-scancode-` name that the
+   ScanCode LicenseDB marks as an exception. An exception is a clause, not a license, so a default keyed on it alone
+   can never be consulted. This rule needs the source data. A ruleset with no source of the format
+   `spdx-license-list` or `scancode-licensedb` has no exception identifiers, so under it a default on a bare exception
+   is well typed and is not rejected, although no walk ever consults it.
 
 ### 5.4 Gates
 
