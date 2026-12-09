@@ -61,6 +61,18 @@ def test_spdx_license_list_needs_both_files() -> None:
         sourceformats.read("spdx-license-list", [_fixture("spdx/licenses.json")])
 
 
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["spdx/licenses.json", "spdx/licenses.json"],
+        ["spdx/licenses.json", "spdx/exceptions.json", "spdx/exceptions.json"],
+    ],
+)
+def test_spdx_license_list_needs_one_file_of_each_kind(names: list[str]) -> None:
+    with pytest.raises(sourceformats.SourceFormatError, match="both"):
+        sourceformats.read("spdx-license-list", [_fixture(name) for name in names])
+
+
 def test_fsf_api_keys_by_spdx_identifier_and_skips_unrated_entries() -> None:
     assert sourceformats.read("fsf-api", [_fixture("fsf-api/licenses-full.json")]) == {"mit": "libre", "json": "non-free"}
 

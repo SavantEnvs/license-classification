@@ -48,6 +48,10 @@ def _add(entries: Entries, license_id: str, value: str, what: str) -> None:
 def spdx_license_list(files: Sequence[bytes]) -> Entries:
     """Read licenses.json and exceptions.json of the SPDX License List: 'osi-approved' or 'listed' for a license, and
     'exception' for an exception."""
+    if len(files) != 2:
+        raise SourceFormatError(
+            f"the SPDX License List needs both licenses.json and exceptions.json, not {len(files)} files"
+        )
     licenses: list[Any] | None = None
     exceptions: list[Any] | None = None
     for data in files:
@@ -60,7 +64,7 @@ def spdx_license_list(files: Sequence[bytes]) -> Entries:
         else:
             raise SourceFormatError("an SPDX License List file is neither licenses.json nor exceptions.json")
     if licenses is None or exceptions is None:
-        raise SourceFormatError("the SPDX License List needs both licenses.json and exceptions.json")
+        raise SourceFormatError("the SPDX License List needs both licenses.json and exceptions.json, one of each")
     entries: Entries = {}
     for item in licenses:
         _add(entries, item["licenseId"], "osi-approved" if item.get("isOsiApproved") else "listed", "the SPDX License List")
