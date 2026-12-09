@@ -10,6 +10,10 @@ from tests import helpers
 
 REFERENCE = licensefiles.CoreConfig.from_json(helpers.reference_config("core"))
 
+
+def _core(license_files: Sequence[str]) -> licensefiles.CoreConfig:
+    return licensefiles.CoreConfig(tuple(license_files), (), ())
+
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="compares the decisions with git's")
 
 # Each path is a regular file of one tree; the directories on the paths are the tree's directories.
@@ -131,12 +135,12 @@ def test_the_deciding_pattern_is_the_one_git_check_ignore_reports(tmp_path: Path
 )
 def test_license_files_are_the_files_git_would_ignore(tmp_path: Path, lines: Sequence[str]) -> None:
     _git_tree(tmp_path, lines, TREE)
-    tested = licensefiles.LicenseFiles(licensefiles.CoreConfig(tuple(lines)))
+    tested = licensefiles.LicenseFiles(_core(tuple(lines)))
     assert {p for p in TREE if tested.is_license_file(p)} == _git_ignored(tmp_path)
 
 
 def test_a_file_under_a_license_directory_stays_a_license_file_whatever_follows() -> None:
-    tested = licensefiles.LicenseFiles(licensefiles.CoreConfig(("licenses/", "!*.py", "!generate.py")))
+    tested = licensefiles.LicenseFiles(_core(("licenses/", "!*.py", "!generate.py")))
     assert tested.is_license_directory("LICENSES")
     assert tested.is_license_file("LICENSES/generate.py")
     assert tested.is_license_file("LICENSES/deep/er/generate.py")
@@ -210,7 +214,7 @@ def test_a_license_file_belongs_to_the_nearest_directory_that_is_not_a_license_d
 
 
 def test_license_directories_follow_from_the_patterns_alone() -> None:
-    french = licensefiles.LicenseFiles(licensefiles.CoreConfig(("licence", "droits/")))
+    french = licensefiles.LicenseFiles(_core(("licence", "droits/")))
     assert french.is_license_directory("pkg/droits")
     assert french.owner("pkg/droits/auteur.txt") == "pkg"
     assert not french.is_license_directory("pkg/licenses")
@@ -219,7 +223,7 @@ def test_license_directories_follow_from_the_patterns_alone() -> None:
 
 def test_the_reference_core_config_has_the_stated_digest() -> None:
     record = helpers.record(helpers.reference_config("core"))
-    assert record["sha256"] == "861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf"
+    assert record["sha256"] == "ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202"
     assert canonical.is_canonical(configs.reference("core").read_bytes())
 
 
@@ -227,9 +231,129 @@ def test_a_name_inserted_before_the_first_negated_pattern_keeps_the_negations() 
     lines = list(REFERENCE.license_files)
     first = next(i for i, line in enumerate(lines) if line.startswith("!"))
     assert lines[first] == "!*/" and first == 56
-    tested = licensefiles.LicenseFiles(licensefiles.CoreConfig((*lines[:first], "droits[-_.]d[-_.]auteur*", *lines[first:])))
+    tested = licensefiles.LicenseFiles(_core((*lines[:first], "droits[-_.]d[-_.]auteur*", *lines[first:])))
     assert tested.is_license_file("DROITS-D-AUTEUR.txt")
     assert not tested.is_license_file("droits_d_auteur.py")
     assert not tested.is_license_directory("droits-d-auteur")
-    appended = licensefiles.LicenseFiles(licensefiles.CoreConfig((*lines, "droits[-_.]d[-_.]auteur*")))
+    appended = licensefiles.LicenseFiles(_core((*lines, "droits[-_.]d[-_.]auteur*")))
     assert appended.is_license_file("droits_d_auteur.py")
+
+
+# A root with the declaring files of several layouts, and files that look like them but declare nothing.
+DECLARING_TREE = [
+    "LICENSE",
+    "COPYING.LESSER",
+    "NOTICE",
+    "README.md",
+    "readme.rst",
+    "README",
+    "README-LICENSE",
+    "LICENSES/MIT.txt",
+    "LICENSES/old/BSD-3-Clause.txt",
+    "package.json",
+    "Cargo.toml",
+    "foo.gemspec",
+    "LICENSE-THIRD-PARTY",
+    "THIRD_PARTY_LICENSES.md",
+    "3rdparty-licenses.txt",
+    "ThirdPartyNotices.txt",
+    "LICENSE-binary",
+    "NOTICE-binary.txt",
+    "DEPENDENCIES",
+    "package-lock.json",
+    "requirements.txt",
+    "license.py",
+    "docs/README.md",
+    "docs/licence.txt",
+    "src/package.json",
+    "src/minizip/LICENSE",
+    "readme/index.md",
+    "third-party-licenses/zlib.txt",
+]
+
+
+def _declarations(core: licensefiles.CoreConfig, paths: Sequence[str]) -> dict[str, tuple[str, str | None]]:
+    tested = licensefiles.DeclaringFiles(core)
+    found = {p: tested.declaration(p) for p in paths}
+    return {p: (d.by, d.pattern) for p, d in found.items() if d is not None}
+
+
+def test_the_reference_core_config_selects_the_declaring_files_at_the_root() -> None:
+    assert _declarations(REFERENCE, DECLARING_TREE) == {
+        "LICENSE": ("license_files", "licen[cs]e"),
+        "COPYING.LESSER": ("license_files", "copying[-_.]?*"),
+        "NOTICE": ("license_files", "notice"),
+        "README.md": ("declaring_files", "/readme[-_.]?*"),
+        "readme.rst": ("declaring_files", "/readme[-_.]?*"),
+        "README": ("declaring_files", "/readme"),
+        "README-LICENSE": ("license_files", "?*[-_.]licen[cs]e"),
+        "LICENSES/MIT.txt": ("license_files", "licenses/"),
+        "LICENSES/old/BSD-3-Clause.txt": ("license_files", "licenses/"),
+        "package.json": ("manifests", "/package.json"),
+        "Cargo.toml": ("manifests", "/cargo.toml"),
+        "foo.gemspec": ("manifests", "/*.gemspec"),
+    }
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "LICENSE-THIRD-PARTY",
+        "THIRD_PARTY_LICENSES.md",
+        "3rdparty-licenses.txt",
+        "ThirdPartyNotices.txt",
+        "LICENSE-binary",
+        "NOTICE-binary.txt",
+        "DEPENDENCIES",
+    ],
+)
+def test_the_reference_core_config_excludes_the_listings_of_bundled_components(path: str) -> None:
+    tested = licensefiles.DeclaringFiles(REFERENCE)
+    assert tested.excluded(path)
+    assert tested.declaration(path) is None
+
+
+def test_an_excluded_root_license_file_would_otherwise_declare() -> None:
+    core = licensefiles.CoreConfig(REFERENCE.license_files, (), REFERENCE.manifests)
+    assert _declarations(core, ["LICENSE-THIRD-PARTY"]) == {"LICENSE-THIRD-PARTY": ("license_files", "licen[cs]e[-_.]?*")}
+
+
+def test_a_negated_pattern_of_a_directory_excludes_no_file() -> None:
+    tested = licensefiles.DeclaringFiles(REFERENCE)
+    assert tested.declaring.decisive("NOTICE", False) is None
+    assert not tested.excluded("NOTICE")
+    assert tested.declaring.decisive("readme", True) == "!*/"
+    assert not tested.declaring.selects_file("readme/index.md")
+
+
+def test_the_first_row_that_makes_a_file_declaring_names_its_declaration() -> None:
+    core = licensefiles.CoreConfig(("licen[cs]e*",), ("/readme*", "/license.md"), ("/license.md",))
+    assert _declarations(core, ["LICENSE.md", "README", "license.md"]) == {
+        "LICENSE.md": ("license_files", "licen[cs]e*"),
+        "README": ("declaring_files", "/readme*"),
+        "license.md": ("license_files", "licen[cs]e*"),
+    }
+    readme_first = licensefiles.CoreConfig((), ("/notes.txt",), ("/notes.txt",))
+    assert _declarations(readme_first, ["notes.txt"]) == {"notes.txt": ("declaring_files", "/notes.txt")}
+
+
+def test_a_core_config_can_make_a_file_below_the_root_declaring() -> None:
+    lines = list(REFERENCE.declaring_files)
+    first = next(i for i, line in enumerate(lines) if line.startswith("!"))
+    patterns_inserted = (*lines[:first], "/docs/licen[cs]e.txt", *lines[first:])
+    core = licensefiles.CoreConfig(REFERENCE.license_files, patterns_inserted, REFERENCE.manifests)
+    assert _declarations(core, ["docs/licence.txt", "docs/README.md"]) == {
+        "docs/licence.txt": ("declaring_files", "/docs/licen[cs]e.txt")
+    }
+
+
+@needs_git
+@pytest.mark.parametrize("member", ["declaring_files", "manifests"])
+def test_the_declaring_and_manifest_lists_select_the_files_git_would_ignore(tmp_path: Path, member: str) -> None:
+    lines: tuple[str, ...] = getattr(REFERENCE, member)
+    _git_tree(tmp_path, lines, DECLARING_TREE)
+    selection = licensefiles.Selection(lines)
+    assert {p for p in DECLARING_TREE if selection.selects_file(p)} == _git_ignored(tmp_path)
+    reported = _git_decisive(tmp_path, DECLARING_TREE)
+    selected = {p: selection.selecting_pattern(p) for p in DECLARING_TREE if selection.selects_file(p)}
+    assert selected == {p: reported[p] for p in selected}

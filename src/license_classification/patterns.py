@@ -17,7 +17,7 @@ class PatternError(Exception):
 
 
 @functools.cache
-def _regex(body: str) -> re.Pattern[str] | None:
+def regex(body: str) -> re.Pattern[str] | None:
     """Return pathspec's regular expression for a pattern without '!' or a trailing '/', or None when it matches
     nothing."""
     try:
@@ -39,19 +39,23 @@ def problem(pattern: str, negation: bool) -> str | None:
     if body.endswith(" ") and not body.endswith("\\ "):
         return "ends with a space, which the .gitignore format drops; write it as '\\ '"
     try:
-        _regex(_strip_directory(body)[0])
+        regex(_strip_directory(body)[0])
     except PatternError as error:
         return f"is not a pattern of the .gitignore format: {error}"
     return None
 
 
+CORE_LISTS = ("license_files", "declaring_files", "manifests")
+
+
 def core_problems(data: Mapping[str, Any]) -> list[str]:
     """Return the problems of a schema-valid core config that its schema cannot express: its invalid patterns."""
     found: list[str] = []
-    for index, pattern in enumerate(data["license_files"]):
-        reason = problem(pattern, negation=True)
-        if reason is not None:
-            found.append(f"/license_files/{index}: the pattern {pattern!r} {reason}")
+    for name in CORE_LISTS:
+        for index, pattern in enumerate(data[name]):
+            reason = problem(pattern, negation=True)
+            if reason is not None:
+                found.append(f"/{name}/{index}: the pattern {pattern!r} {reason}")
     return found
 
 
@@ -77,16 +81,16 @@ def matches_itself(pattern: str, path: str, directory: bool) -> bool:
     body, directories_only = _strip_directory(pattern)
     if directories_only and not directory:
         return False
-    regex = _regex(body)
-    if regex is None:
+    expression = regex(body)
+    if expression is None:
         return False
     lowered = path.lower()
     # pathspec's expressions also match the paths under a matched directory. One with a directory marker matches the
     # path itself only when it matches the whole path; one without it, as for 'x/**', matches every path under a
     # directory, each of them itself.
-    if _DIRECTORY_MARK in regex.groupindex:
-        return regex.fullmatch(lowered) is not None
-    return regex.search(lowered) is not None
+    if _DIRECTORY_MARK in expression.groupindex:
+        return expression.fullmatch(lowered) is not None
+    return expression.search(lowered) is not None
 
 
 def directories(path: str) -> list[str]:

@@ -2,10 +2,30 @@
   "$id": "https://github.com/savantenvs/license-classification/schemas/core.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The configuration of license-classification's own core: which files of a tree are license files.",
+  "description": "The configuration of license-classification's own core: which files of a tree are license files and which declare the project's license.",
   "properties": {
+    "declaring_files": {
+      "description": "Patterns and negated patterns, read in order as the lines of a .gitignore file at the root of the tree: the files, other than license files, that declare the project's license as a whole, such as its README. A file whose own last matching pattern is negated declares nothing, by any member.",
+      "items": {
+        "description": "A pattern in the format of a .gitignore file, in lowercase, matched without regard to case.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
     "license_files": {
       "description": "Patterns and negated patterns, read in order as the lines of a .gitignore file at the root of the tree: a path that the list would ignore is a license file, and a directory it would ignore is a license directory.",
+      "items": {
+        "description": "A pattern in the format of a .gitignore file, in lowercase, matched without regard to case.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "manifests": {
+      "description": "Patterns and negated patterns, read in order as the lines of a .gitignore file at the root of the tree: the package manifests whose license field declares the project's license.",
       "items": {
         "description": "A pattern in the format of a .gitignore file, in lowercase, matched without regard to case.",
         "minLength": 1,
@@ -20,7 +40,9 @@
   },
   "required": [
     "schema_version",
-    "license_files"
+    "license_files",
+    "declaring_files",
+    "manifests"
   ],
   "title": "Core config",
   "type": "object"

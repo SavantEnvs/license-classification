@@ -195,7 +195,7 @@ def test_the_outermost_directory_with_its_own_license_file_is_named() -> None:
 
 
 def test_a_license_directory_is_decided_by_the_core_config() -> None:
-    french = licensefiles.LicenseFiles(licensefiles.CoreConfig(("licence", "droits/")))
+    french = licensefiles.LicenseFiles(licensefiles.CoreConfig(("licence", "droits/"), (), ()))
     paths = ["pkg/droits/auteur.txt", "pkg/main.c", "other/licenses/MIT.txt", "other/x.c"]
     assigned = roles.assign(paths, (), _roles_file(_kind("license-file", "unclear")), french)
     assert assigned["pkg/main.c"].role == "unclear"

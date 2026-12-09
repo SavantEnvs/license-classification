@@ -1,4 +1,16 @@
 {
+  "declaring_files": [
+    "/readme",
+    "/readme[-_.]?*",
+    "!*/",
+    "!*third[-_.]party*",
+    "!*thirdparty*",
+    "!*3rd[-_.]party*",
+    "!*3rdparty*",
+    "!*[-_.]binary",
+    "!*[-_.]binary[-_.]?*",
+    "!*dependencies*"
+  ],
   "license_files": [
     "licen[cs]e",
     "licen[cs]e[-_.]?*",
@@ -94,6 +106,30 @@
     "!*.o",
     "!*.a",
     "!*.so"
+  ],
+  "manifests": [
+    "/package.json",
+    "/bower.json",
+    "/composer.json",
+    "/cargo.toml",
+    "/pyproject.toml",
+    "/setup.py",
+    "/setup.cfg",
+    "/pkg-info",
+    "/pom.xml",
+    "/*.gemspec",
+    "/*.podspec",
+    "/*.podspec.json",
+    "/*.nuspec",
+    "/description",
+    "/meta.json",
+    "/meta.yml",
+    "/dist.ini",
+    "/opam",
+    "/*.opam",
+    "/haxelib.json",
+    "/conanfile.py",
+    "!*/"
   ],
   "schema_version": 1
 }
