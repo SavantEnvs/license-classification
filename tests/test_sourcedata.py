@@ -456,6 +456,15 @@ def test_a_field_of_the_wrong_type_is_a_layout_error(format: rs.SourceFormat, fi
             sourceformats.read_exceptions(format, files)
 
 
+@pytest.mark.parametrize("order", [0, 1])
+def test_an_spdx_file_with_both_members_is_a_layout_error(order: int) -> None:
+    both = json.dumps({"licenses": [], "exceptions": []}).encode()
+    licenses = json.dumps({"licenses": [{"licenseId": "MIT", "isOsiApproved": True}]}).encode()
+    files = [both, licenses] if order == 0 else [licenses, both]
+    with pytest.raises(sourceformats.SourceFormatError, match="both a licenses and an exceptions member"):
+        sourceformats.read("spdx-license-list", files)
+
+
 def test_scancode_skips_null_and_empty_names() -> None:
     files = _scancode_files(spdx_license_key=None, other_spdx_license_keys=["", None, "Expat"])
     assert sourceformats.read("scancode-licensedb", files) == {"licenseref-scancode-mit": "Permissive", "expat": "Permissive"}

@@ -103,6 +103,8 @@ def spdx_license_list(files: Sequence[bytes]) -> Entries:
     for data in files:
         parsed: Any = _json(data, "an SPDX License List file")
         document = cast(dict[str, Any], parsed) if isinstance(parsed, dict) else {}
+        if "licenses" in document and "exceptions" in document:
+            raise SourceFormatError("an SPDX License List file has both a licenses and an exceptions member")
         if "licenses" in document:
             licenses = _list(document["licenses"], f"{what}'s licenses")
         elif "exceptions" in document:
