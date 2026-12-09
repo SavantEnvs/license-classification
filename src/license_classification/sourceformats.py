@@ -39,8 +39,14 @@ def _one(files: Sequence[bytes], what: str) -> bytes:
     return files[0]
 
 
-def _add(entries: Entries, license_id: str, value: str, what: str) -> None:
-    previous = entries.setdefault(key(license_id), value)
+def _string(value: object, what: str) -> str:
+    if not isinstance(value, str):
+        raise SourceFormatError(f"{what} gives the value {value!r}, which is not a string")
+    return value
+
+
+def _add(entries: Entries, license_id: str, value: object, what: str) -> None:
+    previous = entries.setdefault(key(license_id), _string(value, what))
     if previous != value:
         raise SourceFormatError(f"{what} gives {license_id!r} both {previous!r} and {value!r}")
 
@@ -157,9 +163,10 @@ def scancode_licensedb(files: Sequence[bytes]) -> Entries:
     entries: Entries = {}
     for item in sorted(document, key=lambda item: (bool(item["is_deprecated"]), item["license_key"])):
         names: list[str | None] = [LICENSEREF_SCANCODE + item["license_key"], item["spdx_license_key"], *(item["other_spdx_license_keys"] or [])]
+        category = _string(item["category"], "ScanCode LicenseDB")
         for name in names:
             if name:
-                entries.setdefault(key(name), item["category"])
+                entries.setdefault(key(name), category)
     return entries
 
 

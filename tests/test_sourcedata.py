@@ -331,6 +331,58 @@ def test_values_outside_the_vocabulary_fail(tmp_path: Path) -> None:
         sourcedata.open_index(_ruleset({**ruleset.sources, "osadl": narrowed}), tmp_path)
 
 
+def _prefetched_with(root: Path, name: str, contents: list[bytes]) -> rs.Ruleset:
+    """Return the fixture ruleset, fetched into a cache, with one source's data files replaced by the given bytes."""
+    ruleset, served = _fixture_ruleset("https://example.org/data")
+    format, _, vocabulary = FIXTURE_FILES[name]
+    files = [(f"https://example.org/replaced/{index}.json", data) for index, data in enumerate(contents)]
+    served.update(files)
+    replaced = _ruleset({**ruleset.sources, name: _source(format, files, vocabulary)})
+    sourcedata.fetch(replaced, root, download=served.__getitem__)
+    return replaced
+
+
+def _scancode_element(**fields: object) -> dict[str, object]:
+    element: dict[str, object] = {
+        "license_key": "mit",
+        "spdx_license_key": "MIT",
+        "other_spdx_license_keys": [],
+        "is_deprecated": False,
+        "is_exception": False,
+        "category": "Permissive",
+    }
+    return {**element, **fields}
+
+
+MALFORMED_VALUES: dict[str, tuple[str, list[bytes]]] = {
+    "osadl list value": ("osadl", [json.dumps({"copyleft": {"MIT": ["No"]}}).encode()]),
+    "scancode null and string categories": (
+        "scancode",
+        [
+            json.dumps(
+                [_scancode_element(category=None), _scancode_element(license_key="foo", spdx_license_key="Foo", category="Foo")]
+            ).encode()
+        ],
+    ),
+}
+
+
+@pytest.mark.parametrize(("name", "contents"), MALFORMED_VALUES.values(), ids=MALFORMED_VALUES.keys())
+def test_a_value_that_is_not_a_string_makes_the_data_unavailable(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str, contents: list[bytes]
+) -> None:
+    cache = tmp_path / "cache"
+    ruleset = _prefetched_with(cache, name, contents)
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="not a string"):
+        sourcedata.open_index(ruleset, cache)
+    path = tmp_path / "ruleset.json"
+    document = ruleset.to_json()
+    document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
+    canonical.write(path, document)
+    assert cli.main(["--cache-dir", str(cache), "validate", str(path)]) == cli.EXIT_UNAVAILABLE
+    assert "not a string" in capsys.readouterr().err
+
+
 def test_cache_root_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(sourcedata.CACHE_ENV, str(tmp_path / "from-env"))
     assert sourcedata.cache_root(tmp_path / "given") == tmp_path / "given"
