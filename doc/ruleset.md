@@ -180,9 +180,11 @@ A default is the owner's answer to one question for one subject:
 
 A default on a license or on a text answers a question that no authority answers for it. A text is an unknown text
 of the evidence, identified by its digest, which no published source can ever list, so only a default or a declared
-reading can settle it. A default on a location gives the role of code whose role the scan left `unclear` and no
-reading settles, in one repository. It has no effect on a path whose role the scan or a reading already gives, and of
-several defaults that cover a path, the one with the longest path applies.
+reading can settle it. A default on a location gives the role of code in one repository whose role is still
+`unclear` after the readings, whether the scan left it `unclear` and no reading settles it or a role reading set it to
+`unclear`. It has no effect on a path that has any other role, and of several defaults that cover a path, the one with
+the longest path applies. The repository is compared as an exact string, so `https://github.com/example/tiny` and
+`https://github.com/example/tiny.git` are two repositories.
 
 This is the essential property of a ruleset: **a default answers only what no authority answers for its subject.** A
 default on a license fails validation when any source in that question's order gives a value the ruleset maps for that
@@ -220,7 +222,10 @@ answers only for `X`.
 - no default on a license covers what an authority answers for that same license, which needs the ruleset's source
   data in the cache.
 
-`determine` performs the same checks before applying a ruleset. When it opens the source data, it verifies every
+`determine` performs the same checks before applying a ruleset, in this order: the checks that need only the ruleset,
+which fail with exit status 1; then the source data, which fails with exit status 2 when it is missing or does not
+match; and then the two checks that need the source data, on exceptions and coverage, which fail with exit status 1.
+When it opens the source data, it verifies every
 file against its digest, and it fails when a source gives a value that the source's declared vocabulary does not
 list, which would mean the data has changed shape since the ruleset was written.
 
