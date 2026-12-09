@@ -31,6 +31,10 @@ class SourceIndex(Protocol):
         for it and is not-applicable."""
         ...
 
+    def is_exception(self, source: str, license_id: str) -> bool:
+        """Return whether the source names an identifier as a license exception rather than a license."""
+        ...
+
 
 class SourceDataUnavailable(Exception):
     """The data of a ruleset's sources cannot be opened."""
@@ -140,20 +144,27 @@ def fetch(ruleset: Ruleset, root: Path | None = None, download: Downloader = dow
 class PinnedIndex:
     """A source index over the entries read from the cached data of a ruleset's sources."""
 
-    def __init__(self, entries: Mapping[str, sourceformats.Entries]) -> None:
+    def __init__(
+        self, entries: Mapping[str, sourceformats.Entries], exceptions: Mapping[str, frozenset[str]] | None = None
+    ) -> None:
         self._entries = dict(entries)
+        self._exceptions = dict(exceptions or {})
 
     def lookup(self, source: str, license_id: str) -> str | None:
         """Return the source's value for a license, or None when the source has no entry for it and is
         not-applicable."""
         return self._entries[source].get(sourceformats.key(license_id))
 
+    def is_exception(self, source: str, license_id: str) -> bool:
+        """Return whether the source names an identifier as a license exception rather than a license."""
+        return sourceformats.key(license_id) in self._exceptions.get(source, frozenset())
+
     def entries(self, source: str) -> Mapping[str, str]:
         """Return every entry of a source, keyed by the license in lowercase."""
         return self._entries[source]
 
 
-def _source_entries(name: str, source: Source, base: Path) -> sourceformats.Entries:
+def _source_data(name: str, source: Source, base: Path) -> tuple[sourceformats.Entries, frozenset[str]]:
     contents: list[bytes] = []
     for file in source.files:
         path = cached_path(base, source, file)
@@ -167,6 +178,7 @@ def _source_entries(name: str, source: Source, base: Path) -> sourceformats.Entr
         contents.append(data)
     try:
         entries = sourceformats.read(source.format, contents)
+        exceptions = sourceformats.read_exceptions(source.format, contents)
     except sourceformats.SourceFormatError as error:
         raise SourceDataUnavailable(f"source {name!r} version {source.version}: {error}") from None
     unknown = sorted(set(entries.values()) - set(source.vocabulary))
@@ -175,11 +187,12 @@ def _source_entries(name: str, source: Source, base: Path) -> sourceformats.Entr
             f"source {name!r} version {source.version} gives values its vocabulary does not list: "
             + ", ".join(repr(v) for v in unknown)
         )
-    return entries
+    return entries, exceptions
 
 
 def open_index(ruleset: Ruleset, root: Path | None = None) -> PinnedIndex:
     """Return an index over the cached data of a ruleset's sources, each checked against its pinned digest and its
     declared vocabulary."""
     base = cache_root(root)
-    return PinnedIndex({name: _source_entries(name, source, base) for name, source in ruleset.sources.items()})
+    data = {name: _source_data(name, source, base) for name, source in ruleset.sources.items()}
+    return PinnedIndex({n: d[0] for n, d in data.items()}, {n: d[1] for n, d in data.items()})

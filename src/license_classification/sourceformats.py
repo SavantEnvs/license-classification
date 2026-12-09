@@ -14,6 +14,7 @@ Entries = dict[str, str]
 """A source's entries, keyed by the license in lowercase, since SPDX identifiers match case-insensitively."""
 
 LICENSEREF_SCANCODE = "LicenseRef-scancode-"
+SPDX_EXCEPTION = "exception"
 
 
 class SourceFormatError(ValueError):
@@ -64,7 +65,7 @@ def spdx_license_list(files: Sequence[bytes]) -> Entries:
     for item in licenses:
         _add(entries, item["licenseId"], "osi-approved" if item.get("isOsiApproved") else "listed", "the SPDX License List")
     for item in exceptions:
-        _add(entries, item["licenseExceptionId"], "exception", "the SPDX License List")
+        _add(entries, item["licenseExceptionId"], SPDX_EXCEPTION, "the SPDX License List")
     return entries
 
 
@@ -169,9 +170,46 @@ READERS: Mapping[SourceFormat, Callable[[Sequence[bytes]], Entries]] = {
 }
 
 
+def _spdx_license_list_exceptions(files: Sequence[bytes]) -> frozenset[str]:
+    return frozenset(k for k, v in spdx_license_list(files).items() if v == SPDX_EXCEPTION)
+
+
+def _scancode_licensedb_exceptions(files: Sequence[bytes]) -> frozenset[str]:
+    document = _json(_one(files, "ScanCode LicenseDB"), "ScanCode LicenseDB's index.json")
+    flags: dict[str, bool] = {}
+    for item in sorted(document, key=lambda item: (bool(item["is_deprecated"]), item["license_key"])):
+        names: list[str | None] = [
+            LICENSEREF_SCANCODE + item["license_key"],
+            item["spdx_license_key"],
+            *(item["other_spdx_license_keys"] or []),
+        ]
+        for name in names:
+            if name and name.startswith(LICENSEREF_SCANCODE):
+                flags.setdefault(key(name), bool(item["is_exception"]))
+    return frozenset(k for k, flag in flags.items() if flag)
+
+
+EXCEPTION_READERS: Mapping[SourceFormat, Callable[[Sequence[bytes]], frozenset[str]]] = {
+    "spdx-license-list": _spdx_license_list_exceptions,
+    "scancode-licensedb": _scancode_licensedb_exceptions,
+}
+
+
 def read(format: SourceFormat, files: Sequence[bytes]) -> Entries:
     """Return the entries of a source's data files, given in the order the ruleset lists them."""
     try:
         return READERS[format](files)
+    except (KeyError, TypeError, AttributeError) as error:
+        raise SourceFormatError(f"the {format} data does not have the expected layout: {error!r}") from None
+
+
+def read_exceptions(format: SourceFormat, files: Sequence[bytes]) -> frozenset[str]:
+    """Return the keys of the identifiers a source names as license exceptions: every exception of the SPDX License
+    List, and every LicenseRef-scancode- name of a ScanCode LicenseDB exception; other formats name none."""
+    reader = EXCEPTION_READERS.get(format)
+    if reader is None:
+        return frozenset()
+    try:
+        return reader(files)
     except (KeyError, TypeError, AttributeError) as error:
         raise SourceFormatError(f"the {format} data does not have the expected layout: {error!r}") from None

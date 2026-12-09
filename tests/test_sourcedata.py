@@ -132,6 +132,17 @@ def test_scancode_licensedb_prefers_a_key_that_is_not_deprecated() -> None:
     assert sourceformats.read("scancode-licensedb", [data])["example-1.0"] == "Permissive"
 
 
+def test_exceptions_of_the_spdx_license_list_and_scancode_licensedb() -> None:
+    spdx_files = [_fixture("spdx/exceptions.json"), _fixture("spdx/licenses.json")]
+    assert "classpath-exception-2.0" in sourceformats.read_exceptions("spdx-license-list", spdx_files)
+    assert "mit" not in sourceformats.read_exceptions("spdx-license-list", spdx_files)
+    scancode = sourceformats.read_exceptions("scancode-licensedb", [_fixture("scancode/index.json")])
+    assert {"licenseref-scancode-avisynth-c-exception", "licenseref-scancode-agpl-3.0-bacula"} <= scancode
+    assert "licenseref-scancode-mit" not in scancode
+    assert all(name.startswith("licenseref-scancode-") for name in scancode)
+    assert sourceformats.read_exceptions("osadl-copyleft", [b"{}"]) == frozenset()
+
+
 def test_malformed_data_fails_with_the_format_named() -> None:
     with pytest.raises(sourceformats.SourceFormatError, match="osadl-copyleft"):
         sourceformats.read("osadl-copyleft", [b'{"not": "osadl"}'])
@@ -225,6 +236,9 @@ def test_fetch_downloads_once_and_then_reads_the_cache(tmp_path: Path, server: _
     assert index.lookup("spdx", "mit") == "osi-approved"
     assert index.lookup("osadl", "GPL-2.0-only  WITH Classpath-exception-2.0") == "Yes (restricted)"
     assert index.lookup("spdx", "LicenseRef-scancode-unknown") is None
+    assert index.is_exception("spdx", "Classpath-exception-2.0")
+    assert not index.is_exception("spdx", "MIT")
+    assert not index.is_exception("osadl", "Classpath-exception-2.0")
 
 
 def test_fetch_refuses_data_that_does_not_match_its_digest(tmp_path: Path, server: _Server) -> None:

@@ -31,6 +31,9 @@ class FakeIndex:
     def lookup(self, source: str, license_id: str) -> str | None:
         return self.entries.get((source, license_id))
 
+    def is_exception(self, source: str, license_id: str) -> bool:
+        return False
+
 
 def _opener(entries: Mapping[tuple[str, str], str]) -> Callable[[rs.Ruleset, Path | None], sourcedata.SourceIndex]:
     def open_index(ruleset: rs.Ruleset, root: Path | None = None) -> sourcedata.SourceIndex:
@@ -647,9 +650,6 @@ DEFAULTS_IN_WALKS: dict[str, WalkDefaults] = {
     ),
     "the base walk decides before a default on the pair": (
         ["base", "pair"], BASE_ANSWERS, [ON_PAIR], ("yes", "base", "spdx")
-    ),
-    "a default on the pair is not consulted without a pair walk": (
-        ["base"], {}, [ON_PAIR], (None, None, None)
     ),
     "a default on the base license decides after the pair walk": (
         ["pair", "base"], {}, [ON_BASE], ("no", "base", "on-base")

@@ -1,5 +1,5 @@
 import json
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
@@ -14,13 +14,17 @@ from tests import helpers
 class FakeIndex:
     """A source index over a fixed table of (source, license) entries."""
 
-    def __init__(self, entries: Mapping[tuple[str, str], str]) -> None:
+    def __init__(self, entries: Mapping[tuple[str, str], str], exceptions: Iterable[tuple[str, str]] = ()) -> None:
         self.entries = dict(entries)
+        self.exceptions = set(exceptions)
         self.lookups: list[tuple[str, str]] = []
 
     def lookup(self, source: str, license_id: str) -> str | None:
         self.lookups.append((source, license_id))
         return self.entries.get((source, license_id))
+
+    def is_exception(self, source: str, license_id: str) -> bool:
+        return (source, license_id) in self.exceptions
 
 
 def _opener(index: sourcedata.SourceIndex) -> Any:
@@ -78,7 +82,7 @@ def test_wildcard_mapping_counts_as_an_answer(tmp_path: Path) -> None:
 PAIR = "GPL-2.0-only WITH Classpath-exception-2.0"
 
 
-@pytest.mark.parametrize("walks", [["pair", "base"], ["base", "pair"], ["pair"], ["base"]])
+@pytest.mark.parametrize("walks", [["pair", "base"], ["base", "pair"], ["pair"]])
 def test_default_on_a_pair_that_an_authority_answers_for_the_pair_fails(tmp_path: Path, walks: list[str]) -> None:
     document = helpers.ruleset()
     document["combination"]["exceptions"]["walks"] = walks
@@ -102,6 +106,47 @@ def test_default_on_a_base_license_whose_pair_is_answered_passes(tmp_path: Path)
     index = FakeIndex({("scancode", PAIR): "Copyleft Limited"})
     assert validate_ruleset(_write(tmp_path, document), _opener(index)) == []
     assert index.lookups == [("scancode", "GPL-2.0-only")]
+
+
+@pytest.mark.parametrize("walks", [["base"], ["pair"]])
+def test_default_on_a_pair_without_a_pair_walk_fails(tmp_path: Path, walks: list[str]) -> None:
+    document = helpers.ruleset()
+    document["combination"]["exceptions"]["walks"] = walks
+    document["defaults"].append(helpers.license_default(PAIR))
+    problems = validate_ruleset(_write(tmp_path, document), _opener(FakeIndex({})))
+    if walks == ["pair"]:
+        assert problems == []
+    else:
+        [problem] = problems
+        assert "no 'pair' walk" in problem and "never be consulted" in problem
+
+
+def test_default_on_a_base_license_without_a_base_walk_passes(tmp_path: Path) -> None:
+    document = helpers.ruleset()
+    document["combination"]["exceptions"]["walks"] = ["pair"]
+    document["defaults"].append(helpers.license_default("GPL-2.0-only"))
+    assert validate_ruleset(_write(tmp_path, document), _opener(FakeIndex({}))) == []
+
+
+EXCEPTIONS: dict[str, tuple[str, str]] = {
+    "an SPDX exception": ("Classpath-exception-2.0", "spdx"),
+    "a ScanCode exception": ("LicenseRef-scancode-avisynth-c-exception", "scancode"),
+}
+
+
+@pytest.mark.parametrize(("license_id", "source"), EXCEPTIONS.values(), ids=EXCEPTIONS.keys())
+def test_default_on_an_exception_on_its_own_fails(tmp_path: Path, license_id: str, source: str) -> None:
+    document = helpers.ruleset()
+    document["defaults"].append(helpers.license_default(license_id))
+    index = FakeIndex({}, [(source, license_id)])
+    [problem] = validate_ruleset(_write(tmp_path, document), _opener(index))
+    assert f"{license_id!r} is a license exception according to source {source!r}" in problem
+
+
+def test_an_exception_no_source_names_cannot_be_told_from_a_license(tmp_path: Path) -> None:
+    document = helpers.ruleset()
+    document["defaults"].append(helpers.license_default("Classpath-exception-2.0"))
+    assert validate_ruleset(_write(tmp_path, document), _opener(FakeIndex({}))) == []
 
 
 def _mutated(path: str, value: Any) -> dict[str, Any]:

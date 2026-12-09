@@ -385,6 +385,21 @@ def _combination_problems(ruleset: Ruleset) -> list[str]:
     return found
 
 
+def _license_subject_problems(where: str, ruleset: Ruleset, license_id: str) -> list[str]:
+    """Return why a default on a license is not well formed, or could never be consulted because no walk asks about
+    it."""
+    try:
+        spdx.licenses(license_id)
+    except spdx.ExpressionSyntaxError as error:
+        return [f"{where}: {error}"]
+    if spdx.base_license(license_id) != license_id and "pair" not in ruleset.combination.exception_walks:
+        return [
+            f"{where}: no walk asks about {license_id!r}, since combination.exceptions.walks has no 'pair' walk, "
+            "so the default would never be consulted"
+        ]
+    return []
+
+
 def _default_problems(ruleset: Ruleset) -> list[str]:
     found: list[str] = []
     ids: set[str] = set()
@@ -405,10 +420,7 @@ def _default_problems(ruleset: Ruleset) -> list[str]:
         elif default.answer not in authority.answers:
             found.append(f"{where}: {default.answer!r} is not an answer of {default.question!r}")
         if isinstance(default.applies_to, LicenseSubject):
-            try:
-                spdx.licenses(default.applies_to.license)
-            except spdx.ExpressionSyntaxError as error:
-                found.append(f"{where}: {error}")
+            found.extend(_license_subject_problems(where, ruleset, default.applies_to.license))
     return found
 
 
