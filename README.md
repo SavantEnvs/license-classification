@@ -130,8 +130,8 @@ are is decided by the patterns of the **core config**, the config of the tool's 
 a file of another name, in another language for instance, adds a pattern to its core config and needs no change to the
 code. A file or directory that lists the licenses of bundled components, such as `third-party-licenses/` or
 `LICENSE-THIRD-PARTY`, is not a declaration, but a `NOTICE` that mixes them with the project's license is. A README
-counts only where ScanCode labels its match a license text, a license notice, or a tag such as `License: MIT`, not
-where it only mentions a license.
+counts only for the matches that ScanCode labels a license text, a license notice, or a tag such as `License: MIT`,
+each judged on its own, not where it only mentions a license.
 [doc/evidence.md](doc/evidence.md#the-declared-view) gives the details.
 
 With `--deep`, `scan` also reads every other file of the tree and records what it finds there as discovered findings.

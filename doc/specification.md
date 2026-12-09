@@ -246,7 +246,11 @@ evidence document `E` has:
 - a set of findings; each finding names a path, a tool, and a sequence of detections, and each detection is either a
   license detection with an expression or an unknown detection with a text digest. An unknown detection is a text that
   looks like a license but matches no published license, named by the SHA-256 digest of the text, 64 lowercase
-  hexadecimal digits;
+  hexadecimal digits. A detection of ScanCode also has its sequence of **matches** `x.matches`, each a span of text
+  that ScanCode matched to one of its rules, with the rule's identifier `m.rule`, the rule's set of labels `m.labels`,
+  the rule's expression `m.expression`, and the lines `m.start_line` and `m.end_line` that the match spans. A label is
+  one of `text`, `notice`, `reference`, `tag`, `intro`, and `clue`, ScanCode's `is_license_*` flags of the rule. A
+  detection without matches, such as every detection of licensee, has the empty sequence;
 - a sequence of readings `E.readings = ⟨r₀, …, rₘ₋₁⟩`, in recorded order. The **position** `pos(r)` of a reading is
   its index in this sequence. Each reading has an `id`, a `date`, a set `files` of cited paths, and a set
   `supersedes` of reading ids. A role reading also has a path `path`, never `.`, and a `role`; a declared reading
@@ -273,7 +277,9 @@ These schema rules are easy to miss:
   10.3).
 - A file's `errors`, when present, has at least one item, so a file that no tool failed to read leaves the member
   out.
-- A detection's `license_flags`, when present, has at least one item and no flag twice.
+- A detection's `matches`, when present, has at least one item, and a match has exactly the members `rule`, `labels`,
+  `expression`, `start_line`, and `end_line`. Its `labels`, which may be empty, has no label twice, and its lines are
+  integers of at least 1.
 - A reading's `files` has at least one path and no path twice, and its `supersedes`, which may be empty, has no id
   twice.
 - A reading's `date` has the form `YYYY-MM-DD` and is a real calendar date, so `2026-02-30` is invalid.
@@ -287,10 +293,11 @@ The conditions that the schema cannot express are these:
 2. No two tools have the same name, no tool has the name of the producer, and the tool, by name and version, of every
    file error and every finding is in `tools`. So no finding or file error names the producer.
 3. Every finding's path is the path of a file, and no two findings have the same path and tool name.
-4. The `license_flags` of every detection are strictly increasing in ScanCode's order, which is `is_license_text`,
-   `is_license_notice`, `is_license_reference`, `is_license_tag`, `is_license_intro`, `is_license_clue`. So a repeated
-   flag breaks this condition as well as the schema.
-5. The expression of every license detection and of every declared reading is in the grammar of section 3.2.
+4. The `labels` of every match are strictly increasing in ScanCode's order, which is `text`, `notice`, `reference`,
+   `tag`, `intro`, `clue`, and its `end_line` is not less than its `start_line`. So a repeated label breaks this
+   condition as well as the schema.
+5. The expression of every license detection, of every match, and of every declared reading is in the grammar of
+   section 3.2.
 6. No two readings have the same id, and every id that a reading supersedes is the id of an earlier reading whose date
    is not later than its own. In particular, a reading that supersedes itself makes the evidence invalid, since a
    reading is not earlier than itself.
@@ -616,17 +623,40 @@ reading applied where the reading's conditions hold.
 The detected contents of a file `f` are
 
 ```
-Lic₀(f)  =  { parse(x.expression) | x a counted license detection of a finding of f.path }
-Txt₀(f)  =  { x.text_sha256       | x a counted unknown detection of a finding of f.path }
+Lic₀(f)  =  { lic(f, x)      | x a license detection of a finding of f.path, lic(f, x) ≠ ⊥ }
+Txt₀(f)  =  { x.text_sha256  | x a counted unknown detection of a finding of f.path }
 ```
 
-A detection is **counted** unless its file is declared by `declaring_files` (section 10.3), such as a README. In such a
-file, a detection is counted only when one of its `license_flags` names a **declaring label**, a label in the
-`declaring_labels` of the producer's core config (section 10.2), where the flag `is_license_x` names the label `x`. The
-reference core config's declaring labels are `text`, `notice`, and `tag`, so there a detection whose rules ScanCode
-labels only as a reference, an introduction, or a clue, and a detection with no flags, such as every detection of
-licensee, is not counted; it stays in the evidence as a fact. Otherwise every finding and detection counts, whichever tool made it, and the order of
-detections has no effect. A file is **unread** when `f.errors` is not empty.
+Every detection of a file counts whole, whichever tool made it, unless the file is declared by `declaring_files`
+(section 10.3), such as a README. The detections of such a file are judged **match by match**. A match is **kept** when
+its rule carries a **declaring label**, a label in the `declaring_labels` of the producer's core config (section 10.2),
+and the other matches drop out. The **counted expression** of a license detection is then built from the expressions
+of its kept matches, joined with `AND`:
+
+```
+K        =  the set of E.producer.config.content.declaring_labels
+kept(x)  =  ⟨ m ∈ x.matches | m.labels ∩ K ≠ ∅ ⟩
+
+lic(f, x)  =  parse(x.expression)                                if f.decl = ⊥ or f.decl.by ≠ declaring_files
+              combine(AND, { parse(m.expression) | m ∈ kept(x) })  if f.decl.by = declaring_files and kept(x) ≠ ⟨⟩
+              ⊥                                                  otherwise
+```
+
+A license detection `x` is **counted** when `lic(f, x) ≠ ⊥`, and an unknown detection `x` is counted unless its file is
+declared by `declaring_files` and `kept(x)` is empty.
+
+In a README, the detection's own expression, which ScanCode builds from all of its matches, is therefore not read, and
+the expression of one rule is never taken apart: a kept match of the rule `mit_or_gpl-1.0-plus_17.RULE` counts as the
+choice `MIT OR GPL-1.0-or-later`, as written. A detection with no kept match does not count, and neither does a
+detection without matches, such as every detection of licensee; both stay in the evidence as facts. An unknown
+detection with a kept match counts whole, under its text digest, which covers the lines of all its matches.
+
+For example, ScanCode merges an Apache License 2.0 notice in a README and the words "Non Commercial" two lines below
+it into one detection, `Apache-2.0 AND LicenseRef-scancode-proprietary-license`. Its first match comes from the rule
+`apache-2.0_23.RULE`, labeled `notice`, and its second from `proprietary-license_544.RULE`, labeled `reference`.
+Under the reference core config, whose declaring labels are `text`, `notice`, and `tag`, only the first is kept, and
+the detection counts as `Apache-2.0`. The order of detections and of matches has no effect. A file is **unread** when
+`f.errors` is not empty.
 
 The declared readings that apply to a file are the active ones that cite it and whose scope covers it:
 
@@ -1077,7 +1107,7 @@ or changing whitespace does not. Section 8.2 says which array orders also change
 
 **The evidence digest** is the digest of the evidence with three of its arrays sorted: `H(E) = sha256(canon(E'))`, where
 `E'` is `E` with `files` sorted by `path`, `findings` sorted by (`path`, `tool.name`), and `tools` sorted by `name`, all
-in code-point order. Every other array, including `readings`, `detections`, `errors`, `license_flags`, and the arrays
+in code-point order. Every other array, including `readings`, `detections`, `matches`, `labels`, `errors`, and the arrays
 inside a config's `content`, keeps its recorded order. The producer, the versions of the tools, and the contents of the
 config records are part of `E`, so two versions of the producer that write the same files and findings for a snapshot
 still write evidence with different digests, and so do two scans with different core configs, a deep scan and one that
@@ -1342,9 +1372,10 @@ This is the case of section 8.5 in which adding a default changes a decided answ
 ### 9.6 An unknown text, and a declared reading
 
 Here the evidence has two counted files: `LICENSE` with `MIT`, and `README`, declared by `declaring_files`, with one
-unknown detection that ScanCode labels a license notice, the text
-`t = 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0`. Without that label the detection would not
-count (section 6.3), `README` would contribute nothing, and the project would conclude `MIT` at once.
+unknown detection, the text `t = 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0`, whose one match
+comes from a rule that ScanCode labels a license notice. Were that match's rule labeled only a reference, the match
+would not be kept and the detection would not count (section 6.3), `README` would contribute nothing, and the project
+would conclude `MIT` at once.
 
 The chain of `t` is `⟨(–, text t)⟩`, so each question is `D(q, text t)` alone, and the reference ruleset has no
 defaults. `open-source` is asked and open, and it raises the question item `(text, t, open-source)`. The gates of
@@ -1619,7 +1650,7 @@ file when one of the rows below makes it one, and its declaration records the fi
 | `by` | The file | What the scan records of it |
 | --- | --- | --- |
 | `license_files` | is a license file that belongs to the root of the tree (section 10.2), such as `LICENSE`, `COPYING.LESSER`, or `LICENSES/MIT.txt` | the license detections of every tool, with the rules for license files |
-| `declaring_files` | is selected by `declaring_files`, such as the root `README.md` | the license detections of every tool, of which only those whose rules carry a declaring label count (section 6.3) |
+| `declaring_files` | is selected by `declaring_files`, such as the root `README.md` | the license detections of every tool, of which only the matches whose rules carry a declaring label count (section 6.3) |
 | `manifests` | is selected by `manifests`, such as the root `Cargo.toml` | only the license that the manifest's own license field states |
 | `reference` | is named by a declaring file, as described below | the license detections of every tool |
 
@@ -1628,8 +1659,8 @@ pattern there **excludes** the files whose names it matches. Only the file's own
 its path, so the `!*/` of the reference core config excludes no file. The `pattern` of a declaration is the file's
 selecting pattern in that list (section 10.2). A file that a list selects is a declaring file whether or not a tool
 finds anything in it, so the evidence lists a README that names no license. The license detections of a file never
-include what ScanCode reports as license clues, which the scan records for no file, and of a README only those whose
-rules carry a declaring label count, as described below.
+include what ScanCode reports as license clues, which the scan records for no file, and in a README only the matches
+whose rules carry a declaring label count, as described below.
 
 **Manifests.** Of a manifest, the scan records only the license that the manifest's own license field states, as
 ScanCode's package handler for that manifest reads it, and licensee's report on the file. It does not record
@@ -1645,20 +1676,24 @@ a file when a ScanCode match that the scan records for `g` comes from a rule who
 relative to the root, with case compared. This is how ScanCode itself looks a reference up. A named file that no other
 row makes a declaring file is one by `reference`, and its `referenced_by` lists, in code-point order, every declaring
 file that names it. The files named in this way are read in turn and may name others, so the scan repeats until no new
-file is named.
+file is named. Every recorded match can name a file, whether or not it is kept (section 6.3), so a match that ScanCode
+labels only a reference still makes the file it names a declaring file, though the match itself does not count.
 
 **Symbolic links.** The lists select only regular files. A symbolic link is never a declaring file, and it does not
 make the file it leads to one, so a root `README.md` that links to `doc/README.md` declares nothing.
 
-**READMEs.** A README declares a license only where the rules of ScanCode's detection carry a declaring label (section
-6.3). Under the reference core config, these are the rules that ScanCode labels a license text, a license notice, or a
-license tag, such as the line `License: MIT`, and not those it labels only a reference, an introduction, or a clue,
-such as the bare name of a license in a sentence. The test uses ScanCode's own rule labels, not a judgment of this tool,
-and which of them count as a declaration is the configurable choice of `declaring_labels`: the reference core config's
-value is a choice, not a fact about READMEs. It costs the projects that declare only by a bare mention: wxWidgets'
-README says that the library is licensed under the wxWindows Library Licence, which ScanCode does not match as a
-text, a notice, or a tag, and its licence texts lie in `docs/`, so the project declares no license, and its determination is
-undetermined, unless a core config makes `docs/licence.txt` a declaring file.
+**READMEs.** A README declares a license only by the matches whose ScanCode rules carry a declaring label, and each
+match is judged on its own (section 6.3). Under the reference core config, these are the matches of rules that ScanCode
+labels a license text, a license notice, or a license tag, such as the line `License: MIT`, and not those it labels
+only a reference, an introduction, or a clue, such as the bare name of a license in a sentence. Judging each match
+rather than the whole detection matters because ScanCode joins neighboring matches into one detection: a mention next
+to a notice would otherwise count as if it were part of the notice. The test uses ScanCode's own rule labels, not a
+judgment of this tool, but which labels count as a declaration is a configurable choice, the `declaring_labels` of the
+core config, and the reference core config's value is a choice, not a fact about READMEs. It costs the projects that
+declare only by a bare mention: wxWidgets' README says that the library is licensed under the wxWindows Library
+Licence, which ScanCode does not match as a text, a notice, or a tag, and its licence texts lie in `docs/`, so the
+project declares no license, and its determination is undetermined, unless a core config makes `docs/licence.txt` a
+declaring file.
 
 **What is not a declaration.** Every other file is a discovered file, which only a deep scan reads. Among them are the
 license files that belong to a directory, such as `vendor/zlib/LICENSE`; the files of a directory that lists the

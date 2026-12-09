@@ -69,7 +69,8 @@ def _scancode(files: Sequence[Mapping[str, Any]], errors: Sequence[str] = ()) ->
             {"key": "unknown-license-reference", "spdx_license_key": UNKNOWN_REF, "is_unknown": True},
         ],
         "license_rule_references": [
-            {"identifier": rule, **{flag: flag == kind for flag in evidence.LICENSE_FLAGS}} for rule, kind in RULES.items()
+            {"identifier": rule, **{f"is_license_{label}": f"is_license_{label}" == kind for label in evidence.LABELS}}
+            for rule, kind in RULES.items()
         ]
         + [{"identifier": f"spdx-license-identifier-mit-{'a' * 40}", "is_synthetic": True, "is_license_tag": True}],
         "files": [{"path": "tiny", "type": "directory"}, *files],
@@ -151,7 +152,7 @@ def test_a_detection_keeps_scancodes_spdx_expression_and_scores() -> None:
                 "start_line": 1,
                 "end_line": 2,
             },
-            "license_flags": ["is_license_text"],
+            "matches": [{"rule": "mit.LICENSE", "labels": ["text"], "expression": "MIT", "start_line": 1, "end_line": 2}],
         }
     ]
     assert document["tools"] == [
@@ -187,7 +188,9 @@ def test_unknown_text_in_a_source_file_is_hashed_by_its_lines() -> None:
     )
     (found,) = _detections(document, "src/odd.c")
     assert found["kind"] == "unknown"
-    assert found["license_flags"] == ["is_license_reference"]
+    assert found["matches"] == [
+        {"rule": "unknown-license-reference_9.RULE", "labels": ["reference"], "expression": UNKNOWN_REF, "start_line": 2, "end_line": 2}
+    ]
     assert found["text_sha256"] == _sha(b" * Licensed under the Harbor terms.\n")
 
 
@@ -202,20 +205,31 @@ def test_a_detection_mixing_known_and_unknown_text_is_split() -> None:
     document = _build(_scancode([_file("src/mixed.c", [detection])]), deep=True)
     kinds = [(d["kind"], d.get("expression", d.get("text_sha256"))) for d in _detections(document, "src/mixed.c")]
     assert kinds == [("license", "MIT"), ("unknown", _sha(b"// see the license file\n"))]
+    rules = [[m["rule"] for m in d["matches"]] for d in _detections(document, "src/mixed.c")]
+    assert rules == [["spdx-license-identifier-mit"], ["unknown-license-reference_9.RULE"]]
 
 
-def test_a_detection_records_the_flags_of_all_its_rules_in_scancodes_order() -> None:
-    matches = [_match("MIT", 3, 9, rule="mit_30.RULE"), _match("MIT", 1, 2, rule="license-intro_2.RULE")]
-    document = _build(_scancode([_file("LICENSE", [{"license_expression_spdx": "MIT", "matches": matches}])]))
+def test_a_detection_records_each_match_with_its_own_rule_labels_expression_and_lines() -> None:
+    matches = [
+        _match("MIT", 3, 9, rule="mit_30.RULE"),
+        _match("GPL-1.0-or-later", 10, 10, rule="gpl_bare_word_only.RULE"),
+        _match("MIT", 1, 2, rule="license-intro_2.RULE"),
+    ]
+    detection = {"license_expression_spdx": "MIT AND GPL-1.0-or-later", "matches": matches}
+    document = _build(_scancode([_file("LICENSE", [detection])]))
     (found,) = _detections(document, "LICENSE")
-    assert found["license_flags"] == ["is_license_notice", "is_license_intro"]
+    assert found["matches"] == [
+        {"rule": "mit_30.RULE", "labels": ["notice"], "expression": "MIT", "start_line": 3, "end_line": 9},
+        {"rule": "gpl_bare_word_only.RULE", "labels": ["reference"], "expression": "GPL-1.0-or-later", "start_line": 10, "end_line": 10},
+        {"rule": "license-intro_2.RULE", "labels": ["intro"], "expression": "MIT", "start_line": 1, "end_line": 2},
+    ]
 
 
 def test_a_bare_mention_is_recorded_as_scancode_flags_it() -> None:
     match = _match("GPL-1.0-or-later", 2, 2, rule="gpl_bare_word_only.RULE")
     detection = {"license_expression_spdx": "GPL-1.0-or-later", "matches": [match]}
     document = _build(_scancode([_file("src/odd.c", [detection])]), deep=True)
-    assert _detections(document, "src/odd.c")[0]["license_flags"] == ["is_license_reference"]
+    assert [m["labels"] for m in _detections(document, "src/odd.c")[0]["matches"]] == [["reference"]]
 
 
 def test_a_synthetic_rule_is_found_by_its_identifier_without_the_text_hash() -> None:
@@ -223,7 +237,9 @@ def test_a_synthetic_rule_is_found_by_its_identifier_without_the_text_hash() -> 
     document = _build(
         _scancode([_file("src/mixed.c", [{"license_expression_spdx": "MIT", "matches": [match]}])]), deep=True
     )
-    assert _detections(document, "src/mixed.c")[0]["license_flags"] == ["is_license_tag"]
+    [recorded] = _detections(document, "src/mixed.c")[0]["matches"]
+    assert recorded["rule"] == f"spdx-license-identifier-mit-{'b' * 40}"
+    assert recorded["labels"] == ["tag"]
 
 
 def test_a_match_to_a_rule_missing_from_the_references_fails_the_scan() -> None:

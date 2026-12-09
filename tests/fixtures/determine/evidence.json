@@ -76,8 +76,16 @@
         {
           "expression": "MIT",
           "kind": "license",
-          "license_flags": [
-            "is_license_text"
+          "matches": [
+            {
+              "end_line": 1,
+              "expression": "MIT",
+              "labels": [
+                "text"
+              ],
+              "rule": "mit.LICENSE",
+              "start_line": 1
+            }
           ],
           "scores": {
             "score": "100.0"
@@ -95,8 +103,16 @@
         {
           "expression": "Apache-2.0 WITH LLVM-exception",
           "kind": "license",
-          "license_flags": [
-            "is_license_text"
+          "matches": [
+            {
+              "end_line": 1,
+              "expression": "Apache-2.0 WITH LLVM-exception",
+              "labels": [
+                "text"
+              ],
+              "rule": "apache-2.0_with_llvm-exception.RULE",
+              "start_line": 1
+            }
           ],
           "scores": {
             "score": "100.0"
@@ -114,8 +130,16 @@
         {
           "expression": "BSD-3-Clause",
           "kind": "license",
-          "license_flags": [
-            "is_license_text"
+          "matches": [
+            {
+              "end_line": 1,
+              "expression": "BSD-3-Clause",
+              "labels": [
+                "text"
+              ],
+              "rule": "bsd-new.LICENSE",
+              "start_line": 1
+            }
           ],
           "scores": {
             "score": "100.0"
@@ -133,8 +157,16 @@
         {
           "expression": "EPL-1.0",
           "kind": "license",
-          "license_flags": [
-            "is_license_text"
+          "matches": [
+            {
+              "end_line": 1,
+              "expression": "EPL-1.0",
+              "labels": [
+                "text"
+              ],
+              "rule": "epl-1.0.LICENSE",
+              "start_line": 1
+            }
           ],
           "scores": {
             "score": "100.0"
@@ -152,8 +184,16 @@
         {
           "expression": "GPL-3.0-only",
           "kind": "license",
-          "license_flags": [
-            "is_license_reference"
+          "matches": [
+            {
+              "end_line": 1,
+              "expression": "GPL-3.0-only",
+              "labels": [
+                "reference"
+              ],
+              "rule": "gpl-3.0_12.RULE",
+              "start_line": 1
+            }
           ],
           "scores": {
             "score": "100.0"
@@ -171,8 +211,16 @@
         {
           "expression": "GPL-3.0-only",
           "kind": "license",
-          "license_flags": [
-            "is_license_text"
+          "matches": [
+            {
+              "end_line": 1,
+              "expression": "GPL-3.0-only",
+              "labels": [
+                "text"
+              ],
+              "rule": "gpl-3.0.LICENSE",
+              "start_line": 1
+            }
           ],
           "scores": {
             "score": "100.0"
@@ -190,8 +238,16 @@
         {
           "expression": "BSD-3-Clause",
           "kind": "license",
-          "license_flags": [
-            "is_license_text"
+          "matches": [
+            {
+              "end_line": 1,
+              "expression": "BSD-3-Clause",
+              "labels": [
+                "text"
+              ],
+              "rule": "bsd-new.LICENSE",
+              "start_line": 1
+            }
           ],
           "scores": {
             "score": "100.0"

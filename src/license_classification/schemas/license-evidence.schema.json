@@ -59,8 +59,12 @@
             "kind": {
               "const": "license"
             },
-            "license_flags": {
-              "$ref": "#/$defs/license_flags"
+            "matches": {
+              "items": {
+                "$ref": "#/$defs/match"
+              },
+              "minItems": 1,
+              "type": "array"
             },
             "scores": {
               "$ref": "#/$defs/scores"
@@ -80,8 +84,12 @@
             "kind": {
               "const": "unknown"
             },
-            "license_flags": {
-              "$ref": "#/$defs/license_flags"
+            "matches": {
+              "items": {
+                "$ref": "#/$defs/match"
+              },
+              "minItems": 1,
+              "type": "array"
             },
             "scores": {
               "$ref": "#/$defs/scores"
@@ -184,21 +192,49 @@
       ],
       "type": "object"
     },
-    "license_flags": {
-      "description": "ScanCode Toolkit's is_license_* flags of the rules a detection's matches came from, verbatim and in ScanCode's order: whether each matched rule is a full license text, a notice, a reference to a license, a structured tag, an introduction to a license statement, or a mere clue.",
-      "items": {
-        "enum": [
-          "is_license_text",
-          "is_license_notice",
-          "is_license_reference",
-          "is_license_tag",
-          "is_license_intro",
-          "is_license_clue"
-        ]
+    "match": {
+      "additionalProperties": false,
+      "description": "One match of a ScanCode Toolkit detection, verbatim: the identifier of the rule it came from, that rule's labels and license expression, and the lines the match spans.",
+      "properties": {
+        "end_line": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "expression": {
+          "$ref": "#/$defs/expression"
+        },
+        "labels": {
+          "description": "The labels of the rule, in ScanCode's order, from its is_license_* flags: whether the rule is a full license text, a notice, a reference to a license, a structured tag, an introduction to a license statement, or a mere clue.",
+          "items": {
+            "enum": [
+              "text",
+              "notice",
+              "reference",
+              "tag",
+              "intro",
+              "clue"
+            ]
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "rule": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "start_line": {
+          "minimum": 1,
+          "type": "integer"
+        }
       },
-      "minItems": 1,
-      "type": "array",
-      "uniqueItems": true
+      "required": [
+        "rule",
+        "labels",
+        "expression",
+        "start_line",
+        "end_line"
+      ],
+      "type": "object"
     },
     "name": {
       "description": "A lowercase name: letters, digits, '.', '_' and '-'.",

@@ -1010,23 +1010,37 @@ README_DECLARATION = {"by": "declaring_files", "pattern": "/readme.*"}
 NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
 
 
-def _flagged(document: dict[str, Any], path: str, *flags: str) -> dict[str, Any]:
-    """Give every ScanCode detection of a file the given license flags, in ScanCode's order."""
+def match(expression: str, labels: Sequence[str], rule: str = "rule_1.RULE", line: int = 1) -> dict[str, Any]:
+    """Return a ScanCode match of a rule with the given labels and expression."""
+    ordered = [label for label in ev.LABELS if label in labels]
+    return {"rule": rule, "labels": ordered, "expression": expression, "start_line": line, "end_line": line}
+
+
+def _labeled(document: dict[str, Any], path: str, *labels: str) -> dict[str, Any]:
+    """Make every ScanCode detection of a file one match of a rule with the given labels."""
     for finding in document["findings"]:
         if finding["path"] == path:
             for detection in finding["detections"]:
-                detection.pop("license_flags", None)
-                if flags:
-                    detection["license_flags"] = [f for f in ev.LICENSE_FLAGS if f in flags]
+                detection["matches"] = [match(detection.get("expression", "LicenseRef-scancode-unknown"), labels)]
     return document
 
 
-def _readme(flags: Sequence[str], licensee: Sequence[str] = ()) -> dict[str, Any]:
+def _matched(document: dict[str, Any], path: str, expression: str, *matches: dict[str, Any]) -> dict[str, Any]:
+    """Give a file one ScanCode license detection with the given expression and matches."""
+    for finding in document["findings"]:
+        if finding["path"] == path:
+            finding["detections"] = [
+                {"kind": "license", "expression": expression, "scores": {"score": "100.0"}, "matches": list(matches)}
+            ]
+    return document
+
+
+def _readme(labels: Sequence[str], licensee: Sequence[str] = ()) -> dict[str, Any]:
     document = evidence(
         {"LICENSE": ("project", ["MIT"]), "README.md": ("project", ["GPL-2.0-only"])},
         declarations={"README.md": README_DECLARATION},
     )
-    _flagged(document, "README.md", *flags)
+    _labeled(document, "README.md", *labels)
     if licensee:
         document["tools"].append(helpers.tool_run({"name": "licensee", "version": "10.1.0"}, helpers.LICENSEE_CONFIG))
         document["findings"].append(
@@ -1039,51 +1053,103 @@ def _readme(flags: Sequence[str], licensee: Sequence[str] = ()) -> dict[str, Any
     return document
 
 
+def _readme_only(expression: str, *matches: dict[str, Any]) -> dict[str, Any]:
+    document = evidence({"README.md": ("project", [expression])}, declarations={"README.md": README_DECLARATION})
+    return _matched(document, "README.md", expression, *matches)
+
+
 @pytest.mark.parametrize(
-    ("flags", "expression"),
+    ("labels", "expression"),
     [
-        (["is_license_notice"], "GPL-2.0-only AND MIT"),
-        (["is_license_text"], "GPL-2.0-only AND MIT"),
-        (["is_license_reference", "is_license_notice"], "GPL-2.0-only AND MIT"),
-        (["is_license_reference"], "MIT"),
-        (["is_license_tag"], "GPL-2.0-only AND MIT"),
-        (["is_license_intro", "is_license_clue"], "MIT"),
+        (["text"], "GPL-2.0-only AND MIT"),
+        (["notice"], "GPL-2.0-only AND MIT"),
+        (["tag"], "GPL-2.0-only AND MIT"),
+        (["reference", "notice"], "GPL-2.0-only AND MIT"),
+        (["reference"], "MIT"),
+        (["intro"], "MIT"),
+        (["clue"], "MIT"),
         ([], "MIT"),
     ],
 )
-def test_a_readme_detection_counts_only_as_a_license_notice_text_or_tag(flags: list[str], expression: str) -> None:
-    assert run(_readme(flags), ruleset())["concluded"]["expression"] == expression
+def test_a_readme_match_counts_only_when_its_rule_is_a_text_a_notice_or_a_tag(labels: list[str], expression: str) -> None:
+    assert run(_readme(labels), ruleset())["concluded"]["expression"] == expression
+
+
+def test_a_reference_merged_into_a_readme_notice_drops_out_and_the_notice_stays() -> None:
+    proprietary = "LicenseRef-scancode-proprietary-license"
+    document = _readme_only(
+        f"Apache-2.0 AND {proprietary}",
+        match("Apache-2.0", ["notice"], "apache-2.0_7.RULE", 3),
+        match(proprietary, ["reference"], "proprietary-license_544.RULE", 9),
+    )
+    result = run(document, ruleset(), {**ENTRIES, ("scancode", proprietary): "Proprietary Free"})
+    assert result["concluded"] == {"class": "permissive", "expression": "Apache-2.0"}
+    assert [entry["subject"]["license"] for entry in result["licenses"]] == ["Apache-2.0"]
+
+
+def test_a_readme_tag_alone_declares_the_license() -> None:
+    document = _readme_only("MIT", match("MIT", ["tag"], "mit_1279.RULE"))
+    result = run(document, ruleset())
+    assert result["status"] == "determined"
+    assert result["concluded"] == {"class": "permissive", "expression": "MIT"}
+
+
+def test_an_or_inside_one_kept_rule_stays_a_choice() -> None:
+    document = _readme_only(
+        "(GPL-2.0-only OR MIT) AND GPL-2.0-only",
+        match("GPL-2.0-only OR MIT", ["notice"], "mit_or_gpl-2.0_3.RULE", 2),
+        match("GPL-2.0-only", ["reference"], "gpl-2.0_bare_single_word.RULE", 7),
+    )
+    assert run(document, ruleset())["concluded"] == {"class": "permissive", "expression": "GPL-2.0-only OR MIT"}
+
+
+def test_the_kept_matches_of_a_readme_detection_are_joined_with_and() -> None:
+    document = _readme_only(
+        "Apache-2.0 AND MIT AND GPL-2.0-only",
+        match("MIT", ["text"], "mit.LICENSE", 1),
+        match("GPL-2.0-only", ["intro"], "gpl_intro.RULE", 20),
+        match("Apache-2.0", ["notice"], "apache-2.0_7.RULE", 30),
+        match("MIT", ["tag"], "mit_1279.RULE", 40),
+    )
+    assert run(document, ruleset())["concluded"]["expression"] == "Apache-2.0 AND MIT"
+
+
+def test_unknown_text_in_a_readme_counts_only_with_a_kept_match() -> None:
+    files: dict[str, tuple[str, Sequence[Detection]]] = {"LICENSE": ("project", ["MIT"]), "README.md": ("project", [unknown(TEXT)])}
+    document = evidence(files, declarations={"README.md": README_DECLARATION})
+    _labeled(document, "README.md", "reference")
+    assert run(document, ruleset())["concluded"]["expression"] == "MIT"
+    _labeled(document, "README.md", "notice")
+    result = run(document, ruleset())
+    assert result["status"] == "undetermined"
+    assert {entry["subject"]["kind"] for entry in result["licenses"]} == {"license", "text"}
 
 
 def test_the_declaring_labels_are_those_of_the_core_config_in_the_evidence() -> None:
-    document = _readme(["is_license_reference"])
-    core = {**helpers.CORE, "declaring_labels": ["reference"]}
-    document["producer"]["config"] = helpers.record(core)
+    document = _readme(["reference"])
+    document["producer"]["config"] = helpers.record({**helpers.CORE, "declaring_labels": ["reference"]})
     assert run(document, ruleset())["concluded"]["expression"] == "GPL-2.0-only AND MIT"
-    document = _readme(["is_license_notice"])
+    document = _readme(["notice"])
     document["producer"]["config"] = helpers.record({**helpers.CORE, "declaring_labels": []})
     assert run(document, ruleset())["concluded"]["expression"] == "MIT"
 
 
-def test_a_license_file_detection_counts_whatever_its_flags() -> None:
-    document = _flagged(evidence({"LICENSE": ("project", ["GPL-2.0-only"])}), "LICENSE", "is_license_reference")
-    assert run(document, ruleset())["concluded"]["expression"] == "GPL-2.0-only"
+def test_a_license_file_detection_counts_whole_whatever_its_matches() -> None:
+    document = evidence({"LICENSE": ("project", ["GPL-2.0-only AND MIT"])})
+    _matched(document, "LICENSE", "GPL-2.0-only AND MIT", match("GPL-2.0-only", ["reference"]), match("MIT", ["clue"], line=2))
+    assert run(document, ruleset())["concluded"]["expression"] == "GPL-2.0-only AND MIT"
 
 
 def test_licensees_readme_findings_do_not_count_but_its_license_file_findings_do() -> None:
-    result = run(_readme(["is_license_reference"], licensee=["Apache-2.0"]), ruleset())
+    result = run(_readme(["reference"], licensee=["Apache-2.0"]), ruleset())
     assert result["concluded"]["expression"] == "MIT"
-    document = _readme(["is_license_reference"], licensee=["Apache-2.0"])
+    document = _readme(["reference"], licensee=["Apache-2.0"])
     document["findings"][-1]["path"] = "LICENSE"
     assert run(document, ruleset())["concluded"]["expression"] == "Apache-2.0 AND MIT"
 
 
-def test_a_project_that_declares_only_by_a_readme_mention_declares_no_license() -> None:
-    document = _flagged(
-        evidence({"README.md": ("project", ["MIT"])}, declarations={"README.md": README_DECLARATION}),
-        "README.md",
-        "is_license_reference",
-    )
+def test_a_project_that_declares_only_by_a_readme_reference_declares_no_license() -> None:
+    document = _readme_only("MIT", match("MIT", ["reference"], "mit_bare_word.RULE"))
     result = run(document, ruleset())
     assert result["status"] == "undetermined"
     assert result["licenses"] == []
@@ -1139,9 +1205,7 @@ def test_a_manifest_and_a_license_file_are_both_declarations() -> None:
 def test_a_role_reading_sets_a_declaring_file_aside_or_leaves_its_role_open() -> None:
     files = {"LICENSE": ("project", ["MIT"]), "README.md": ("project", ["GPL-2.0-only"])}
     docs = reading("r1", "role", "2026-12-08", ["README.md"], path="README.md", role="docs")
-    document = _flagged(
-        evidence(files, [docs], declarations={"README.md": README_DECLARATION}), "README.md", "is_license_notice"
-    )
+    document = _labeled(evidence(files, [docs], declarations={"README.md": README_DECLARATION}), "README.md", "notice")
     result = run(document, ruleset())
     assert result["concluded"] == {"class": "permissive", "expression": "MIT"}
     assert result["roles"]["docs"]["settled_by"] == {"README.md": {"kind": "reading", "reading": "r1"}}

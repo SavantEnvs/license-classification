@@ -13,15 +13,6 @@ SCHEMA_VERSION = 1
 Role = Literal["project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear"]
 ROLES: tuple[Role, ...] = get_args(Role)
 ReaderKind = Literal["person", "agent"]
-LicenseFlag = Literal[
-    "is_license_text",
-    "is_license_notice",
-    "is_license_reference",
-    "is_license_tag",
-    "is_license_intro",
-    "is_license_clue",
-]
-LICENSE_FLAGS: tuple[LicenseFlag, ...] = get_args(LicenseFlag)
 Label = Literal["text", "notice", "reference", "tag", "intro", "clue"]
 LABELS: tuple[Label, ...] = get_args(Label)
 DeclarationBy = Literal["license_files", "declaring_files", "manifests", "reference"]
@@ -195,40 +186,71 @@ class File:
         )
 
 
-def _with_flags(document: dict[str, Any], flags: tuple[LicenseFlag, ...]) -> dict[str, Any]:
-    if flags:
-        document["license_flags"] = list(flags)
+@dataclass(frozen=True)
+class Match:
+    """One match of a ScanCode detection: the rule it came from, the labels and the license expression of that rule,
+    and the lines the match spans."""
+
+    rule: str
+    labels: tuple[Label, ...]
+    expression: str
+    start_line: int
+    end_line: int
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {
+            "rule": self.rule,
+            "labels": list(self.labels),
+            "expression": self.expression,
+            "start_line": self.start_line,
+            "end_line": self.end_line,
+        }
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Match":
+        """Build from a schema-valid JSON form."""
+        return cls(
+            rule=data["rule"],
+            labels=tuple(data["labels"]),
+            expression=data["expression"],
+            start_line=data["start_line"],
+            end_line=data["end_line"],
+        )
+
+
+def _with_matches(document: dict[str, Any], matches: tuple[Match, ...]) -> dict[str, Any]:
+    if matches:
+        document["matches"] = [m.to_json() for m in matches]
     return document
 
 
 @dataclass(frozen=True)
 class LicenseDetection:
-    """Text a tool matched to published licenses, as an SPDX expression, with the flags of ScanCode's matched rules."""
+    """Text a tool matched to published licenses, as an SPDX expression, with ScanCode's matches that make it up."""
 
     expression: str
     scores: Mapping[str, Score]
-    license_flags: tuple[LicenseFlag, ...] = ()
+    matches: tuple[Match, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without license flags when there are none."""
-        return _with_flags(
-            {"kind": "license", "expression": self.expression, "scores": dict(self.scores)}, self.license_flags
-        )
+        """Return the JSON form, without matches when there are none."""
+        return _with_matches({"kind": "license", "expression": self.expression, "scores": dict(self.scores)}, self.matches)
 
 
 @dataclass(frozen=True)
 class UnknownDetection:
-    """Text that looks like a license but matches no published one, named by its hash, with the flags of ScanCode's
-    matched rules."""
+    """Text that looks like a license but matches no published one, named by its hash, with ScanCode's matches that
+    make it up."""
 
     text_sha256: str
     scores: Mapping[str, Score]
-    license_flags: tuple[LicenseFlag, ...] = ()
+    matches: tuple[Match, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without license flags when there are none."""
-        return _with_flags(
-            {"kind": "unknown", "text_sha256": self.text_sha256, "scores": dict(self.scores)}, self.license_flags
+        """Return the JSON form, without matches when there are none."""
+        return _with_matches(
+            {"kind": "unknown", "text_sha256": self.text_sha256, "scores": dict(self.scores)}, self.matches
         )
 
 
@@ -237,10 +259,10 @@ Detection: TypeAlias = LicenseDetection | UnknownDetection
 
 def detection_from_json(data: Mapping[str, Any]) -> Detection:
     """Build a detection from a schema-valid JSON form."""
-    flags = tuple(data.get("license_flags", ()))
+    matches = tuple(Match.from_json(m) for m in data.get("matches", ()))
     if data["kind"] == "license":
-        return LicenseDetection(expression=data["expression"], scores=dict(data["scores"]), license_flags=flags)
-    return UnknownDetection(text_sha256=data["text_sha256"], scores=dict(data["scores"]), license_flags=flags)
+        return LicenseDetection(expression=data["expression"], scores=dict(data["scores"]), matches=matches)
+    return UnknownDetection(text_sha256=data["text_sha256"], scores=dict(data["scores"]), matches=matches)
 
 
 @dataclass(frozen=True)
@@ -472,11 +494,11 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
             found.append(f"/findings/{index}: a second finding of {key[1]!r} for {key[0]!r}")
         tools_per_file.add(key)
         for position, detection in enumerate(finding["detections"]):
-            flags = detection.get("license_flags", [])
-            if flags != [f for f in LICENSE_FLAGS if f in flags]:
-                found.append(f"/findings/{index}/detections/{position}: license_flags are not in ScanCode's order")
+            where = f"/findings/{index}/detections/{position}"
             if detection["kind"] == "license":
-                found.extend(_expression_problems(f"/findings/{index}/detections/{position}", detection["expression"]))
+                found.extend(_expression_problems(where, detection["expression"]))
+            for number, match in enumerate(detection.get("matches", [])):
+                found.extend(_match_problems(f"{where}/matches/{number}", match))
     found.extend(_record_problems(data))
     found.extend(_declaration_problems(data))
     earlier: dict[str, str] = {}
@@ -492,6 +514,17 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
         if reading["kind"] == "declared":
             found.extend(_expression_problems(where, reading["expression"]))
         earlier[reading["id"]] = reading["date"]
+    return found
+
+
+def _match_problems(where: str, match: Mapping[str, Any]) -> list[str]:
+    """Return the problems of a match: labels out of ScanCode's order, an expression outside the grammar, and lines
+    that end before they start."""
+    found = _expression_problems(where, match["expression"])
+    if match["labels"] != [label for label in LABELS if label in match["labels"]]:
+        found.append(f"{where}: labels are not in ScanCode's order")
+    if match["end_line"] < match["start_line"]:
+        found.append(f"{where}: end_line is before start_line")
     return found
 
 

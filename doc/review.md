@@ -84,8 +84,11 @@ Open items only a new scan can settle: 0
 ```
 
 Each declaring file is listed with the member of the core config and the pattern that made it one, and with what the
-tools found in it. A README detection that does not count, because ScanCode labels it only as a reference, an
-introduction, or a clue, follows `not counted:` on the file's line. `review --json` writes the same lists as JSON, for a
+tools found in it. For a README, it lists what counts, the expressions of the matches whose rules carry a declaring
+label, and after `not counted:` the expressions of the matches that do not, such as a mention of a license that
+ScanCode labels only a reference. A README whose detection merges a notice of Apache-2.0 with a mention of a
+proprietary license is listed as `README.md (declaring_files '/readme[-_.]?*'): Apache-2.0; not counted:
+LicenseRef-scancode-proprietary-license`. `review --json` writes the same lists as JSON, for a
 program that assigns the items to readers.
 
 A reader opens `NOTICE` and finds the Quiet Harbor License, terms written for this project that have no SPDX

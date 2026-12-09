@@ -360,10 +360,22 @@ def _role(evidence: ev.Evidence, file: ev.File) -> ev.Role:
 def _declaring_file(evidence: ev.Evidence, file: ev.File, declaration: ev.Declaration) -> DeclaringFile:
     counted: set[str] = set()
     not_counted: set[str] = set()
+    labels = evidence.declaring_labels
     for finding in evidence.findings:
-        if finding.path == file.path:
-            for detection in finding.detections:
-                (counted if determine.is_counted(file, detection, evidence.declaring_labels) else not_counted).add(_named(detection))
+        if finding.path != file.path:
+            continue
+        for detection in finding.detections:
+            if isinstance(detection, ev.LicenseDetection) and not determine.judged_by_match(file):
+                counted.add(detection.expression)
+            elif isinstance(detection, ev.LicenseDetection):
+                node = determine.counted_license(file, detection, labels)
+                if node is not None:
+                    counted.add(spdx.render(node))
+                elif not detection.matches:
+                    not_counted.add(detection.expression)
+                not_counted.update(m.expression for m in determine.dropped_matches(file, detection, labels))
+            else:
+                (counted if determine.is_counted(file, detection, labels) else not_counted).add(_named(detection))
     return DeclaringFile(
         file.path, declaration, _role(evidence, file), tuple(sorted(counted)), tuple(sorted(not_counted - counted))
     )

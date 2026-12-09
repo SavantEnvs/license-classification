@@ -240,9 +240,10 @@ def _rule_key(identifier: str, synthetic: bool) -> str:
 
 @dataclass(frozen=True)
 class Rule:
-    """What the scan reads of a ScanCode rule: its is_license_* flags and the names of the files it refers to."""
+    """What the scan reads of a ScanCode rule: the labels of its is_license_* flags and the names of the files it
+    refers to."""
 
-    flags: tuple[evidence.LicenseFlag, ...]
+    labels: tuple[evidence.Label, ...]
     referenced_filenames: tuple[str, ...] = ()
 
 
@@ -250,10 +251,10 @@ Rules = Mapping[str, Rule]
 
 
 def scancode_rules(output: Mapping[str, Any]) -> dict[str, Rule]:
-    """Return the flags and the referenced file names of each ScanCode rule, keyed by the rule's identifier."""
+    """Return the labels and the referenced file names of each ScanCode rule, keyed by the rule's identifier."""
     return {
         _rule_key(rule["identifier"], bool(rule.get("is_synthetic"))): Rule(
-            tuple(flag for flag in evidence.LICENSE_FLAGS if rule.get(flag)),
+            tuple(label for label in evidence.LABELS if rule.get(f"is_license_{label}")),
             tuple(str(name) for name in rule.get("referenced_filenames") or ()),
         )
         for rule in output.get("license_rule_references", [])
@@ -270,10 +271,19 @@ def _rule(match: Mapping[str, Any], rules: Rules, path: str) -> Rule:
     return rule
 
 
-def _license_flags(matches: Sequence[Mapping[str, Any]], rules: Rules, path: str) -> tuple[evidence.LicenseFlag, ...]:
-    """Return the flags of the rules that the matches came from, in ScanCode's order."""
-    found = {flag for match in matches for flag in _rule(match, rules, path).flags}
-    return tuple(flag for flag in evidence.LICENSE_FLAGS if flag in found)
+def _matches(matches: Sequence[Mapping[str, Any]], rules: Rules, path: str) -> tuple[evidence.Match, ...]:
+    """Return the evidence's record of ScanCode's matches: each one's rule, the rule's labels and expression, and its
+    lines."""
+    return tuple(
+        evidence.Match(
+            match["rule_identifier"],
+            _rule(match, rules, path).labels,
+            _check_expression(match["license_expression_spdx"], path, SCANCODE),
+            match["start_line"],
+            match["end_line"],
+        )
+        for match in matches
+    )
 
 
 def _match_scores(matches: Sequence[Mapping[str, Any]]) -> dict[str, evidence.Score]:
@@ -323,7 +333,7 @@ def _detections(
         matches: list[Mapping[str, Any]] = detection["matches"]
         if not any(name in unknown for name in map(spdx.base_license, spdx.licenses(expression))):
             detections.append(
-                evidence.LicenseDetection(expression, _match_scores(matches), _license_flags(matches, rules, path))
+                evidence.LicenseDetection(expression, _match_scores(matches), _matches(matches, rules, path))
             )
             continue
         unidentified = [m for m in matches if _is_unknown(m["license_expression_spdx"], unknown)]
@@ -331,11 +341,11 @@ def _detections(
         if identified:
             known = _group([_check_expression(m["license_expression_spdx"], path, SCANCODE) for m in identified])
             detections.append(
-                evidence.LicenseDetection(known, _match_scores(identified), _license_flags(identified, rules, path))
+                evidence.LicenseDetection(known, _match_scores(identified), _matches(identified, rules, path))
             )
         if unidentified:
-            flags = _license_flags(unidentified, rules, path)
-            detections.append(evidence.UnknownDetection(digest(unidentified), _match_scores(unidentified), flags))
+            recorded = _matches(unidentified, rules, path)
+            detections.append(evidence.UnknownDetection(digest(unidentified), _match_scores(unidentified), recorded))
     return _unique(detections)
 
 

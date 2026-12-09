@@ -129,14 +129,27 @@ def test_lists_each_declaring_file_with_its_declaration_and_what_counts() -> Non
         [reading("r1", "role", "2026-12-08", ["README.md"], path="README.md", role="docs")],
         declarations={"README.md": README_DECLARATION, "GPL": {"by": "reference", "referenced_by": ["LICENSE"]}},
     )
-    document["findings"][1]["detections"].append(
-        {"kind": "license", "expression": "MIT", "scores": {}, "license_flags": ["is_license_notice"]}
-    )
+    proprietary = "LicenseRef-scancode-proprietary-license"
+    document["findings"][1]["detections"] = [
+        {"kind": "license", "expression": "GPL-2.0-only", "scores": {}},
+        {
+            "kind": "license",
+            "expression": f"Apache-2.0 AND {proprietary}",
+            "scores": {},
+            "matches": [
+                {"rule": "apache-2.0_7.RULE", "labels": ["notice"], "expression": "Apache-2.0", "start_line": 3, "end_line": 5},
+                {"rule": "proprietary-license_544.RULE", "labels": ["reference"], "expression": proprietary, "start_line": 9, "end_line": 9},
+            ],
+        },
+    ]
     text = review.review(ev.Evidence.from_json(document)).render()
     assert "Files that declare the license: 3\n" in text
     assert "  GPL (referenced by LICENSE): GPL-2.0-only\n" in text
     assert "  LICENSE (license_files 'licen[cs]e'): MIT\n" in text
-    assert "  README.md (declaring_files '/readme.*', role docs): MIT; not counted: GPL-2.0-only\n" in text
+    assert (
+        f"  README.md (declaring_files '/readme.*', role docs): Apache-2.0; not counted: GPL-2.0-only; {proprietary}\n"
+        in text
+    )
 
 
 def test_tools_that_name_the_same_licenses_agree() -> None:

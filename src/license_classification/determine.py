@@ -54,12 +54,40 @@ class _Items:
 NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
 
 
+def judged_by_match(file: ev.File) -> bool:
+    """Return whether the detections of a file count match by match: whether the declaring-file list declares it."""
+    return file.declaration is not None and file.declaration.by == "declaring_files"
+
+
+def kept_matches(detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
+    """Return the matches of a detection whose rules carry one of the declaring labels."""
+    return tuple(m for m in detection.matches if not labels.isdisjoint(m.labels))
+
+
+def counted_license(file: ev.File, detection: ev.LicenseDetection, labels: frozenset[ev.Label]) -> spdx.Node | None:
+    """Return the license tree that a license detection counts for, or None when it does not count: in a file declared
+    by the declaring-file list, such as a README, the AND of the expressions of its kept matches, and elsewhere its own
+    expression."""
+    if not judged_by_match(file):
+        return spdx.parse(detection.expression)
+    kept = kept_matches(detection, labels)
+    return spdx.combine("AND", [spdx.parse(m.expression) for m in kept]) if kept else None
+
+
+def dropped_matches(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
+    """Return the matches of a detection that do not count: in a file declared by the declaring-file list, those whose
+    rules carry none of the declaring labels, and elsewhere none."""
+    if not judged_by_match(file):
+        return ()
+    return tuple(m for m in detection.matches if labels.isdisjoint(m.labels))
+
+
 def is_counted(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> bool:
     """Return whether a detection counts: every detection does, except that in a file declared by the declaring-file
-    list, such as a README, only one whose ScanCode rules carry one of the declaring labels counts."""
-    if file.declaration is None or file.declaration.by != "declaring_files":
-        return True
-    return any(flag.removeprefix("is_license_") in labels for flag in detection.license_flags)
+    list only one with a kept match counts."""
+    if isinstance(detection, ev.LicenseDetection):
+        return counted_license(file, detection, labels) is not None
+    return not judged_by_match(file) or bool(kept_matches(detection, labels))
 
 
 def _roles(evidence: ev.Evidence) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
@@ -101,13 +129,15 @@ def file_contents(evidence: ev.Evidence) -> dict[str, Contents]:
     texts: dict[str, set[str]] = {f.path: set() for f in evidence.files}
     unread = {f.path for f in evidence.files if f.errors}
     files = {f.path: f for f in evidence.files}
+    labels = evidence.declaring_labels
     for finding in evidence.findings:
+        file = files[finding.path]
         for detection in finding.detections:
-            if not is_counted(files[finding.path], detection, evidence.declaring_labels):
-                continue
             if isinstance(detection, ev.LicenseDetection):
-                licenses[finding.path].add(spdx.parse(detection.expression))
-            else:
+                node = counted_license(file, detection, labels)
+                if node is not None:
+                    licenses[finding.path].add(node)
+            elif is_counted(file, detection, labels):
                 texts[finding.path].add(detection.text_sha256)
     declared = [(r.date, i, r) for i, r in ev.active(evidence.readings) if isinstance(r, ev.DeclaredReading)]
     applied: dict[str, str] = {}

@@ -86,7 +86,15 @@ def evidence() -> dict[str, Any]:
                         "kind": "license",
                         "expression": "MIT OR Apache-2.0",
                         "scores": {"score": "100.0"},
-                        "license_flags": ["is_license_text"],
+                        "matches": [
+                            {
+                                "rule": "mit_or_apache-2.0_1.RULE",
+                                "labels": ["text"],
+                                "expression": "MIT OR Apache-2.0",
+                                "start_line": 1,
+                                "end_line": 21,
+                            }
+                        ],
                     }
                 ],
             },

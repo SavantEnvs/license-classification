@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from license_classification import canonical, cli, evidence
+from license_classification import canonical, cli, determine, evidence, spdx
 
 pytestmark = [
     pytest.mark.scancode,
@@ -73,12 +73,14 @@ def test_a_deep_scan_adds_the_discovered_files_with_their_roles(tmp_path: Path) 
     assert scancode["tests/helper.c"] == ["GPL-2.0-or-later"]
     assert scancode["src/minizip/LICENSE"] == ["Zlib"]
     assert scancode["src/odd.c"] == ["unknown"]
-    flags = {
-        f.path: [d.license_flags for d in f.detections] for f in document.findings if f.tool.name == "scancode-toolkit"
+    labels = {
+        f.path: [[m.labels for m in d.matches] for d in f.detections]
+        for f in document.findings
+        if f.tool.name == "scancode-toolkit"
     }
-    assert flags["src/main.c"] == [("is_license_tag",)]
-    assert flags["tests/helper.c"] == [("is_license_notice",)]
-    assert flags["src/minizip/LICENSE"] == [("is_license_text",)]
+    assert labels["src/main.c"] == [[("tag",)]]
+    assert labels["tests/helper.c"] == [[("notice",)]]
+    assert labels["src/minizip/LICENSE"] == [[("text",)]]
     weird = [f for f in document.findings if f.path == "extras/weird/LICENSE"][0].detections
     digest = hashlib.sha256((FIXTURE / "extras/weird/LICENSE").read_bytes()).hexdigest()
     assert weird == (evidence.UnknownDetection(digest, {}),)
@@ -116,6 +118,32 @@ def test_scan_follows_references_and_reads_reuse_licenses_and_manifests(tmp_path
     assert scancode["png.h"] == ["Zlib"]
     [tool] = [t for t in document.tools if t.name == "scancode-toolkit"]
     assert tool.declared_expression == "MIT"
+
+
+def test_readme_detections_count_match_by_match(tmp_path: Path) -> None:
+    source = tmp_path / "readmes"
+    source.mkdir()
+    (source / "README.md").write_text(
+        "# merged\n\nLicensed under the Apache License, Version 2.0 (the \"License\"); you may not use this file except in"
+        " compliance with the License. You may obtain a copy of the License at http://www.apache.org/licenses/LICENSE-2.0"
+        "\n\nNon Commercial\n"
+    )
+    (source / "README.txt").write_text("tagged\n\nLicense: MIT\n")
+    (source / "README.rst").write_text("choice\n\nThis project is dual licensed under MIT OR GPL-2.0.\n")
+    (source / "README").write_text("mention\n\nSee the GPL for details.\n")
+    document = _scan(source, tmp_path / "evidence.json")
+    rules = {
+        f.path: [[(m.rule, m.labels) for m in d.matches] for d in f.detections]
+        for f in document.findings
+        if f.tool.name == "scancode-toolkit"
+    }
+    assert ("proprietary-license_544.RULE", ("reference",)) in rules["README.md"][0]
+    assert [labels for detection in rules["README"] for _, labels in detection] == [("reference",)]
+    contents = determine.file_contents(document)
+    assert [spdx.render(n) for n in contents["README.md"].licenses] == ["Apache-2.0"]
+    assert [spdx.render(n) for n in contents["README.txt"].licenses] == ["MIT"]
+    assert [spdx.render(n) for n in contents["README.rst"].licenses] == ["GPL-1.0-or-later OR MIT"]
+    assert contents["README"].licenses == ()
 
 
 def _pdf_without_pages() -> bytes:

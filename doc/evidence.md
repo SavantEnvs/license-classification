@@ -204,11 +204,13 @@ pattern that did, or the declaring files that name it.
 The evidence lists each declaring file's licenses as facts, file by file, in its findings, and the ruleset combines them
 ([ruleset.md](ruleset.md#combination)). Nothing in the evidence chooses among them: a manifest's license field is one
 declaration among the others. Of a README, the scan records ScanCode's license detections and not its license clues, as
-for every file, and a detection counts as a declaration only when ScanCode's own rules carry one of the core config's
-`declaring_labels`, which in the reference core config are `text`, `notice`, and `tag`: a license text, a license
-notice, or a structured tag such as `License: MIT`. A README detection labeled only as a reference, an introduction, or
-a clue, such as "licensed under the wxWindows Licence", and every detection of licensee, which has no labels, is
-recorded as a fact and does not count. A project that declares only by such a mention declares no
+for every file, and judges each of a detection's matches on its own: a match counts as a declaration only when its
+ScanCode rule carries one of the core config's `declaring_labels`, which in the reference core config are `text`,
+`notice`, and `tag`, a license text, a license notice, or a structured tag such as `License: MIT`. A detection counts
+for the expressions of its counted matches, joined with `AND`, so a mention that ScanCode merged into a notice's
+detection drops out and the notice stays. A README match labeled only as a reference, an introduction, or a clue, such
+as "licensed under the wxWindows Licence", and every detection of licensee, which has no matches, is recorded as a fact
+and does not count. A project that declares only by such a mention declares no
 license. Of a manifest, it records only the license field, as ScanCode's package handler reads it, and not what
 ScanCode's handlers fill in from other files beside the manifest. ScanCode's own conclusion, the
 `declared_license_expression` of its summary, is recorded as the `declared_expression` of ScanCode's entry in `tools`,
@@ -439,10 +441,17 @@ A detection is one of two kinds:
 Each detection carries the tool's `scores` verbatim, as integers or as decimal strings, since the canonical form has
 no floating-point numbers. A score may be negative, and an integer may have up to 4300 digits, not counting its minus
 sign. ScanCode's scores include the matched lines and the match coverage; licensee's score is its
-confidence. ScanCode's detections also carry `license_flags`, ScanCode's own `is_license_*` flags of the rules the
-match came from, in ScanCode's order: whether each matched rule is a full license text, a notice, a reference to a
-license, a structured tag such as `SPDX-License-Identifier`, an introduction to a license statement, or a mere clue.
-A reader can use the flags to tell a full license text from a passing mention.
+confidence.
+
+ScanCode's detections also carry their `matches`, the spans of text that ScanCode matched to its rules and joined into
+the detection. Each match records the identifier of its `rule`, the rule's `labels`, the rule's SPDX `expression`, and
+the `start_line` and `end_line` it spans. The labels are ScanCode's own `is_license_*` flags of the rule, written
+without the prefix and in ScanCode's order: `text` for a full license text, `notice` for a license notice, `reference`
+for a mention of a license, `tag` for a structured tag such as `SPDX-License-Identifier`, `intro` for an introduction
+to a license statement, and `clue` for a mere clue. A reader can use them to tell a full license text from a passing
+mention, and `determine` uses them to judge a README match by match, so the evidence records enough to recompute which
+matches count without ScanCode's output. A detection without matches, such as every detection of licensee, has no
+`matches` member.
 
 ```json
 {
@@ -450,7 +459,9 @@ A reader can use the flags to tell a full license text from a passing mention.
     {
       "expression": "GPL-2.0-or-later",
       "kind": "license",
-      "license_flags": ["is_license_notice"],
+      "matches": [
+        {"end_line": 5, "expression": "GPL-2.0-or-later", "labels": ["notice"], "rule": "gpl-2.0-plus_64.RULE", "start_line": 2}
+      ],
       "scores": {"end_line": 5, "match_coverage": "100.0", "matched_length": 42, "rule_relevance": 100, "score": "100.0", "start_line": 2}
     }
   ],
@@ -464,7 +475,9 @@ A reader can use the flags to tell a full license text from a passing mention.
   "detections": [
     {
       "kind": "unknown",
-      "license_flags": ["is_license_intro"],
+      "matches": [
+        {"end_line": 2, "expression": "LicenseRef-scancode-unknown-license-reference", "labels": ["intro"], "rule": "license-intro_25.RULE", "start_line": 2}
+      ],
       "scores": {"end_line": 2, "match_coverage": "100.0", "matched_length": 3, "rule_relevance": 100, "score": "100.0", "start_line": 2},
       "text_sha256": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0"
     }
