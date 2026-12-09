@@ -383,6 +383,84 @@ def test_a_value_that_is_not_a_string_makes_the_data_unavailable(
     assert "not a string" in capsys.readouterr().err
 
 
+def _spdx_files(license: dict[str, object]) -> list[bytes]:
+    return [
+        json.dumps({"licenses": [{"licenseId": "MIT", **license}]}).encode(),
+        json.dumps({"exceptions": [{"licenseExceptionId": "Classpath-exception-2.0"}]}).encode(),
+    ]
+
+
+def _fsf_files(member: dict[str, object]) -> list[bytes]:
+    return [json.dumps({"licenses": {"Expat": member}}).encode()]
+
+
+def _fedora_files(toml: bytes) -> list[bytes]:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        info = tarfile.TarInfo("fedora-license-data-1.76/data/MIT.toml")
+        info.size = len(toml)
+        archive.addfile(info, io.BytesIO(toml))
+    return [buffer.getvalue()]
+
+
+def _scancode_files(**fields: object) -> list[bytes]:
+    return [json.dumps([_scancode_element(**fields)]).encode()]
+
+
+MISTYPED_FIELDS: dict[str, tuple[rs.SourceFormat, list[bytes], str]] = {
+    "spdx isOsiApproved missing": ("spdx-license-list", _spdx_files({}), "has no 'isOsiApproved'"),
+    "spdx isOsiApproved a string": ("spdx-license-list", _spdx_files({"isOsiApproved": "false"}), "not true or false"),
+    "fsf identifiers.spdx a string": (
+        "fsf-api",
+        _fsf_files({"tags": ["libre"], "identifiers": {"spdx": "MIT"}}),
+        "not a list",
+    ),
+    "fsf tags a string": ("fsf-api", _fsf_files({"tags": "libre", "identifiers": {"spdx": ["MIT"]}}), "not a list"),
+    "fsf identifiers a list": ("fsf-api", _fsf_files({"tags": ["libre"], "identifiers": ["MIT"]}), "not an object"),
+    "fedora status a table": (
+        "fedora-license-data",
+        _fedora_files(b'[license]\nexpression = "MIT"\nstatus = { allowed = 1 }\n'),
+        "not a list",
+    ),
+    "fedora expression missing": ("fedora-license-data", _fedora_files(b'[license]\nstatus = "allowed"\n'), "no 'expression'"),
+    "blue oak id a number": (
+        "blue-oak-list",
+        [json.dumps({"ratings": [{"name": "Gold", "licenses": [{"id": 1}]}]}).encode()],
+        "not a string",
+    ),
+    "osadl copyleft a list": ("osadl-copyleft", [json.dumps({"copyleft": ["MIT"]}).encode()], "not an object"),
+    "scancode is_deprecated a string": ("scancode-licensedb", _scancode_files(is_deprecated="false"), "not true or false"),
+    "scancode is_exception a string": ("scancode-licensedb", _scancode_files(is_exception="false"), "not true or false"),
+    "scancode other_spdx_license_keys null": (
+        "scancode-licensedb",
+        _scancode_files(other_spdx_license_keys=None),
+        "not a list",
+    ),
+    "scancode spdx_license_key a number": ("scancode-licensedb", _scancode_files(spdx_license_key=0), "not a string"),
+    "scancode other key a number": ("scancode-licensedb", _scancode_files(other_spdx_license_keys=[0]), "not a string"),
+    "scancode category missing": (
+        "scancode-licensedb",
+        [json.dumps([{k: v for k, v in _scancode_element().items() if k != "category"}]).encode()],
+        "no 'category'",
+    ),
+}
+
+
+@pytest.mark.parametrize(("format", "files", "message"), MISTYPED_FIELDS.values(), ids=MISTYPED_FIELDS.keys())
+def test_a_field_of_the_wrong_type_is_a_layout_error(format: rs.SourceFormat, files: list[bytes], message: str) -> None:
+    with pytest.raises(sourceformats.SourceFormatError, match=message) as raised:
+        sourceformats.read(format, files)
+    assert format in str(raised.value)
+    if format == "scancode-licensedb":
+        with pytest.raises(sourceformats.SourceFormatError, match=message):
+            sourceformats.read_exceptions(format, files)
+
+
+def test_scancode_skips_null_and_empty_names() -> None:
+    files = _scancode_files(spdx_license_key=None, other_spdx_license_keys=["", None, "Expat"])
+    assert sourceformats.read("scancode-licensedb", files) == {"licenseref-scancode-mit": "Permissive", "expat": "Permissive"}
+
+
 def test_cache_root_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(sourcedata.CACHE_ENV, str(tmp_path / "from-env"))
     assert sourcedata.cache_root(tmp_path / "given") == tmp_path / "given"
