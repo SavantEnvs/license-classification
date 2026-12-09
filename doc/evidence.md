@@ -60,7 +60,7 @@ read. Each entry has these fields:
 | `role_reason` | Why the file has this role: the location rule, file-name rule, or submodule it was inferred from. |
 | `errors` | Present only when a tool could not read the file: each error names the tool and gives its message. |
 
-The README describes the roles and the rules that assign them. This entry is from the scan of a small fixture:
+[Roles](#roles) describes the roles and the rules that assign them. This entry is from the scan of a small fixture:
 
 ```json
 {
@@ -74,6 +74,47 @@ The README describes the roles and the rules that assign them. This entry is fro
 A file that ScanCode could not read is still listed, with ScanCode's error. Its findings are missing or incomplete,
 so when the file is in a counted role, the determination leaves its license open until a declared reading states it.
 An error that ScanCode reports for the scan as a whole, rather than for one file, fails the scan with exit status 2.
+
+## Roles
+
+Not every license in a source tree applies to the program built from it. A test helper under the GPL does not make a
+permissive library copyleft, but a vendored copy of a GPL library compiled into it does. Each file therefore carries
+the role of the code it covers. The roles follow the reasons of the path excludes of the
+[OSS Review Toolkit (ORT)](https://oss-review-toolkit.org/):
+
+| Role | Meaning | ORT's path-exclude reason |
+| --- | --- | --- |
+| `project` | The project's own code. | |
+| `vendored` | Third-party code compiled or linked into the program. | |
+| `build` | Tools and scripts used only to build, generate, or package. | `BUILD_TOOL_OF` |
+| `test` | Tests, test data, and fuzzing corpora. | `TEST_OF`, `TEST_TOOL_OF` |
+| `docs` | Documentation. | `DOCUMENTATION_OF` |
+| `example` | Examples. | `EXAMPLE_OF` |
+| `optional` | Components the program does not need. | `OPTIONAL_COMPONENT_OF` |
+| `assets` | Fonts, images, sounds, and other data files. | `DATA_FILE_OF` |
+| `unclear` | Code whose role the location does not decide. | |
+
+A ruleset chooses which roles count toward the concluded license; the reference ruleset counts `project`,
+`vendored`, and `assets`. A file in the `unclear` role leaves the determination undetermined until a role reading or
+a default settles its role.
+
+The scan assigns roles by location, with one ordered table of rules in `src/license_classification/roles.py`. A file
+takes the role of the outermost directory on its path that a rule matches. A git submodule declared in
+`.gitmodules` is vendored, and so is a directory named, for example, `third_party` or `vendor`; other names give the
+roles test (`tests`, `corpus`), docs (`docs`), example (`examples`), and build (`cmake`). A few names, such as
+`scripts` and `ci`, count only at the top of the tree, because a nested directory with such a name often holds code
+the project ships. A directory named `contrib`, and a directory that no rule matches but that holds its own license
+file, make the code under it `unclear`: a nested license file suggests a bundled copy of another project, but the
+location alone does not show it. A file under no matched directory takes a role from its name, such as `configure`
+or `CMakeLists.txt` (build) or a font or an image (assets), and is otherwise `project`. Each file's `role_reason`
+states the rule that applied, for example `under vendor/, which matches 'vendor': a directory of third-party code`.
+
+Location cannot decide everything. Some projects bundle a single third-party file among their own files, with no
+directory or license file to mark it. jq's `src/jv_dtoa.c`, for example, is David M. Gay's `dtoa.c`, copyright Lucent
+Technologies, and it sits next to jq's own sources in `src/`, so the scan gives it the `project` role. Its license is
+still found and counted, because ScanCode reads the file's header and detects the `dtoa` license, but its role is
+wrong for anyone who needs to know which code is bundled, for example in order to remove or replace it. Only someone
+who reads the file can tell, and that reader records it in a role reading.
 
 ## The findings
 

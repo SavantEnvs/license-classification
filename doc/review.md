@@ -169,13 +169,13 @@ $ license-classification determine --ruleset=reference.json --output=tiny.refere
 "status": "undetermined"
 ```
 
-A company that we call Acme answers that question in its own ruleset. Its ruleset is the reference ruleset with a new
+Acme, a made-up company, answers that question in its own ruleset. Its ruleset is the reference ruleset with a new
 name and version and two defaults, kept in `acme-defaults.json`:
 
 ```json
 [
   {
-    "id": "harbor-terms-open-source",
+    "id": "unstated-terms-open-source",
     "applies_to": {"text_sha256": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0"},
     "question": "open-source",
     "answer": "no",
@@ -183,7 +183,7 @@ name and version and two defaults, kept in `acme-defaults.json`:
     "reference": "Acme open-source policy, section 4.2"
   },
   {
-    "id": "harbor-terms-kind",
+    "id": "unstated-terms-kind",
     "applies_to": {"text_sha256": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0"},
     "question": "kind",
     "answer": "unstated",
@@ -227,11 +227,11 @@ defaults that answered it:
   "answers": {
     "kind": {
       "answer": "unstated",
-      "decided_by": {"default": "harbor-terms-kind", "kind": "default", "reference": "Acme open-source policy, section 4.2"}
+      "decided_by": {"default": "unstated-terms-kind", "kind": "default", "reference": "Acme open-source policy, section 4.2"}
     },
     "open-source": {
       "answer": "no",
-      "decided_by": {"default": "harbor-terms-open-source", "kind": "default", "reference": "Acme open-source policy, section 4.2"}
+      "decided_by": {"default": "unstated-terms-open-source", "kind": "default", "reference": "Acme open-source policy, section 4.2"}
     }
   },
   "class": "non-open-source",

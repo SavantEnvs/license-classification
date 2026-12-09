@@ -7,7 +7,7 @@ give a license its class and how the classes of several licenses combine. And it
 its owner gives where no source answers. Its schema is `src/license_classification/schemas/ruleset.schema.json`.
 
 The reference ruleset, `src/license_classification/rulesets/reference.json`, is the example this document quotes.
-The README explains its choices. This document describes each field; [specification.md](specification.md) defines
+[The reference ruleset](#the-reference-ruleset) explains its choices. This document describes each field; [specification.md](specification.md) defines
 precisely how a ruleset is validated and applied.
 
 ## The top level
@@ -230,6 +230,64 @@ match; and then the two checks that need the source data, on exceptions and cove
 When it opens the source data, it verifies every
 file against its digest, and it fails when a source gives a value that the source's declared vocabulary does not
 list, which would mean the data has changed shape since the ruleset was written.
+
+For example, a copy of the reference ruleset with a default that makes `MIT` weak copyleft fails validation, because
+three sources in the copyleft order answer for `MIT`:
+
+```console
+$ license-classification validate acme-bad.json
+acme-bad.json: /defaults/0: default 'mit-copyleft' covers what an authority answers: source 'blue-oak-permissive' answers 'copyleft' for 'MIT' with 'none' (value 'Silver')
+acme-bad.json: /defaults/0: default 'mit-copyleft' covers what an authority answers: source 'osadl' answers 'copyleft' for 'MIT' with 'none' (value 'No')
+acme-bad.json: /defaults/0: default 'mit-copyleft' covers what an authority answers: source 'scancode' answers 'copyleft' for 'MIT' with 'none' (value 'Permissive')
+```
+
+## The reference ruleset
+
+The reference ruleset, version 1.0.0, is an example and a baseline. It shows how a ruleset is written, and it gives an
+answer that anyone can reproduce. It is not a recommendation, and it is not legal advice. An organization with its
+own license policy writes its own ruleset, or translates the policy into one, and keeps it wherever it keeps that
+policy.
+
+It asks up to three questions of each license. For each question, the sources answer in the order listed. The first
+source that has an entry for the license, with a value the ruleset maps, decides, and the later sources are not
+consulted.
+
+**Is the license open source?** The answers are `yes` and `no`.
+
+1. OSI, as recorded in the SPDX License List 3.29.0. An OSI-approved license is open source. A license that is listed
+   but not OSI-approved gets no answer from this source, because the OSI has not reviewed every license.
+2. The FSF's license list, as published by [spdx/fsf-api](https://github.com/spdx/fsf-api) at commit
+   `21306f84f7f9`. `libre` is open source, and `non-free` is not.
+3. Fedora License Data 1.76. `allowed` is open source, and `not-allowed` is not. The statuses that allow a license
+   only for content, documentation, fonts, or firmware are not mapped, because they say nothing about code.
+4. ScanCode LicenseDB, as of ScanCode Toolkit 33.0.0. The categories `Permissive`, `Copyleft`, `Copyleft Limited`,
+   and `Public Domain` are open source; `Proprietary Free`, `Free Restricted`, `Source-available`, `Non-Commercial`,
+   and `Commercial` are not.
+
+**How strong is its copyleft?** This is asked only of an open-source license. The answers are `maximal`, `network`,
+`strong`, `weak`, `none`, and `public-domain`.
+
+1. The Blue Oak Council's copyleft guide, version 11, which sorts copyleft licenses into maximal, network, strong, and
+   weak families.
+2. The Blue Oak Council's license list, version 16, which rates permissive licenses. Any rating means `none`.
+3. OSADL's copyleft data of 2026-10-22, from its Open Source License Obligations Checklist. `Yes` is `strong`,
+   `Yes (restricted)` is `weak`, and `No` is `none`. `Questionable` is not mapped.
+4. ScanCode LicenseDB. `Copyleft` is `strong`, `Copyleft Limited` is `weak`, `Permissive` is `none`, and
+   `Public Domain` is `public-domain`.
+
+**What kind of license is it?** This is asked only of a license that is not open source. Only ScanCode LicenseDB
+answers it, with its categories, such as `Non-Commercial` or `Source-available`.
+
+The answers then give each license one class. The classes rank from most to least restrictive: `non-open-source`,
+`maximal`, `network`, `strong`, `weak`, and `permissive`. A license that is not open source is `non-open-source`.
+Otherwise its copyleft answer names its class, and `none` and `public-domain` are both `permissive`. `A AND B` takes
+the more restrictive class of the two, and `A OR B` takes the less restrictive one, since the recipient may choose
+either. The roles counted are `project`, `vendored`, and `assets`. A license with an exception is answered by the
+walks `["pair", "base"]`, as [Combination](#combination) describes. The reference ruleset has no defaults, so whatever
+the authorities leave open stays open.
+
+These are choices of the reference ruleset, not rules of the tool. Another ruleset can rank the classes differently,
+ask other questions, consult other sources in another order, or count other roles.
 
 ## Writing a ruleset
 
