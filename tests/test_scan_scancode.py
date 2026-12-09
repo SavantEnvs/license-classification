@@ -13,6 +13,7 @@ pytestmark = [
 ]
 
 FIXTURE = Path(__file__).parent / "fixtures" / "tiny-project"
+EXAMPLE_ROLES = Path(__file__).parent.parent / "examples" / "roles" / "conventional.json"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 
 
@@ -21,12 +22,13 @@ def test_scan_writes_valid_deterministic_evidence(tmp_path: Path) -> None:
     for output in outputs:
         status = cli.main(
             ["scan", str(FIXTURE), "--commit", COMMIT, "--repository", "https://example.org/tiny", "-o", str(output),
-             "--processes", "1"]
+             "--processes", "1", f"--roles={EXAMPLE_ROLES}"]
         )
         assert status == cli.EXIT_OK
     assert outputs[0].read_bytes() == outputs[1].read_bytes()
     assert canonical.is_canonical(outputs[0].read_bytes())
     document = evidence.read(outputs[0])
+    assert document.roles_file.content == canonical.loads(EXAMPLE_ROLES.read_bytes())
 
     roles = {f.path: f.role for f in document.files}
     assert roles == {

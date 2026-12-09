@@ -588,7 +588,7 @@ def test_a_ruleset_argument_is_a_path_and_never_a_name(
 ) -> None:
     monkeypatch.chdir(tmp_path)
     assert cli.main(["validate", "--ruleset", "reference"]) == cli.EXIT_INVALID
-    assert f"{tmp_path / 'reference'}: the ruleset config given with --ruleset does not exist" in capsys.readouterr().err
+    assert "reference: the ruleset config given with --ruleset does not exist" in capsys.readouterr().err
 
 
 def test_reference_ruleset_is_valid_and_canonical() -> None:

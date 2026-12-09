@@ -81,9 +81,10 @@ class Location:
 class ConfigNotFound(Exception):
     """A configuration file that a command-line option names but that does not exist."""
 
-    def __init__(self, location: Location) -> None:
-        self.location = location
-        super().__init__(f"{location.path}: the {location.name} config given with --{location.name} does not exist")
+    def __init__(self, name: ConfigName, path: Path) -> None:
+        self.name = name
+        self.path = path
+        super().__init__(f"{path}: the {name} config given with --{name} does not exist")
 
 
 def locate(name: ConfigName, option: Path | None) -> Location:
@@ -101,11 +102,12 @@ def locate(name: ConfigName, option: Path | None) -> Location:
 
 
 def resolve(name: ConfigName, option: Path | None) -> Path:
-    """Return the path of a component's configuration file, or raise ConfigNotFound when an option names no file."""
+    """Return the path of a component's configuration file, an option as given, or raise ConfigNotFound when an option
+    names no file."""
     location = locate(name, option)
-    if not location.exists:
-        raise ConfigNotFound(location)
-    return location.path
+    if option is not None and not location.exists:
+        raise ConfigNotFound(name, option)
+    return location.path if option is None else option
 
 
 def read(name: ScanConfigName, path: Path) -> dict[str, Any]:
