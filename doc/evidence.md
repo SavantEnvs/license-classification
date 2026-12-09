@@ -57,15 +57,15 @@ The producer also carries its `config`, the core config that decided which files
 ```json
 "producer": {
   "config": {
-    "content": {"license_files": ["licen[cs]e", "..."], "not_license_files": ["*.c", "..."], "schema_version": 1},
-    "sha256": "61f3103a91467000dd29f64c4a35223299785a3435bf08f5f80b35c1791d344f"
+    "content": {"license_files": ["licen[cs]e", "...", "!*.c", "..."], "schema_version": 1},
+    "sha256": "fcc439077ca3d38ccf4846e5223cbabbed9c3f2a1e764ab4be82cd95bc2dd653"
   },
   "name": "license-classification",
   "version": "0.1.0"
 }
 ```
 
-The lists are shortened here; the evidence holds the whole file.
+The list is shortened here; the evidence holds the whole file.
 
 `tools` lists the scanning tools that ran over the snapshot, such as `scancode-toolkit` 33.0.0 and `licensee` 10.1.0,
 each with the `config` it ran with, and has at least one entry. A tool that is not listed did not run, so the absence of
@@ -120,21 +120,26 @@ given machine, run `license-classification config`.
 ### License files
 
 A **license file** is a file whose name says that it holds a license, a copyright, or a notice, such as `LICENSE`,
-`COPYING.LESSER`, `NOTICE`, or `LICENSES/MIT.txt`. The core config decides which names those are, with two lists of
-patterns in the format of a `.gitignore` file, matched without regard to case: `license_files`, the patterns of license
-file names, and `not_license_files`, the exceptions, such as `*.c` and `*.py`, which always win, so that `license.py`
-is code and not a license file. A pattern that matches a directory matches every file under it, so the pattern
-`licen[cs]es` makes every file under a `LICENSES` directory a license file. ScanCode's own `is_legal` flag plays no
-part.
+`COPYING.LESSER`, `NOTICE`, or `LICENSES/MIT.txt`. The core config decides which names those are, with one list,
+`license_files`, read as a `.gitignore` file is, without regard to case: the last pattern that matches a name wins, and
+a pattern that starts with `!` makes the files it matches not license files. The reference core config lists the
+license file names first and then exceptions such as `!*.c` and `!*.py`, so that `license.py` is code and not a
+license file. A directory that the patterns match, such as `LICENSES`, is a **license directory**, and every file
+under it is a license file, whatever its extension. ScanCode's own `is_legal` flag plays no part.
+
+The order of the list is the policy, and whoever edits the file controls it: a pattern placed after the exceptions
+overrides them, and one placed before them does not. This differs from a roles file, which assigns a value, a role,
+as a `.gitattributes` file does, and so has no `!`; the core config answers yes or no, as a `.gitignore` file does.
 
 The test matters in three places: the evidence lists every license file, whether or not a tool found anything in it;
 an unknown text in a license file is named by the digest of the whole file; and the role assignment can make a
 directory with its own license file `unclear` ([Roles](#roles)). The reference core config covers the English names
 and spellings that projects use, including the words of ScanCode's `is_legal` flag such as `EULA` and `LEGAL`.
 A project with other names adds patterns to a copy of it, with no change to the code. For example, a project that
-ships its copyright notice as `DROITS-D-AUTEUR.txt` adds the pattern `droits[-_.]d[-_.]auteur*`, gives the copy with
-`--core`, and the evidence records the copy. [specification.md](specification.md#102-license-files-and-the-core-config)
-gives the patterns of the reference core config and what they match.
+ships its copyright notice as `DROITS-D-AUTEUR.txt` inserts the pattern `droits[-_.]d[-_.]auteur*` before the
+exceptions, so that `droits_d_auteur.py` stays code, gives the copy with `--core`, and the evidence records the copy.
+[specification.md](specification.md#102-license-files-and-the-core-config) gives the patterns of the reference core
+config, what they match, and which directory each license file belongs to.
 
 ## The files
 
@@ -254,7 +259,8 @@ file, matched without regard to case: `vendor/` matches every directory named `v
 file under it; `/scripts/`, with a leading `/`, matches only the directory `scripts` at the root of the tree; and
 `*.png` matches every file whose name ends in `.png`. Two rules have no pattern and a `kind` instead: `submodule`
 matches the files under a git submodule that `.gitmodules` declares, and `license-file` matches the files under a
-directory that holds its own [license file](#license-files). A rule cannot negate a pattern with `!`.
+directory with its own [license file](#license-files), held directly or in a license directory such as
+`src/minizip/LICENSES/`. A rule cannot negate a pattern with `!`, as the core config can.
 
 A file takes the role of the **last** rule that matches it, as in a `.gitattributes` file, and is `project` when no
 rule matches. Only the order of the rules decides, not how deep the matched directory lies: with the rule `tests/`
@@ -299,8 +305,10 @@ the project's code with its own license file, is `unclear` because it suggests a
 the location alone cannot confirm, but under `vendor/` or `tests/` the location already says what the code is.
 Third-party code comes before the tests, documentation, examples, and build tooling, so that the tests of a vendored
 library are tests. A few names, such as `scripts` and `ci`, count only at the top of the tree, because a nested
-directory with such a name often holds code the project ships. A license file at the root, or in a `LICENSES`
-directory at the root, covers the whole project and makes nothing `unclear`. Under the reference ruleset, this roles
+directory with such a name often holds code the project ships. A license file in a [license directory](#license-files)
+belongs to the directory that contains the license directory, so `src/minizip/LICENSES/Zlib.txt` makes `src/minizip/`
+`unclear`, while a license file at the root, or in a license directory at the root such as
+`LICENSES/`, covers the whole project and makes nothing `unclear`. Under the reference ruleset, this roles
 file therefore drops tests and build scripts out of the concluded license, and a nested license file leaves the
 project undetermined until someone records role readings for that directory.
 

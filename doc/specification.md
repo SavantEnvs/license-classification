@@ -1403,11 +1403,14 @@ of that format are the ones that matter here:
   matches `a/b`, `a/x/b`, and `a/x/y/b`.
 - `\` makes the next character literal.
 
-A pattern **matches a path** when it matches the path itself or any directory on it. So a pattern that matches a
-directory matches every file under that directory, just as a directory that a `.gitignore` file excludes takes every
-file in it along. For example, `vendor/` matches `src/vendor/zlib/inflate.c`, `*.png` matches `img/logo.png`, and
-`notice` matches the file `NOTICE` as well as every file under a directory named `notice`. Writing `vendor/**` instead
-of `vendor/` therefore makes no difference.
+A pattern **matches a path itself** when these rules match it against that one path, where a pattern with a trailing
+`/` matches a path itself only when the path is a directory. A pattern **matches a path** when it matches the path
+itself or any directory on it. So a pattern that matches a directory matches every file under that directory, just
+as a directory that a `.gitignore` file excludes takes every file in it along. For example, `vendor/` matches
+`src/vendor/zlib/inflate.c`, `*.png` matches `img/logo.png`, and `notice` matches the file `NOTICE` as well as every
+file under a directory named `notice`. Writing `vendor/**` instead of `vendor/` therefore makes no difference. The
+roles file matches its patterns this way (section 10.4); the core config matches each path itself and decides about
+the directories on the path one by one, as git does (section 10.2).
 
 Matching ignores case, as git does when its option `core.ignoreCase` is set: the path is lowercased with the `lower` of
 section 4.2 before it is matched, so `license` matches `LICENSE`, `License`, and `license`. Projects spell the same
@@ -1416,14 +1419,21 @@ would have to spell every name in each of them, or as `[Ll][Ii][Cc]…`.
 
 A pattern is **valid** when it is nonempty, equals its own lowercase, does not start with `!` or `#`, and does not end
 with a space that is not escaped. A pattern with a capital letter could never match a lowercased path. The other
-three forms mean something else in a `.gitignore` file: a leading `!` negates a pattern, which neither file here
-allows, as a `.gitattributes` file does not; a leading `#` starts a comment; and trailing spaces are dropped. A pattern
-for a name that starts with `!` or `#` writes it as `\!` or `\#`.
+three forms mean something else in a `.gitignore` file: a leading `#` starts a comment, trailing spaces are dropped,
+and a leading `!` negates the pattern that follows it. A **negated pattern** is `!` followed by a valid pattern, and
+only the core config accepts one (section 10.2). A pattern for a name that starts with `!` or `#` writes it as `\!` or
+`\#`.
 
-The reference implementation matches with the `gitwildmatch` patterns of the Python library
+The two files use patterns as git's two pattern files do. The core config answers a yes-or-no question, whether a
+file is a license file, as a `.gitignore` file answers whether a file is ignored, so it takes negated patterns, which
+answer no. A roles file assigns a value, a role, as a `.gitattributes` file assigns attributes, so it takes no
+negated patterns: a rule that should take files away from an earlier rule is a later rule with another role.
+
+The reference implementation matches a pattern against a path with the `gitwildmatch` patterns of the Python library
 [pathspec](https://pypi.org/project/pathspec/), which newer releases of pathspec also name `gitignore`, and it has no
 matcher of its own. An implementation MUST match a pattern as git's documentation of the `.gitignore` format says,
-and where that documentation leaves a case open, as pathspec does.
+and where that documentation leaves a case open, as pathspec does. How the patterns of a list combine is specified in
+sections 10.2 and 10.4, and not left to a library.
 
 ### 10.2 License files and the core config
 
@@ -1434,16 +1444,28 @@ conforms to `core.schema.json`. It has these members, all required, and no other
 | Member | Value |
 | --- | --- |
 | `schema_version` | `1`. |
-| `license_files` | A list of patterns, possibly empty, without repetition. |
-| `not_license_files` | A list of patterns, possibly empty, without repetition. |
+| `license_files` | An ordered list of patterns and negated patterns (section 10.1), possibly empty, without repetition. |
 
-A path names a **license file** when a pattern of `license_files` matches it and no pattern of `not_license_files`
-matches it. The order of the patterns in either list has no effect. A core config is **valid** when it conforms to the
-schema and every pattern in it is valid (section 10.1).
+Whether a path is a license file is decided as git decides whether a `.gitignore` file at the root of the tree that
+holds the patterns of `license_files`, in their order, ignores the path, with case ignored as section 10.1 says. For a
+path `q`, the **decisive pattern** of `q` is the last element of `license_files` that matches `q` itself, where a
+negated pattern `!p` matches `q` itself when `p` does. Then:
 
-The exceptions are a list of their own because the pattern language has no negation, and a name test needs
-exceptions: `license.go` and `notice.c` are code, not license texts. Since an exception always wins, a pattern added
-to `license_files` can never make a code file a license file, wherever it is added in the list.
+- A directory is a **license directory** when the directory that holds it is a license directory, or when it has a
+  decisive pattern and that pattern is not negated. The root of the tree is not a license directory.
+- A path names a **license file** when the directory that holds the file is a license directory, or when the file has
+  a decisive pattern and that pattern is not negated.
+
+So the last pattern that matches a name wins, and a negated pattern makes the file or directory it matches not a
+license file. One case is decided by the directories rather than by the order: a file under a license directory is a
+license file whatever patterns follow, because git cannot re-include a file whose directory is ignored. A negated
+pattern that matches a directory keeps that directory from being a license directory, and the files in it are then
+decided by their own names.
+
+The order of `license_files` is therefore part of the policy of a core config, and whoever edits the file controls it.
+A pattern placed after a negated pattern overrides it for the names that both match, and a pattern placed before it is
+overridden by it. A core config is **valid** when it conforms to the schema and every element of `license_files` is a
+valid pattern or a valid negated pattern.
 
 The test is used in three places:
 
@@ -1452,7 +1474,7 @@ The test is used in three places:
 2. The text digest of an unknown detection in a license file is the digest of the whole file, and a license file in
    which ScanCode detects nothing is recorded with one unknown detection of the whole file. In any other file, the
    digest is that of the lines the matches span ([evidence.md](evidence.md#the-findings)).
-3. The roles rule `license-file` (section 10.3) asks whether a directory holds its own license file.
+3. The roles rule `license-file` (section 10.3) asks whether a license file belongs to a directory, as defined below.
 
 The test does not decide which files licensee examines or how its reports are resolved: licensee chooses its files by
 its own rules, and `scan` resolves each report by licensee's layout, the root of the tree and its `LICENSES`
@@ -1463,46 +1485,70 @@ evidence records. A second test inside one scanner would also mean that adding a
 both a core config and a scanner's config. The reference core config includes ScanCode's words instead, in the same
 form as its other names.
 
-A license file **belongs** to a directory: to the directory that holds it, or, when the name of that directory in
-lowercase is `licenses`, `licences`, `license`, or `licence`, to the parent of that directory. A license file that
-belongs to the root of the tree, such as `LICENSE` or `LICENSES/MIT.txt`, belongs to no directory in the sense of
-section 10.3, since the root is not a directory on any file's path.
-
-**The reference core config.** Its `license_files` holds four patterns for each of fourteen words, in this order:
-`licen[cs]e`, `licen[cs]es`, `licen[cs]ing`, `unlicen[cs]e`, `copying`, `copyright`, `copyrights`, `copyleft`,
+**The reference core config.** Its `license_files` holds, first, four patterns for each of fourteen words, in this
+order: `licen[cs]e`, `licen[cs]es`, `licen[cs]ing`, `unlicen[cs]e`, `copying`, `copyright`, `copyrights`, `copyleft`,
 `notice`, `patent`, `patents`, `legal`, `eula`, and `agreement`. For a word `w`, the four are `w` itself; `w[-_.]?*`,
 the word followed by a separator and more, as in `license-mit.txt` or `copying.lesser`; `?*[-_.]w`, the word after a
-prefix and a separator, as in `mit.license` or `foo.c.license`; and `?*[-_.]w[-_.]?*`, the word between both. Its
-`not_license_files` holds `*.e` for each extension `e` of source code and data that only mentions a license in its
-name, such as `license.py`: `c`, `h`, `cc`, `cpp`, `cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`, `java`, `rb`,
-`php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`, `sh`, `pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`, `xml`, `o`, `a`,
-and `so`. Its digest is `61f3103a91467000dd29f64c4a35223299785a3435bf08f5f80b35c1791d344f`.
+prefix and a separator, as in `mit.license` or `foo.c.license`; and `?*[-_.]w[-_.]?*`, the word between both. After
+all of them, it holds the negated pattern `!*.e` for each extension `e` of source code and data that only mentions a
+license in its name, such as `license.py`: `c`, `h`, `cc`, `cpp`, `cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`,
+`java`, `rb`, `php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`, `sh`, `pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`,
+`xml`, `o`, `a`, and `so`. The negated patterns come last so that they override every name they overlap. Its digest is
+`fcc439077ca3d38ccf4846e5223cbabbed9c3f2a1e764ab4be82cd95bc2dd653`.
 
 So `LICENSE`, `COPYING.LESSER`, `LICENSE-MIT.txt`, `NOTICE`, `UNLICENSE`, `EULA.txt`, and `LICENSES/Apache-2.0.txt`
-name license files, the last because `licen[cs]es` matches its directory, and `license.py`, `src/licenses.c`, and
-`README` do not.
+name license files, the last because `licen[cs]es` makes `LICENSES` a license directory. `license.py` and
+`src/licenses.c` do not, because `!*.py` and `!*.c` come after the patterns that match them, and `README` matches no
+pattern.
 
 *Note.* The reference core config states its names as patterns, and three of their consequences are easy to miss.
-First, `*` and `?` match any character but `/`, so `LICENSE (old).txt` and `my-lib-license` are license files.
-Second, a directory whose name has the form of a license file name makes every file under it, at any depth, a license
-file, so `src/notice/readme.md` is one, and so is `LICENSES/old/MIT.txt`. Third, an extension of `not_license_files`
-also excludes every file under a directory with that extension, such as `vendor/json.c/LICENSE`. A project for which
-any of these goes wrong adds an exception to its own core config.
+First, `*` and `?` match any character but `/`, so `LICENSE.old (copy).txt` and `my-lib-license` are license files.
+Second, a directory whose name has the form of a license file name is a license directory, so every file under it, at
+any depth, is a license file: `src/notice/readme.md` is one, and so is `LICENSES/old/MIT.txt`. Third, the negated
+patterns do not reach into a license directory, so `LICENSES/generate.py` is a license file; and a negated pattern
+that matches a directory decides only about that directory, so `vendor/json.c/LICENSE` is a license file by its own
+name. A project for which any of these goes wrong changes its own core config.
+
+**License directories and where a license file belongs.** A license file **belongs** to the nearest directory on its
+path that is not a license directory: to the directory that holds it, when that is not a license directory, and
+otherwise to the first directory above it that is not one. When every directory on its path is a license directory,
+or when it lies at the root, it belongs to the root of the tree. A license directory, such as `LICENSES`, thus holds
+the license texts of the directory that contains it, and no license file belongs to it. Which directories are
+license directories follows from `license_files` alone, so a core config that adds a name for license files adds the
+same name for license directories, and no name is fixed in the tool. Under the reference core config:
+
+| License file | License directories on its path | Belongs to |
+| --- | --- | --- |
+| `LICENSE` | none | the root |
+| `LICENSES/MIT.txt` | `LICENSES` | the root |
+| `src/minizip/LICENSE` | none | `src/minizip` |
+| `src/minizip/LICENSES/Zlib.txt` | `src/minizip/LICENSES` | `src/minizip` |
+| `vendor/zlib/licenses/old/MIT.txt` | `vendor/zlib/licenses`, `vendor/zlib/licenses/old` | `vendor/zlib` |
+| `third_party/legal/notices/NOTICE` | `third_party/legal`, `third_party/legal/notices` | `third_party` |
+| `src/notice/readme.md` | `src/notice` | `src` |
+
+`vendor/zlib/licenses/old` and `third_party/legal/notices` are license directories because the directories that hold
+them are, though no pattern matches their own names. A license file that belongs to the root of the tree belongs to
+no directory in the sense of section 10.3, since the root is not a directory on any file's path.
 
 *Example.* A project ships its copyright notice as `DROITS-D-AUTEUR.txt`. The reference core config already matches
 `LICENCE`, the French spelling, but not this name, so the evidence lists the file only when a tool finds something in
 it, and a text in it that ScanCode does not recognize is named by the digest of the matched lines rather than of the
-whole file. Its owner copies the reference core config, which `license-classification config` locates, adds one
-pattern, and scans with the copy:
+whole file. Its owner copies the reference core config, which `license-classification config` locates, inserts one
+pattern before the first negated pattern, and scans with the copy:
 
 ```console
 $ license-classification config | grep '^core:'
 core: /usr/lib/python3/site-packages/license_classification/configs/core.json (package)
-$ jq '.license_files += ["droits[-_.]d[-_.]auteur*"]' \
+$ jq '.license_files |= ((map(startswith("!")) | index(true)) as $i | .[:$i] + ["droits[-_.]d[-_.]auteur*"] + .[$i:])' \
     /usr/lib/python3/site-packages/license_classification/configs/core.json > core.json
 $ license-classification scan --core=core.json --commit="$(git -C project rev-parse HEAD)" project
 ```
 
+The pattern goes before the negated patterns so that they still apply to the names it matches: a source file named
+`droits_d_auteur.py` stays code, because `!*.py` comes later and wins. Appended at the end, the pattern would override
+the negated patterns and make that file a license file. A pattern goes after them only when it is meant to override
+them, such as `license.xml` for a project that keeps its license text in that file.
 No code changes. Installed as `~/.config/license-classification/core.json`, the copy applies to every scan of that
 user without the option, and in either case the evidence records it, so the result shows which names were taken as
 license files.

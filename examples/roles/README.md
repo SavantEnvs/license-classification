@@ -38,12 +38,15 @@ lowercase:
 - `*.png` matches every file whose name ends in `.png`, and `makefile.*` every `Makefile.in` and `Makefile.am`.
 - `src/**/generated/` matches a `generated` directory at any depth under the root's `src`.
 
-A pattern cannot start with `!`: a rule cannot take files back out of an earlier rule. Place a later rule instead.
+A pattern cannot start with `!`: a rule assigns a role, as a line of a `.gitattributes` file assigns attributes, so
+it cannot take files back out of an earlier rule. Place a later rule instead.
 
 Two rules have a `kind` instead of a pattern. `{"kind": "submodule", ...}` matches the files under a git submodule
-that `.gitmodules` declares, and `{"kind": "license-file", ...}` matches the files under a directory that holds its
-own license file, such as `src/minizip/LICENSE`. A license file at the root, or in `LICENSES/` at the root, does not
-count, since it covers the whole project.
+that `.gitmodules` declares, and `{"kind": "license-file", ...}` matches the files under a directory that has its
+own license file, such as `src/minizip/LICENSE` or `src/minizip/LICENSES/Zlib.txt`. A file in a license directory,
+which is a directory such as `LICENSES/` that the core config's patterns match, belongs to the directory that contains
+the license directory. A license file at the root, or in a license directory at the root, does not count, since it
+covers the whole project.
 
 ## The last match wins
 
