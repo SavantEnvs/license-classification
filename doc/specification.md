@@ -1555,10 +1555,9 @@ decided by their own names.
 
 The order of `license_files` is therefore part of the policy of a core config, and whoever edits the file controls it.
 A pattern placed after a negated pattern overrides it for the names that both match, and a pattern placed before it is
-overridden by it. A core config is **valid** when it conforms to the schema and every element of `license_files` is a
-valid pattern or a valid negated pattern.
+overridden by it.
 
-The test is used in four places:
+The **license-file test**, whether `license_files` selects a file, is used in four places:
 
 1. A license file that belongs to the root of the tree, as defined below, is a declaring file (section 10.3).
 2. A deep scan lists every license file of the tree, whether or not a tool found anything in it
@@ -1576,6 +1575,10 @@ one of its own words, so `license.go` has it, and its words are ScanCode's, chan
 appear in no config that the evidence records. A second test inside one scanner would also mean that adding a name,
 as in the example below, took both a core config and a scanner's config. The reference core config includes
 ScanCode's words instead, in the same form as its other names.
+
+A core config is **valid** when it conforms to the schema and every element of each of its three pattern lists,
+`license_files`, `declaring_files`, and `manifests`, is a valid pattern or a valid negated pattern. A core config whose
+`declaring_files` holds `README`, with a capital letter, is therefore not valid, although the schema accepts it.
 
 **The reference core config.** Its `license_files` holds, first, four patterns for each of fourteen words, in this
 order: `licen[cs]e`, `licen[cs]es`, `licen[cs]ing`, `unlicen[cs]e`, `copying`, `copyright`, `copyrights`, `copyleft`,
