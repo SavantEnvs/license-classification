@@ -10,7 +10,7 @@ from pathlib import Path
 
 from license_classification.evidence import Snapshot
 
-_OBJECT_ID = re.compile(r"^[0-9a-f]{40}(?:[0-9a-f]{24})?$")
+_OBJECT_ID = re.compile(r"[0-9a-f]{40}(?:[0-9a-f]{24})?")
 _SHOWN_PATHS = 10
 
 
@@ -116,7 +116,7 @@ def snapshot(tree: Path, commit: str, repository: str | None) -> Snapshot:
         raise TreeError(f"{tree} is not a directory")
     if is_checkout(tree):
         return _checkout_snapshot(tree, commit, repository)
-    if not _OBJECT_ID.match(commit):
+    if not _OBJECT_ID.fullmatch(commit):
         raise TreeError(f"{tree} is not a git checkout, so the commit must be a full lowercase object id: {commit!r}")
     if repository is None:
         raise TreeError(f"{tree} is not a git checkout, so the repository must be given")

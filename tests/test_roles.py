@@ -106,7 +106,7 @@ def test_license_files_are_recognized(name: str) -> None:
     assert roles.is_license_file(name)
 
 
-@pytest.mark.parametrize("name", ["license.c", "src/license/check.py", "README.md", "licensed.txt", "notices.go"])
+@pytest.mark.parametrize("name", ["license.c", "src/license/check.py", "README.md", "licensed.txt", "notices.go", "LICENSE\n"])
 def test_other_files_are_not_license_files(name: str) -> None:
     assert not roles.is_license_file(name)
 

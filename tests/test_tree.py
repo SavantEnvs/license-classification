@@ -52,6 +52,8 @@ def test_a_plain_directory_hash_includes_ignored_files(tmp_path: Path) -> None:
 def test_a_plain_directory_needs_a_full_commit_and_a_repository() -> None:
     with pytest.raises(tree.TreeError, match="full lowercase object id"):
         tree.snapshot(FIXTURE, COMMIT[:12], "https://example.org/tiny")
+    with pytest.raises(tree.TreeError, match="full lowercase object id"):
+        tree.snapshot(FIXTURE, COMMIT + "\n", "https://example.org/tiny")
     with pytest.raises(tree.TreeError, match="repository must be given"):
         tree.snapshot(FIXTURE, COMMIT, None)
 

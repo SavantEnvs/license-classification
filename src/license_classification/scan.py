@@ -30,7 +30,7 @@ SCANCODE_OPTIONS = (
 LICENSEE_OPTIONS = ("detect", "--json", "--confidence", "70")
 
 _EXPRESSION = re.compile(schema.schema("license-evidence")["$defs"]["expression"]["pattern"])
-_SPDX_ID = re.compile(r"^[A-Za-z0-9.+-]+$")
+_SPDX_ID = re.compile(r"[A-Za-z0-9.+-]+")
 _LICENSEE_NO_LICENSE = frozenset({"NOASSERTION", "NONE", "OTHER"})
 _SYNTHETIC_SUFFIX = re.compile(r"-[0-9a-f]{40}$")
 _SHOWN_ERRORS = 10
@@ -286,7 +286,7 @@ def _licensee_detections(match: Mapping[str, Any], path: str) -> list[evidence.D
     name = match.get("matched_license")
     if (
         not isinstance(name, str)
-        or not _SPDX_ID.match(name)
+        or not _SPDX_ID.fullmatch(name)
         or name.upper() in _LICENSEE_NO_LICENSE
         or name.startswith("LicenseRef-")
     ):

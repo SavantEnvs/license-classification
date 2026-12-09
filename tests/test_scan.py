@@ -173,14 +173,15 @@ def test_licensee_findings_name_spdx_ids_or_nothing() -> None:
             {"filename": "package.json", "matched_license": "NOASSERTION", "matcher": {"name": "npmbower", "confidence": 90}},
             {"filename": "COPYING", "matched_license": "NOASSERTION", "matcher": None},
             {"filename": "src/odd.c", "matched_license": "OTHER", "matcher": None},
+            {"filename": "src/mixed.c", "matched_license": "MIT\n", "matcher": None},
         ]
     )
-    files = [_file("LICENSE"), _file("package.json"), _file("COPYING"), _file("src/odd.c")]
+    files = [_file("LICENSE"), _file("package.json"), _file("COPYING"), _file("src/odd.c"), _file("src/mixed.c")]
     document = _build(_scancode(files), licensee)
     assert _detections(document, "LICENSE", scan.LICENSEE) == [
         {"kind": "license", "expression": "MIT", "scores": {"confidence": "98.25"}}
     ]
-    for path in ("package.json", "COPYING", "src/odd.c"):
+    for path in ("package.json", "COPYING", "src/odd.c", "src/mixed.c"):
         assert _detections(document, path, scan.LICENSEE) == []
     assert [t["name"] for t in document["tools"]] == ["licensee", "scancode-toolkit"]
 

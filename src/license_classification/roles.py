@@ -179,8 +179,8 @@ NESTED_LICENSE_REASON = (
 )
 
 _LICENSE_NAME = re.compile(
-    r"^(?:[a-z0-9.+]+[-_.])?(?:un)?(?:licen[cs]e|licen[cs]es|licensing|copying|copyright|copyrights|notice|patents)"
-    r"(?:[-_.][a-z0-9.+_-]+)?$"
+    r"(?:[a-z0-9.+]+[-_.])?(?:un)?(?:licen[cs]e|licen[cs]es|licensing|copying|copyright|copyrights|notice|patents)"
+    r"(?:[-_.][a-z0-9.+_-]+)?"
 )
 _LICENSE_DIRECTORIES = frozenset({"licenses", "licences", "license", "licence"})
 _CODE_EXTENSIONS = frozenset(
@@ -194,7 +194,7 @@ def is_license_file(path: str) -> bool:
     directory, name = posixpath.split(path.lower())
     if "." in name and name.rsplit(".", 1)[-1] in _CODE_EXTENSIONS:
         return False
-    return posixpath.basename(directory) in _LICENSE_DIRECTORIES or _LICENSE_NAME.match(name) is not None
+    return posixpath.basename(directory) in _LICENSE_DIRECTORIES or _LICENSE_NAME.fullmatch(name) is not None
 
 
 def _license_owner(path: str) -> str:
