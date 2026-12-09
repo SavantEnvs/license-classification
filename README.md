@@ -43,7 +43,8 @@ builds a container image with both scanners, pinned, and the data of the referen
 
 This example classifies [cJSON](https://github.com/DaveGamble/cJSON) with the **reference configs**, which ship with
 the tool and apply wherever no other config is installed ([Configuration](#configuration)): the **reference ruleset**,
-and a roles file that gives every file the role `project`. `fetch` downloads, once, archived copies of the data that
+a core config that recognizes the usual names of license files, and a roles file that gives every file the role
+`project`. `fetch` downloads, once, archived copies of the data that
 the ruleset consults:
 
 ```console
@@ -120,12 +121,19 @@ files are handled as [doc/evidence.md](doc/evidence.md#symbolic-links-and-licens
 A **role** says what part the code covered by a file plays: a GPL test helper does not make a library copyleft, but
 a compiled-in GPL library does. The roles are `project`, `vendored` (third-party code compiled or linked in),
 `build`, `test`, `docs`, `example`, `optional` (not needed by the program), `assets` (fonts, images, and other data),
-and `unclear`. The scan assigns them by location, with the rules of a **roles file**. The reference roles file has no
-rules, so every file is `project`. The **conventional roles file**, which ships with the tool, recognizes common
-names: `vendor/` or a git submodule gives `vendored`, and `tests/` gives `test`. Under it, a `contrib/` directory, or a
+and `unclear`. The scan assigns them by location, with the rules of a **roles file**: an ordered list of patterns in
+the format of a `.gitignore` file, such as `vendor/` or `*.png`, each with a role, where the last rule that matches a
+file gives its role. The reference roles file has no rules, so every file is `project`. The repository has an example
+to start from, [examples/roles/conventional.json](examples/roles/conventional.json), which recognizes common names:
+`vendor/` or a git submodule gives `vendored`, and `tests/` gives `test`. Under it, a `contrib/` directory, or a
 directory inside the project's code with its own license file, is `unclear`, since it may be a bundled copy of
-another project, and a file that no rule matches is `project`. [doc/evidence.md](doc/evidence.md#roles) lists every
-rule.
+another project, and a file that no rule matches is `project`. [doc/evidence.md](doc/evidence.md#roles) explains the
+rules, and [examples/roles/README.md](examples/roles/README.md) how to write your own.
+
+Which files are **license files**, such as `LICENSE`, `COPYING`, and `NOTICE`, is decided by the patterns of the
+**core config**, the config of the tool's own core. A license file is listed in the evidence even when no scanner
+recognizes its text, so a project whose license files have other names, in another language for instance, adds a
+pattern to its core config and needs no change to the code.
 
 ### Rulesets and their sources
 
@@ -171,8 +179,8 @@ The ruleset gives each role a treatment: `count`, `ignore`, or `undetermined`, w
 undetermined while any file has that role, until a reading gives the file another role. The reference ruleset counts
 `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and gives `unclear`
 the treatment `undetermined`. With the reference roles file, every file is `project`, so the result covers every
-license in the tree; with the conventional roles file, tests and build scripts drop out, and a nested license file
-needs a reader. The licenses of counted files are joined with `AND` and take the most restrictive class, since all of
+license in the tree; with the example roles file, tests and build scripts drop out, and a nested license file needs a
+reader. The licenses of counted files are joined with `AND` and take the most restrictive class, since all of
 them apply. A choice such as
 `MIT OR GPL-2.0-only` takes the least restrictive class, since the recipient may pick either.
 [doc/ruleset.md](doc/ruleset.md#combination) has an example and covers exceptions (`WITH`).
@@ -204,7 +212,7 @@ my-ruleset.json: valid
 ```
 
 The first command finds the reference ruleset with the Python that the package is installed into. A determination
-names its ruleset by name, version, digest, and the path it was found at, and cites any default it used.
+names its ruleset by name, version, and digest, and cites any default it used.
 
 ### Determinations and open items
 
@@ -221,11 +229,12 @@ role reading sets the role of a path. A declared reading states a license that t
 **declared** license in SPDX 3.0's terms, where the scanners missed it or could not read it. Readings are appended,
 never edited.
 
-[zlib](https://github.com/madler/zlib) 1.3.1, scanned with the conventional roles file, is undetermined under the
-reference ruleset:
+[zlib](https://github.com/madler/zlib) 1.3.1, scanned with the example roles file from a checkout of this repository,
+is undetermined under the reference ruleset:
 
 ```console
-$ ROLES=$(python -c 'import importlib.resources as r; print(r.files("license_classification") / "configs/roles/conventional.json")')
+$ git clone --quiet --branch=initial-implementation https://github.com/SavantEnvs/license-classification
+$ ROLES=license-classification/examples/roles/conventional.json
 $ git clone --quiet https://github.com/madler/zlib
 $ git -C zlib checkout --quiet v1.3.1
 $ license-classification scan --roles="$ROLES" --commit="$(git -C zlib rev-parse HEAD)" --output=zlib.evidence.json zlib
@@ -307,11 +316,13 @@ Only `fetch` uses the network. [doc/cli.md](doc/cli.md) gives every option, the 
 
 ## Configuration
 
-Each component reads its own config file: the ruleset reads `ruleset.json`, the role assignment of `scan` reads
-`roles.json`, and the two scanners read `scancode.json` and `licensee.json`. A command takes each file from its option
-(`--ruleset`, `--roles`, `--scancode`, or `--licensee`), else from `~/.config/license-classification/`, else from
-`/etc/xdg/license-classification/`, else from the reference configs inside the package. The evidence keeps a copy of
-each config the scan used, and the determination records which ruleset it applied, so a default never goes unseen.
+Each component reads its own config file: the ruleset reads `ruleset.json`, the tool's own core reads `core.json`, the
+role assignment of `scan` reads `roles.json`, and the two scanners read `scancode.json` and `licensee.json`. A command
+takes each file from its option (`--ruleset`, `--core`, `--roles`, `--scancode`, or `--licensee`), else from
+`~/.config/license-classification/`, else from `/etc/xdg/license-classification/`, else from the reference configs
+inside the package. The evidence keeps a copy of each config the scan used, and the determination records the name,
+version, and digest of the ruleset it applied, so a default never goes unseen. Both record a config by its content,
+not by where it was found, so a scan in the container image and one on a host give the same bytes.
 `license-classification config` shows which files a command would use. [doc/cli.md](doc/cli.md#configuration) gives
 the details.
 

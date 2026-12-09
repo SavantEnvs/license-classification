@@ -26,9 +26,9 @@ precisely how a ruleset is validated and applied.
 | `combination` | How answers give classes, and how classes combine. |
 | `defaults` | The owner's answers where no authority answers. |
 
-A determination records the ruleset's name, its version, the SHA-256 digest of its canonical form, and the path and
-origin at which the ruleset was found, so any change to a ruleset, even one that leaves its version alone, shows in
-the determinations it produces, and so does a ruleset picked up from a default location.
+A determination records the ruleset's name, its version, and the SHA-256 digest of its canonical form, so any change
+to a ruleset, even one that leaves its version alone, shows in the determinations it produces, and so does a ruleset
+picked up from a default location.
 
 ## Sources
 
@@ -206,10 +206,10 @@ These are the reference ruleset's treatments:
 The roles themselves come from the evidence: the scan assigns them with a roles file, and role readings replace them
 ([evidence.md](evidence.md#roles)). What the treatments mean for a project therefore depends on the roles file it was
 scanned with. Under the reference roles file, which has no rules, every file is `project`, so the concluded license
-covers every license in the tree and its class is the most restrictive among them, and no file is ever `unclear`.
-Under the conventional roles file, tests and build scripts drop out, and a directory inside the project's code that
-holds its own license file is `unclear`, which leaves the determination undetermined until someone records role
-readings for it.
+covers every license in the tree and its class is the most restrictive among them, and no file is ever `unclear`. Under
+the example roles file `examples/roles/conventional.json`, tests and build scripts drop out, and a directory inside the
+project's code that holds its own license file is `unclear`, which leaves the determination undetermined until someone
+records role readings for it.
 
 ## Defaults
 

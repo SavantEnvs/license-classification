@@ -7,46 +7,49 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 
 | Command | What it does |
 | --- | --- |
-| `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree, by default to `license-evidence.json`. |
+| `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--core=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree, by default to `license-evidence.json`. |
 | `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
 | `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader and which open items of the determination under the ruleset a reading can settle. |
 | `review EVIDENCE --add-reading=FILE [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given. |
-| `validate [--ruleset=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
+| `validate [--ruleset=FILE] [--core=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
 | `fetch [--ruleset=FILE]` | Downloads the data of the ruleset's sources that no local copy holds, checking each file against its pinned SHA-256 digest. |
-| `config [--ruleset=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Prints where each config file and the source data are found. |
+| `config [--ruleset=FILE] [--core=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Prints where each config file and the source data are found. |
 
 ## Configuration
 
-Each component reads its own config file: the ruleset reads `ruleset.json`, the role assignment of `scan` reads
-`roles.json`, ScanCode Toolkit reads `scancode.json`, and licensee reads `licensee.json`. Each file is found at the
-first of these locations where it exists:
+Each component reads its own config file: the ruleset reads `ruleset.json`, the tool's own core reads `core.json`,
+which decides which files are license files, the role assignment of `scan` reads `roles.json`, ScanCode Toolkit reads
+`scancode.json`, and licensee reads `licensee.json`. Each file is found at the first of these locations where it
+exists:
 
-1. the path given by the option `--ruleset`, `--roles`, `--scancode`, or `--licensee`;
+1. the path given by the option `--ruleset`, `--core`, `--roles`, `--scancode`, or `--licensee`;
 2. `~/.config/license-classification/`, or `$XDG_CONFIG_HOME/license-classification/` when that variable is set;
 3. `license-classification/` under each directory of `$XDG_CONFIG_DIRS`, which is `/etc/xdg` unless set;
 4. the reference configs inside the installed package, in `license_classification/configs/`.
 
 A file found at a location is used even when it is invalid: the command then fails with status 1 instead of falling
-back to the next location, and so does an option that names a missing file. The evidence keeps a copy of the roles
-file and of each scanning tool's config, with its path and digest, and the determination records the ruleset's path
-and digest, so a config taken from a default location always shows in the result.
+back to the next location, and so does an option that names a missing file. The evidence keeps a copy of the core
+config, of the roles file, and of each scanning tool's config, and the determination records the ruleset's name,
+version, and digest, so a config taken from a default location always shows in the result. Both record a config by
+its content, never by the path at which it was found, so the same configs give the same bytes on every machine.
 [specification.md](specification.md#11-configuration) gives every member of each file and the exact rules.
 
-The reference configs are the reference ruleset, a roles file with no rules, which makes every file `project`,
-`scancode.json` with a minimum license score of 0 and a timeout of 600 seconds per file, and `licensee.json` with a
-confidence threshold of 70. A second roles file, the conventional one, assigns roles by the names that projects
-conventionally use, such as `vendor/` and `tests/` ([evidence.md](evidence.md#roles)). It is
-`license_classification/configs/roles/conventional.json` in the package and
-`/usr/share/license-classification/roles/conventional.json` in the image. To use it, give it with `--roles`, or copy
-it to `~/.config/license-classification/roles.json`.
+The reference configs are the reference ruleset; a core config whose patterns match the conventional names of license
+files, such as `LICENSE`, `COPYING`, and `NOTICE`, and leave out source files such as `license.py`; a roles file with
+no rules, which makes every file `project`; `scancode.json` with a minimum license score of 0 and a timeout of 600
+seconds per file; and `licensee.json` with a confidence threshold of 70. No other roles file ships with the tool. The
+repository has an example, `examples/roles/conventional.json`, which assigns roles by the names that projects
+conventionally use, such as `vendor/` and `tests/` ([evidence.md](evidence.md#roles)). To use it, copy it from a
+checkout of the repository, and give it with `--roles` or install it as `~/.config/license-classification/roles.json`.
 
-`config` shows what a command would use, with the origin of each file in parentheses: `option`, `user`, `system`, or
-`package`. Its last lines are the places the source data is read from, in order: the cache and then the data
-directories. In the image:
+`config` shows where each file a command would use is, with the step that found it in parentheses: `option`, `user`,
+`system`, or `package`. Its last lines are the places the source data is read from, in order: the cache and then the
+data directories. In the image:
 
 ```console
 $ license-classification config
 ruleset: /etc/xdg/license-classification/ruleset.json (system)
+core: /etc/xdg/license-classification/core.json (system)
 roles: /etc/xdg/license-classification/roles.json (system)
 scancode: /etc/xdg/license-classification/scancode.json (system)
 licensee: /etc/xdg/license-classification/licensee.json (system)
@@ -97,8 +100,7 @@ that do not go together, such as `review --add-reading` with `--json`.
 ## The image
 
 The image `ghcr.io/savantenvs/license-classification:<version>` contains the tool, ScanCode Toolkit, licensee, the
-reference configs in `/etc/xdg/license-classification/`, the conventional roles file at
-`/usr/share/license-classification/roles/conventional.json`, and the data of the reference ruleset's sources in
+reference configs in `/etc/xdg/license-classification/`, and the data of the reference ruleset's sources in
 `/usr/share/license-classification/sources`, a data directory, so `scan` and `determine` with the reference ruleset
 run in it without network access. The data's
 notices and attributions are at `/usr/share/doc/license-classification/reference.NOTICE`. Its entry
@@ -116,11 +118,9 @@ $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD"
 ```
 
 A scan in the image and a scan on a host with the same versions of license-classification and of the scanning tools,
-and with the same configs, write the same evidence with the same digest. They differ only in the recorded paths and
-origins of the configs, such as `/etc/xdg/license-classification/roles.json` in the image and the package's copy on
-the host, which the digest leaves out. The determinations likewise differ only in the path and origin of the
-ruleset. To build the image from a clone, run
-`docker build -t license-classification .`.
+and with configs of the same content, write byte-identical evidence, although the image finds its reference configs
+under `/etc/xdg/license-classification/` and the host finds them inside the package. The determinations are likewise
+byte-identical. To build the image from a clone, run `docker build -t license-classification .`.
 
 ## The GitHub Action
 
@@ -162,16 +162,18 @@ inputs, none of them required:
 | `commit` | `${{ github.sha }}` | The commit the tree is checked out at. |
 | `repository` | the URL of the workflow's repository | The repository recorded in the evidence. |
 | `ruleset` | the image's reference ruleset | The path of the ruleset file to apply, relative to the workspace. |
-| `roles` | the image's reference roles file | The path of the roles file for the scan, relative to the workspace, or `/usr/share/license-classification/roles/conventional.json` for the conventional one. |
+| `core` | the image's reference `core.json` | The path of the core config for the scan, relative to the workspace. |
+| `roles` | the image's reference roles file | The path of the roles file for the scan, relative to the workspace. |
 | `scancode` | the image's reference `scancode.json` | The path of ScanCode Toolkit's config, relative to the workspace. |
 | `licensee` | the image's reference `licensee.json` | The path of licensee's config, relative to the workspace. |
 | `evidence` | `license-evidence.json` | Where to write the evidence, relative to the workspace. |
 | `determination` | `license-determination.json` | Where to write the determination, relative to the workspace. |
 | `image` | `ghcr.io/savantenvs/license-classification:0.1.0` | The image to run. |
 
-Every path must stay inside the workspace, except a config path under `/usr/share/license-classification/`, which
-names a file of the image. The tree must be a clean checkout, so the action runs before any step that
-builds in it or writes into it, and a config file must not lie inside the scanned tree unless it is committed there.
+Every path must stay inside the workspace. The tree must be a clean checkout, so the action runs before any step that
+builds in it or writes into it, and a config file must not lie inside the scanned tree unless it is committed there. To scan with roles by
+convention, commit a copy of `examples/roles/conventional.json` of this repository to your own, for example as
+`.github/license-roles.json`, and give it as `roles: source/.github/license-roles.json`.
 
 The action sets five outputs. `evidence` and `determination` are the absolute paths of the two files. `status` is
 `determined` or `undetermined`. `expression` and `class` are the concluded SPDX license expression and class, and

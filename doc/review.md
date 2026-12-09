@@ -10,8 +10,8 @@ or `/etc/xdg/license-classification/`, so the reference configs apply unless an 
 
 ## The fixture
 
-The fixture is a tree of a few files, chosen so that each kind of rule of the conventional roles file and each kind of
-open item appears once:
+The fixture is a tree of a few files, chosen so that each kind of rule of the example roles file
+`examples/roles/conventional.json` and each kind of open item appears once:
 
 | Path | Content |
 | --- | --- |
@@ -37,17 +37,17 @@ $ git -C tiny remote add origin https://github.com/example/tiny.git
 
 ## The scan
 
-The reference roles file has no rules and would make every file `project`. This walk-through scans with the
-conventional roles file instead, which assigns roles by the names of directories and files:
+The reference roles file has no rules and would make every file `project`. This walk-through scans with the example
+roles file of the repository instead, which assigns roles by the names of directories and files:
 
 ```console
-$ ROLES=../license-classification/src/license_classification/configs/roles/conventional.json
+$ ROLES=../license-classification/examples/roles/conventional.json
 $ license-classification scan --roles="$ROLES" --commit="$(git -C tiny rev-parse HEAD)" --output=tiny.evidence.json tiny
 tiny.evidence.json: 8 files, 9 findings
 ```
 
-The evidence records a copy of the roles file in `roles_file`, with its path and digest, and a copy of each scanning
-tool's config.
+The evidence records a copy of the roles file in `roles_file`, with its digest, and likewise a copy of the core config
+and of each scanning tool's config.
 
 The scan records eight license-relevant files. `docs/guide.md` holds no license text, so it is not among them, and
 neither are `src/minizip/unzip.c` and `vendor/bsdlib/lib.c`, which carry no license notice of their own. The roles
@@ -63,7 +63,7 @@ as unknown texts, by the SHA-256 digest of the text.
 ## The first determination
 
 With no ruleset configured, `determine` applies the reference ruleset from the package, and the determination
-records its path with the origin `package`:
+records its name, version, and digest:
 
 ```console
 $ license-classification determine --output=tiny.reference.json tiny.evidence.json
@@ -257,15 +257,15 @@ defaults that answered it:
 
 Both determinations cite the same evidence digest, and each names its own ruleset by digest. Another owner could
 answer the same question differently, or leave it open, without anyone scanning the project again. Running either
-`determine` command a second time writes the same bytes. In the image, with the directory mounted at the same path,
-the `acme` determination is again the same, while the reference determination differs in the ruleset's `path` and
-`origin` alone, because the image finds the reference ruleset under `/etc/xdg/license-classification/`.
+`determine` command a second time, on this machine or in the image, writes the same bytes, although the image finds the
+reference ruleset under `/etc/xdg/license-classification/` and this machine finds it inside the package.
 
 ## zlib: a mention that reads as a license
 
-The README stops with zlib 1.3.1, scanned with the conventional roles file, determined as strong copyleft under
-`my-ruleset.json`, the reference ruleset with two defaults that classify `LicenseRef-scancode-warranty-disclaimer`. The evidence already holds the reading `r1`, which
-records `contrib/` as `optional`. That result is wrong: zlib is under the zlib license, which is permissive.
+The README stops with zlib 1.3.1, scanned with the example roles file, determined as strong copyleft under
+`my-ruleset.json`, the reference ruleset with two defaults that classify `LicenseRef-scancode-warranty-disclaimer`. The
+evidence already holds the reading `r1`, which records `contrib/` as `optional`. That result is wrong: zlib is under the
+zlib license, which is permissive.
 
 The determination's list of licenses shows where each license comes from; this prints each license, its class, and
 up to three of its files:

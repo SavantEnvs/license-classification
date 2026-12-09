@@ -1,17 +1,17 @@
 # The determination
 
-A determination is the result of applying one ruleset to one license evidence document. `determine` computes it; it is
-never edited, and it can always be computed again. The same evidence and the same ruleset, found at the same path,
-always give a byte-identical determination, because both inputs are identified by digest and the output is written in
-canonical form. Its schema is `src/license_classification/schemas/determination.schema.json`. This document explains
-each field; [specification.md](specification.md) defines how each is computed and the canonical form of the bytes.
+A determination is the result of applying one ruleset to one license evidence document. `determine` computes it; it
+is never edited, and it can always be computed again. The same evidence and the same ruleset always give a
+byte-identical determination, because both inputs are identified by digest and the output is written in canonical
+form. Its schema is `src/license_classification/schemas/determination.schema.json`. This document explains each
+field; [specification.md](specification.md) defines how each is computed and the canonical form of the bytes.
 
 ## The top level
 
 | Field | Meaning |
 | --- | --- |
 | `schema_version` | The version of the determination format, currently 1. |
-| `ruleset` | The ruleset applied: its `name`, `version`, the SHA-256 digest of its canonical form, and the `path` and `origin` where it was found. |
+| `ruleset` | The ruleset applied: its `name`, `version`, and the SHA-256 digest of its canonical form. |
 | `evidence` | The evidence it was applied to: the SHA-256 digest of its canonical form and its `snapshot`. |
 | `licenses` | The answers and class of each license and unknown text found in the counted roles. |
 | `roles` | For each role, the ruleset's treatment of it and which paths have it. |
@@ -21,25 +21,20 @@ each field; [specification.md](specification.md) defines how each is computed an
 
 ## The ruleset
 
-`ruleset` identifies the ruleset by its name, version, and digest, and says where it was found, so that a ruleset
-taken from a default location is never invisible. `origin` is `option` for a ruleset given with `--ruleset`, `user` for
-one found under `~/.config/license-classification/`, `system` for one found under a directory of `$XDG_CONFIG_DIRS`,
-such as `/etc/xdg/license-classification/` in the image, and `package` for the reference ruleset inside the installed
-package:
+`ruleset` identifies the ruleset by its name, version, and digest, so that a ruleset taken from a default location is
+never invisible: the digest pins its content, whichever file it was read from.
 
 ```json
 "ruleset": {
   "name": "reference",
-  "origin": "system",
-  "path": "/etc/xdg/license-classification/ruleset.json",
   "sha256": "c737706995f5895469803a01baef504bb4221a5c97cc64b1a82be4adc0b573c6",
   "version": "1.0.0"
 }
 ```
 
-The path and the origin are the only part of a determination that depends on anything but the evidence and the
-ruleset: determinations of the same evidence under the same ruleset found at two places differ in these two members
-alone.
+The determination does not record where the ruleset's file was found, so it depends on nothing but the evidence and
+the ruleset. `license-classification config` shows which file a command would read on a given machine
+([cli.md](cli.md#configuration)).
 
 ## Licenses
 
@@ -159,7 +154,7 @@ A license that is not open source is asked what kind of license it is instead of
 role, `count`, `ignore`, or `undetermined`, and `settled_by` maps each path that has the role to where the role came
 from: the scan, with its reason, or a role reading, by id. A path's role here is its final role, after readings, so a
 path that a reading moved from `unclear` to `vendored` is listed under `vendored`. This entry is from evidence scanned
-with the conventional roles file:
+with the example roles file `examples/roles/conventional.json`:
 
 ```json
 "vendored": {
@@ -167,7 +162,7 @@ with the conventional roles file:
   "settled_by": {
     "lib/zstd/LICENSE": {"kind": "scan", "reason": "under lib/zstd/, a git submodule declared in .gitmodules"},
     "src/minizip/LICENSE": {"kind": "reading", "reading": "r1"},
-    "vendor/bsdlib/LICENSE": {"kind": "scan", "reason": "under vendor/, which matches 'vendor': a directory of third-party code"}
+    "vendor/bsdlib/LICENSE": {"kind": "scan", "reason": "under vendor/, which matches 'vendor/': a directory of third-party code"}
   }
 }
 ```
