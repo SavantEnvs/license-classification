@@ -194,8 +194,9 @@ WITH Y` is thus answered by the sources' entries for the pair, then a default on
 then a default on `X`. A default on `X WITH Y` is checked only against the entries for the pair. For example, a default
 that makes `GPL-2.0-or-later WITH Classpath-exception-2.0` weak copyleft passes validation under the reference ruleset,
 because no copyleft source lists that pair, and it decides before the base walk reaches the Blue Oak Council's strong
-for `GPL-2.0-or-later`. A default on a pair is consulted only if the ruleset has a `pair` walk, and a default on `X`
-answers for `X WITH Y` only if the ruleset has a `base` walk.
+for `GPL-2.0-or-later`. A default on `X WITH Y` is invalid in a ruleset without a `pair` walk, since nothing would ever
+consult it. A default on `X` stays valid without a `base` walk, because `X` can also be found on its own, but it then
+answers only for `X`.
 
 ## Validation
 
@@ -208,6 +209,11 @@ answers for `X WITH Y` only if the ruleset has a `base` walk.
 - every class that a class rule gives is in the ranking;
 - default ids are unique, no two defaults answer the same question for the same subject, each answer is one of the
   question's answers, and each license a default names is a valid SPDX expression;
+- every default can be consulted: none names a license exception on its own, such as `Classpath-exception-2.0`, since
+  an exception is a clause added to a license and no question is asked about it, and none names `X WITH Y` unless
+  `walks` has a `pair` walk. An identifier is an exception when the ruleset's SPDX License List data lists it as one,
+  or, for a `LicenseRef-scancode-` name, when its ScanCode LicenseDB data marks it as one. A ruleset with neither
+  source cannot tell an exception from a license, so it does not reject such a default;
 - no default on a license covers what an authority answers for that same license, which needs the ruleset's source
   data in the cache.
 
