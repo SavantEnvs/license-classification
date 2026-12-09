@@ -211,28 +211,14 @@ class TextSubject:
         return {"text_sha256": self.text_sha256}
 
 
-@dataclass(frozen=True)
-class PathSubject:
-    """A default's subject: a location in one repository, for the role of the code there."""
-
-    repository: str
-    path: str
-
-    def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {"repository": self.repository, "path": self.path}
-
-
-Subject: TypeAlias = LicenseSubject | TextSubject | PathSubject
+Subject: TypeAlias = LicenseSubject | TextSubject
 
 
 def subject_from_json(data: Mapping[str, Any]) -> Subject:
     """Build a default's subject from a schema-valid JSON form."""
     if "license" in data:
         return LicenseSubject(license=data["license"])
-    if "text_sha256" in data:
-        return TextSubject(text_sha256=data["text_sha256"])
-    return PathSubject(repository=data["repository"], path=data["path"])
+    return TextSubject(text_sha256=data["text_sha256"])
 
 
 @dataclass(frozen=True)
@@ -412,8 +398,6 @@ def _default_problems(ruleset: Ruleset) -> list[str]:
         if (default.applies_to, default.question) in subjects:
             found.append(f"{where}: a second answer to {default.question!r} for the same subject")
         subjects.add((default.applies_to, default.question))
-        if isinstance(default.applies_to, PathSubject):
-            continue
         authority = ruleset.authorities.get(default.question)
         if authority is None:
             found.append(f"{where}: unknown question {default.question!r}")

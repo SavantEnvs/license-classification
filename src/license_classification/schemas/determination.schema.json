@@ -216,7 +216,7 @@
       "type": "object"
     },
     "role_settlement": {
-      "description": "Where a path's role came from: the scan, with its reason; a role reading; or a ruleset default, with its reference.",
+      "description": "Where a path's role came from: the scan, with its reason, or a role reading.",
       "oneOf": [
         {
           "additionalProperties": false,
@@ -249,28 +249,6 @@
           "required": [
             "kind",
             "reading"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "default": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "kind": {
-              "const": "default"
-            },
-            "reference": {
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "kind",
-            "default",
-            "reference"
           ],
           "type": "object"
         }

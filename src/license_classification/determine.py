@@ -51,39 +51,16 @@ class _Items:
         return key
 
 
-def _roles(evidence: ev.Evidence, ruleset: rs.Ruleset) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
-    """Return the role of every file and where it came from: the scan, replaced by role readings, with unclear roles
-    answered by defaults."""
-    defaults = [
-        d
-        for d in ruleset.defaults
-        if isinstance(d.applies_to, rs.PathSubject) and d.applies_to.repository == evidence.snapshot.repository
-    ]
+def _roles(evidence: ev.Evidence) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
+    """Return the role of every file and where it came from: the scan, replaced by role readings."""
     roles: dict[str, tuple[ev.Role, dt.RoleSettlement]] = {}
     for file in evidence.files:
-        role: ev.Role = file.role
-        settlement: dt.RoleSettlement = dt.ScanRole(file.role_reason)
         reading = ev.role_reading(evidence.readings, file.path)
-        if reading is not None:
-            role, settlement = reading.role, dt.ReadingRole(reading.id)
-        if role == "unclear":
-            settled = [
-                (len(d.applies_to.path), d)
-                for d in defaults
-                if isinstance(d.applies_to, rs.PathSubject) and ev.covers(d.applies_to.path, file.path)
-            ]
-            if settled:
-                chosen = max(settled, key=lambda entry: entry[0])[1]
-                role, settlement = _role(chosen.answer), dt.DefaultRole(chosen.id, chosen.reference)
-        roles[file.path] = (role, settlement)
+        if reading is None:
+            roles[file.path] = (file.role, dt.ScanRole(file.role_reason))
+        else:
+            roles[file.path] = (reading.role, dt.ReadingRole(reading.id))
     return roles
-
-
-def _role(answer: str) -> ev.Role:
-    for role in ev.ROLES:
-        if role == answer:
-            return role
-    raise ValueError(f"{answer!r} is not a role")
 
 
 @dataclass(frozen=True)
@@ -329,7 +306,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
     """Apply a ruleset to license evidence, with the ruleset's source data read through an index."""
     combination = ruleset.combination
     items = _Items()
-    roles = _roles(evidence, ruleset)
+    roles = _roles(evidence)
     contents = file_contents(evidence)
     blockers: set[OpenKey] = set()
 

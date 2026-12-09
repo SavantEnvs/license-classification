@@ -47,7 +47,7 @@ INVALID_PATHS = [
 ]
 
 
-@pytest.mark.parametrize("name", schema.SCHEMA_NAMES)
+@pytest.mark.parametrize("name", [n for n in schema.SCHEMA_NAMES if "path" in schema.schema(n)["$defs"]])
 def test_path_pattern_follows_the_path_rule_across_newlines(name: schema.SchemaName) -> None:
     validator = Draft202012Validator(schema.schema(name)["$defs"]["path"])
 
@@ -270,7 +270,6 @@ def test_evidence_read_reports_inconsistency(tmp_path: Path) -> None:
 
 RULESET_INVALID: dict[str, Mutation] = {
     "unknown combining algorithm": _set("authorities/copyleft/combining", "deny-overrides"),
-    "question named role": lambda d: d["authorities"].update({"role": d["authorities"]["copyleft"]}),
     "prompt without subject": _set("authorities/copyleft/prompt", "How strong is the copyleft?"),
     "and algorithm": _set("combination/and", "stricter"),
     "exception rule instead of walks": lambda d: d["combination"].update({"exceptions": {"rule": "per_pair", "reason": "r"}}),
@@ -279,10 +278,8 @@ RULESET_INVALID: dict[str, Mutation] = {
     "repeated exception walk": _set("combination/exceptions/walks", ["pair", "pair"]),
     "source without files": _set("sources/spdx/files", []),
     "plain http url": _set("sources/spdx/files/0/url", "http://example.org/x"),
-    "role default on a license question": _set("defaults/1/question", "copyleft"),
-    "role default with a non-role answer": _set("defaults/1/answer", "weak"),
-    "license default on the role question": lambda d: d["defaults"].append(
-        helpers.license_default("MIT", "role", "project")
+    "default on a location": _set(
+        "defaults/1/applies_to", {"repository": "https://github.com/example/project", "path": "vendor/codec"}
     ),
     "default on an invented LicenseRef": lambda d: d["defaults"].append(
         helpers.license_default("LicenseRef-judged-custom")

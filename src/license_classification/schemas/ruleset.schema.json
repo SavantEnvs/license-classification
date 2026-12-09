@@ -23,9 +23,6 @@
           },
           "description": "The question is asked only when every named question has one of the listed answers.",
           "propertyNames": {
-            "not": {
-              "const": "role"
-            },
             "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
             "type": "string"
           },
@@ -88,9 +85,6 @@
                 },
                 "description": "Each named question must have one of the listed answers.",
                 "propertyNames": {
-                  "not": {
-                    "const": "role"
-                  },
                   "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
                   "type": "string"
                 },
@@ -170,24 +164,6 @@
     },
     "default": {
       "additionalProperties": false,
-      "else": {
-        "properties": {
-          "question": {
-            "not": {
-              "const": "role"
-            }
-          }
-        }
-      },
-      "if": {
-        "properties": {
-          "applies_to": {
-            "required": [
-              "path"
-            ]
-          }
-        }
-      },
       "properties": {
         "answer": {
           "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
@@ -220,24 +196,6 @@
                 "text_sha256"
               ],
               "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "description": "A location in one repository, for the role of the code there.",
-              "properties": {
-                "path": {
-                  "$ref": "#/$defs/path"
-                },
-                "repository": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "repository",
-                "path"
-              ],
-              "type": "object"
             }
           ]
         },
@@ -267,16 +225,6 @@
         "reason",
         "reference"
       ],
-      "then": {
-        "properties": {
-          "answer": {
-            "$ref": "#/$defs/role"
-          },
-          "question": {
-            "const": "role"
-          }
-        }
-      },
       "type": "object"
     },
     "license": {
@@ -287,12 +235,6 @@
     "name": {
       "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
       "pattern": "^[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
-      "type": "string"
-    },
-    "path": {
-      "description": "A relative POSIX path inside the snapshot, without '.' or '..' segments.",
-      "minLength": 1,
-      "pattern": "^(?!/)(?![\\s\\S]*//)(?![\\s\\S]*/(?![\\s\\S]))(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|(?![\\s\\S])))[^\\u0000]+(?![\\s\\S])",
       "type": "string"
     },
     "role": {
@@ -423,9 +365,6 @@
       "description": "The questions asked of each license, by name, with their answers and the sources that answer them.",
       "minProperties": 1,
       "propertyNames": {
-        "not": {
-          "const": "role"
-        },
         "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
         "type": "string"
       },

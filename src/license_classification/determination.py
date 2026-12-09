@@ -213,28 +213,14 @@ class ReadingRole:
         return {"kind": "reading", "reading": self.reading}
 
 
-@dataclass(frozen=True)
-class DefaultRole:
-    """A role given by a ruleset default, with the reference where the ruleset's owner stated it."""
-
-    default: str
-    reference: str
-
-    def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {"kind": "default", "default": self.default, "reference": self.reference}
-
-
-RoleSettlement: TypeAlias = ScanRole | ReadingRole | DefaultRole
+RoleSettlement: TypeAlias = ScanRole | ReadingRole
 
 
 def role_settlement_from_json(data: Mapping[str, Any]) -> RoleSettlement:
     """Build a role settlement from a schema-valid JSON form."""
     if data["kind"] == "scan":
         return ScanRole(reason=data["reason"])
-    if data["kind"] == "reading":
-        return ReadingRole(reading=data["reading"])
-    return DefaultRole(default=data["default"], reference=data["reference"])
+    return ReadingRole(reading=data["reading"])
 
 
 @dataclass(frozen=True)

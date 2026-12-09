@@ -402,19 +402,12 @@ CASES: dict[str, Case] = {
         open_items=[("role", "third_party/LICENSE", "role")],
         check=_settled({"third_party/LICENSE": ("unclear", {"kind": "scan", "reason": "from its location"})}),
     ),
-    "a role default settles an unclear role": Case(
-        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
-        edit=with_defaults(default({"repository": REPOSITORY, "path": "third_party"}, "role", "vendored")),
-        concluded=("strong", "GPL-2.0-only AND MIT"),
-        check=_settled(
-            {"third_party/LICENSE": ("vendored", {"kind": "default", "default": "d1", "reference": "contract clause d1"})}
-        ),
-    ),
-    "a role default for another repository does not apply": Case(
-        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
-        edit=with_defaults(default({"repository": "https://example.org/other", "path": "third_party"}, "role", "build")),
+    "a role reading of unclear is an open item": Case(
+        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("vendored", ["GPL-2.0-only"])},
+        readings=[reading("r1", "role", "2026-12-01", ["third_party/LICENSE"], path="third_party", role="unclear")],
         concluded=(None, None),
         open_items=[("role", "third_party/LICENSE", "role")],
+        check=_settled({"third_party/LICENSE": ("unclear", {"kind": "reading", "reading": "r1"})}),
     ),
     "an unknown text is an open item": Case(
         files={"LICENSE": ("project", ["MIT"]), "vendor/codec/LICENSE": ("vendored", [unknown(TEXT)])},
