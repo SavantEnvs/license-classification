@@ -38,6 +38,10 @@ _SHOWN_ERRORS = 10
 ReadBytes = Callable[[str], bytes]
 
 
+class ScannerDefect(Exception):
+    """Evidence that the scan produced but that fails the evidence schema or its consistency checks."""
+
+
 class ScanError(Exception):
     """A scanning tool that is missing, failed, or reported something the evidence cannot record."""
 
@@ -366,8 +370,7 @@ def scan(source: Path, commit: str, repository: str | None, processes: int | Non
         print("licensee is not on PATH, so only ScanCode Toolkit scanned the tree", file=sys.stderr)
     result = build_evidence(snapshot, scancode, licensee, tree.submodules(source), _reader(source))
     document = result.to_json()
-    schema.check("license-evidence", document, "the scanned evidence")
-    problems = evidence.consistency_problems(document)
+    problems = schema.problems("license-evidence", document) or evidence.consistency_problems(document)
     if problems:
-        raise schema.DocumentError("the scanned evidence", problems)
+        raise ScannerDefect("the evidence the scan produced fails its own checks: " + "; ".join(problems))
     return result

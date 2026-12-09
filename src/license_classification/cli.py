@@ -14,6 +14,7 @@ from license_classification import ruleset as rs
 EXIT_OK = 0
 EXIT_INVALID = 1
 EXIT_UNAVAILABLE = 2
+EXIT_INTERNAL = 3
 
 
 def _scan(args: argparse.Namespace) -> int:
@@ -23,9 +24,12 @@ def _scan(args: argparse.Namespace) -> int:
     except tree.TreeError as error:
         print(f"license-classification scan: {error}", file=sys.stderr)
         return EXIT_INVALID
-    except (scan.ScanError, schema.DocumentError) as error:
+    except (scan.ScanError, tree.GitUnavailable) as error:
         print(f"license-classification scan: {error}", file=sys.stderr)
         return EXIT_UNAVAILABLE
+    except scan.ScannerDefect as error:
+        print(f"license-classification scan: internal error: {error}", file=sys.stderr)
+        return EXIT_INTERNAL
     output: Path = args.output
     result.write(output)
     print(f"{output}: {len(result.files)} files, {len(result.findings)} findings")

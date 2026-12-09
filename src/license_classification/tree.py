@@ -18,13 +18,20 @@ class TreeError(Exception):
     """A source tree that cannot be identified as the snapshot it is claimed to be."""
 
 
+class GitUnavailable(Exception):
+    """git is not installed or not on PATH."""
+
+
+_NO_GIT = "git is not installed or not on PATH"
+
+
 def _git(args: Sequence[str], cwd: Path, env: Mapping[str, str] | None = None) -> str:
     try:
         completed = subprocess.run(
             ["git", *args], cwd=cwd, env=env, capture_output=True, check=False, text=True, encoding="utf-8"
         )
     except FileNotFoundError:
-        raise TreeError("git is not installed or not on PATH") from None
+        raise GitUnavailable(_NO_GIT) from None
     if completed.returncode != 0:
         message = completed.stderr.strip() or f"exit status {completed.returncode}"
         raise TreeError(f"git {' '.join(args)} failed in {cwd}: {message}")
@@ -123,13 +130,16 @@ def submodules(tree: Path) -> list[str]:
     if not gitmodules.is_file():
         return []
     env = _isolated_environment()
-    completed = subprocess.run(
-        ["git", "config", "--file", str(gitmodules.resolve()), "--null", "--get-regexp", r"^submodule\..*\.path$"],
-        cwd=tree,
-        env=env,
-        capture_output=True,
-        check=False,
-    )
+    try:
+        completed = subprocess.run(
+            ["git", "config", "--file", str(gitmodules.resolve()), "--null", "--get-regexp", r"^submodule\..*\.path$"],
+            cwd=tree,
+            env=env,
+            capture_output=True,
+            check=False,
+        )
+    except FileNotFoundError:
+        raise GitUnavailable(_NO_GIT) from None
     if completed.returncode not in (0, 1):
         raise TreeError(f"{gitmodules} cannot be read: {completed.stderr.decode('utf-8', 'replace').strip()}")
     paths: list[str] = []
