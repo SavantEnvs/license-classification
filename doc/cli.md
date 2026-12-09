@@ -54,7 +54,8 @@ that do not go together, such as `review --add-reading` with `--json`.
 
 The image `ghcr.io/savantenvs/license-classification:<version>` contains the tool, ScanCode Toolkit, licensee, the
 reference ruleset at `/usr/share/license-classification/rulesets/reference.json`, and the data of the reference
-ruleset's sources, so `scan` and `determine` with the reference ruleset run in it without network access. Its entry
+ruleset's sources, so `scan` and `determine` with the reference ruleset run in it without network access. The data's
+notices and attributions are at `/usr/share/doc/license-classification/reference.NOTICE`. Its entry
 point is `license-classification`. Run it as the user who owns the checkout, because git refuses to read a repository
 that another user owns, and mount the working directory at the same path:
 

@@ -1,10 +1,13 @@
 Third-party data used by the reference ruleset
 
 The reference ruleset reads the data files listed below. license-classification
-downloads them into its cache, reads from each only the value it gives for a
-license, and does not redistribute them unless an image or package built from
-it carries that cache. Whoever redistributes the cached files must keep the
-notices that follow.
+downloads them into its cache and reads from each only the value it gives for a
+license. The source repository and the Python package contain none of these
+files; the tests use invented data in the same formats. The container image
+ghcr.io/savantenvs/license-classification carries the files under
+/usr/share/license-classification/sources and this notice at
+/usr/share/doc/license-classification/reference.NOTICE. Whoever redistributes
+the files must keep the notices that follow.
 
 ----------------------------------------------------------------------------
 SPDX License List 3.29.0
@@ -76,7 +79,7 @@ https://github.com/aboutcode-org/scancode-licensedb (docs/index.json at commit 2
 Copyright (c) nexB Inc. and others. ScanCode is a trademark of nexB Inc.
 ScanCode LicenseDB data is licensed under the Creative Commons Attribution
 License 4.0 (CC-BY-4.0), https://creativecommons.org/licenses/by/4.0/
-license-classification reads only the license keys, their SPDX identifiers, and
-their categories. The database and its contents are provided on an "AS IS"
+license-classification reads only the license keys, their SPDX identifiers, their
+categories, and whether each is an exception or deprecated. The database and its contents are provided on an "AS IS"
 basis, without warranties or conditions of any kind, either express or implied.
 No content from ScanCode LicenseDB should be considered or used as legal advice.

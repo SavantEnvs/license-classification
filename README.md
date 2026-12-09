@@ -323,12 +323,18 @@ ClearlyDefined each cover part of this. license-classification reuses their work
 detection, the SPDX expression grammar, SPDX 3.0's declared and concluded terms, XACML 3.0's first-applicable rule,
 and ORT's path-exclude reasons as roles. [doc/prior-art.md](doc/prior-art.md) gives the comparison, with sources.
 
-## Data licenses
+## Data licenses and attribution
 
-The reference ruleset's data is under its authors' terms: CC-BY-3.0 for the SPDX License List, MIT for spdx/fsf-api,
-CC0-1.0 for Fedora License Data and the Blue Oak Council's lists, and CC-BY-4.0 for OSADL's data and ScanCode
-LicenseDB. The package does not include the data; `fetch` downloads it, and the container image carries it. Whoever
-redistributes it must keep the notices in `license_classification/rulesets/reference.NOTICE`.
+The reference ruleset reads data that others publish under their own terms: CC-BY-3.0 for the SPDX License List, MIT
+for the FSF license list as spdx/fsf-api publishes it, CC0-1.0 for Fedora License Data and the Blue Oak Council's
+lists, and CC-BY-4.0 for OSADL's copyleft data and ScanCode LicenseDB. Neither this repository nor the Python package
+contains any of that data. The test fixtures under `tests/fixtures/sources` are invented entries in the same formats.
+Outside the image, `fetch` downloads the data into a local cache.
+
+The container image carries the data under `/usr/share/license-classification/sources`, together with its notices
+and attributions at `/usr/share/doc/license-classification/reference.NOTICE`, which is a copy of
+`license_classification/rulesets/reference.NOTICE`. Whoever redistributes the data, for example in an image of their
+own, must keep those notices with it.
 
 ## Documentation
 
