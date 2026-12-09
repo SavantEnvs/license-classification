@@ -140,12 +140,23 @@ def unknown(text_sha256: str) -> Detection:
     return ("unknown", text_sha256)
 
 
-def evidence(files: Mapping[str, tuple[str, Sequence[Detection]]], readings: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
-    """Return an evidence document with the given files, each with its role and detections, and readings."""
+def evidence(
+    files: Mapping[str, tuple[str, Sequence[Detection]]],
+    readings: Sequence[dict[str, Any]] = (),
+    discovered: Mapping[str, tuple[str, Sequence[Detection]]] | None = None,
+    declarations: Mapping[str, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Return an evidence document with the given declaring files, each with its role and detections, and readings;
+    with discovered files, the evidence of a deep scan. A declaring file is a license file unless declarations say
+    otherwise."""
     file_docs: list[dict[str, Any]] = []
     findings: list[dict[str, Any]] = []
-    for path, (role, detections) in files.items():
-        file_docs.append({"path": path, "sha256": helpers.SHA_B, "role": role, "role_reason": "from its location"})
+    declared = dict(declarations or {})
+    for path, (role, detections) in [*files.items(), *(discovered or {}).items()]:
+        entry: dict[str, Any] = {"path": path, "sha256": helpers.SHA_B, "role": role, "role_reason": "from its location"}
+        if path in files:
+            entry["declaration"] = declared.get(path, helpers.DECLARED_BY_LICENSE)
+        file_docs.append(entry)
         found: list[dict[str, Any]] = []
         for detection in detections:
             if isinstance(detection, str):
@@ -153,16 +164,19 @@ def evidence(files: Mapping[str, tuple[str, Sequence[Detection]]], readings: Seq
             else:
                 found.append({"kind": "unknown", "text_sha256": detection[1], "scores": {"score": "40.0"}})
         findings.append({"path": path, "tool": {"name": "scancode-toolkit", "version": "33.0.0"}, "detections": found})
-    return {
+    document: dict[str, Any] = {
         "schema_version": 1,
         "snapshot": {"repository": REPOSITORY, "commit": helpers.COMMIT, "tree": helpers.TREE},
         "producer": helpers.producer(),
         "tools": [helpers.tool_run(helpers.SCANCODE)],
-        "roles_file": helpers.record(helpers.ROLES),
+        "deep": discovered is not None,
         "files": file_docs,
         "findings": findings,
         "readings": list(readings),
     }
+    if discovered is not None:
+        document["roles_file"] = helpers.record(helpers.ROLES)
+    return document
 
 
 def reading(id: str, kind: str, date: str, files: list[str], supersedes: Sequence[str] = (), **content: str) -> dict[str, Any]:
@@ -990,3 +1004,147 @@ def test_reference_ruleset_drops_a_bare_exception(tmp_path: Path, reference_cach
     result = json.loads(output.read_text())
     assert [entry["subject"] for entry in result["licenses"]] == [{"kind": "license", "license": "MIT"}]
     assert result["concluded"] == {"class": "permissive", "expression": "MIT"}
+
+
+README_DECLARATION = {"by": "declaring_files", "pattern": "/readme.*"}
+NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
+
+
+def _flagged(document: dict[str, Any], path: str, *flags: str) -> dict[str, Any]:
+    """Give every ScanCode detection of a file the given license flags, in ScanCode's order."""
+    for finding in document["findings"]:
+        if finding["path"] == path:
+            for detection in finding["detections"]:
+                detection.pop("license_flags", None)
+                if flags:
+                    detection["license_flags"] = [f for f in ev.LICENSE_FLAGS if f in flags]
+    return document
+
+
+def _readme(flags: Sequence[str], licensee: Sequence[str] = ()) -> dict[str, Any]:
+    document = evidence(
+        {"LICENSE": ("project", ["MIT"]), "README.md": ("project", ["GPL-2.0-only"])},
+        declarations={"README.md": README_DECLARATION},
+    )
+    _flagged(document, "README.md", *flags)
+    if licensee:
+        document["tools"].append(helpers.tool_run({"name": "licensee", "version": "10.1.0"}, helpers.LICENSEE_CONFIG))
+        document["findings"].append(
+            {
+                "path": "README.md",
+                "tool": {"name": "licensee", "version": "10.1.0"},
+                "detections": [{"kind": "license", "expression": e, "scores": {"confidence": 100}} for e in licensee],
+            }
+        )
+    return document
+
+
+@pytest.mark.parametrize(
+    ("flags", "expression"),
+    [
+        (["is_license_notice"], "GPL-2.0-only AND MIT"),
+        (["is_license_text"], "GPL-2.0-only AND MIT"),
+        (["is_license_reference", "is_license_notice"], "GPL-2.0-only AND MIT"),
+        (["is_license_reference"], "MIT"),
+        (["is_license_tag"], "MIT"),
+        (["is_license_intro", "is_license_clue"], "MIT"),
+        ([], "MIT"),
+    ],
+)
+def test_a_readme_detection_counts_only_as_a_license_notice_or_text(flags: list[str], expression: str) -> None:
+    assert run(_readme(flags), ruleset())["concluded"]["expression"] == expression
+
+
+def test_a_license_file_detection_counts_whatever_its_flags() -> None:
+    document = _flagged(evidence({"LICENSE": ("project", ["GPL-2.0-only"])}), "LICENSE", "is_license_reference")
+    assert run(document, ruleset())["concluded"]["expression"] == "GPL-2.0-only"
+
+
+def test_licensees_readme_findings_do_not_count_but_its_license_file_findings_do() -> None:
+    result = run(_readme(["is_license_reference"], licensee=["Apache-2.0"]), ruleset())
+    assert result["concluded"]["expression"] == "MIT"
+    document = _readme(["is_license_reference"], licensee=["Apache-2.0"])
+    document["findings"][-1]["path"] = "LICENSE"
+    assert run(document, ruleset())["concluded"]["expression"] == "Apache-2.0 AND MIT"
+
+
+def test_a_project_that_declares_only_by_a_readme_mention_declares_no_license() -> None:
+    document = _flagged(
+        evidence({"README.md": ("project", ["MIT"])}, declarations={"README.md": README_DECLARATION}),
+        "README.md",
+        "is_license_reference",
+    )
+    result = run(document, ruleset())
+    assert result["status"] == "undetermined"
+    assert result["licenses"] == []
+    assert result["open_items"] == [
+        {"kind": "license", "subject": "NONE", "topic": "license", "paths": ["README.md"], "question": NO_LICENSE_QUESTION}
+    ]
+
+
+def test_a_project_without_a_declaring_file_declares_no_license_whatever_the_deep_scan_found() -> None:
+    result = run(evidence({}, discovered={"src/main.c": ("project", ["MIT"])}), ruleset())
+    assert result["status"] == "undetermined"
+    assert result["open_items"] == [
+        {"kind": "license", "subject": "NONE", "topic": "license", "paths": [], "question": NO_LICENSE_QUESTION}
+    ]
+
+
+def test_discovered_files_never_change_a_determination() -> None:
+    declared = {"LICENSE": ("project", ["MIT"])}
+    discovered: dict[str, tuple[str, Sequence[Detection]]] = {
+        "tests/helper.c": ("test", ["GPL-2.0-only"]),
+        "src/vendor.c": ("project", ["MPL-2.0", unknown(TEXT)]),
+        "contrib/x/LICENSE": ("unclear", ["Apache-2.0"]),
+        "src/big.c": ("project", []),
+    }
+    deep = evidence(declared, discovered=discovered)
+    [big] = [f for f in deep["files"] if f["path"] == "src/big.c"]
+    big["errors"] = [{"tool": {"name": "scancode-toolkit", "version": "33.0.0"}, "message": "timeout"}]
+    shallow = run(evidence(declared), ruleset())
+    result = run(deep, ruleset())
+    assert result["evidence"]["sha256"] != shallow["evidence"]["sha256"]
+    assert {k: v for k, v in result.items() if k != "evidence"} == {k: v for k, v in shallow.items() if k != "evidence"}
+    assert result["roles"]["unclear"]["settled_by"] == {}
+    assert result["roles"]["project"]["settled_by"] == {"LICENSE": {"kind": "scan", "reason": "from its location"}}
+
+
+def test_every_declaration_is_joined_with_and_until_a_reading_states_the_choice() -> None:
+    files = {"LICENSE-GPL": ("project", ["GPL-2.0-only"]), "LICENSE-MIT": ("project", ["MIT"])}
+    result = run(evidence(files), ruleset())
+    assert result["concluded"] == {"class": "strong", "expression": "GPL-2.0-only AND MIT"}
+    choice = reading(
+        "r1", "declared", "2026-12-08", ["LICENSE-GPL", "LICENSE-MIT"], scope=".", expression="GPL-2.0-only OR MIT"
+    )
+    result = run(evidence(files, [choice]), ruleset())
+    assert result["concluded"] == {"class": "permissive", "expression": "GPL-2.0-only OR MIT"}
+
+
+def test_a_manifest_and_a_license_file_are_both_declarations() -> None:
+    files = {"LICENSE": ("project", ["MIT"]), "package.json": ("project", ["Apache-2.0"])}
+    document = evidence(files, declarations={"package.json": {"by": "manifests", "pattern": "/package.json"}})
+    assert run(document, ruleset())["concluded"]["expression"] == "Apache-2.0 AND MIT"
+
+
+def test_a_role_reading_sets_a_declaring_file_aside_or_leaves_its_role_open() -> None:
+    files = {"LICENSE": ("project", ["MIT"]), "README.md": ("project", ["GPL-2.0-only"])}
+    docs = reading("r1", "role", "2026-12-08", ["README.md"], path="README.md", role="docs")
+    document = _flagged(
+        evidence(files, [docs], declarations={"README.md": README_DECLARATION}), "README.md", "is_license_notice"
+    )
+    result = run(document, ruleset())
+    assert result["concluded"] == {"class": "permissive", "expression": "MIT"}
+    assert result["roles"]["docs"]["settled_by"] == {"README.md": {"kind": "reading", "reading": "r1"}}
+    unclear = reading("r2", "role", "2026-12-09", ["README.md"], ["r1"], path="README.md", role="unclear")
+    document["readings"].append(unclear)
+    result = run(document, ruleset())
+    assert result["status"] == "undetermined"
+    assert [(i["kind"], i["subject"]) for i in result["open_items"]] == [("role", "README.md")]
+
+
+def test_a_role_reading_on_a_discovered_file_changes_no_determination() -> None:
+    reading_ = reading("r1", "role", "2026-12-08", ["src/x.c"], path="src", role="unclear")
+    document = evidence({"LICENSE": ("project", ["MIT"])}, [reading_], discovered={"src/x.c": ("project", ["GPL-2.0-only"])})
+    result = run(document, ruleset())
+    assert result["status"] == "determined"
+    assert result["roles"]["unclear"]["settled_by"] == {}

@@ -1,39 +1,72 @@
 {
+  "deep": true,
   "files": [
     {
+      "declaration": {
+        "by": "license_files",
+        "pattern": "licen[cs]e"
+      },
       "path": "LICENSE",
       "role": "project",
-      "role_reason": "at the root of the tree",
+      "role_reason": "declares the project's license",
       "sha256": "c693279643b8cd5d248172d9c22cb7cf4ed163a3c98c8a3f69c2717edd3eacb7"
     },
     {
-      "path": "src/runtime/LICENSE.TXT",
+      "declaration": {
+        "by": "license_files",
+        "pattern": "licenses/"
+      },
+      "path": "LICENSES/Apache-2.0-WITH-LLVM-exception.txt",
       "role": "project",
-      "role_reason": "under src/, built into the library",
-      "sha256": "65b56798d0416c90e6b10c2a6f60a17f60d60f2cb47dfb81d28c2de049a0f30e"
+      "role_reason": "declares the project's license",
+      "sha256": "ac05ad3bdb543fa0e7d8261ffb71fdcd8f3293c7a696ba735def83f0bdd74001"
     },
     {
-      "path": "third_party/argparse/LICENSE",
-      "role": "vendored",
-      "role_reason": "under third_party/, compiled by the top-level build",
-      "sha256": "6dca42ae7bb617e588cb4bad879fdea5a3d612081c283eb84656b2147432aa1d"
+      "declaration": {
+        "by": "license_files",
+        "pattern": "licenses/"
+      },
+      "path": "LICENSES/BSD-3-Clause.txt",
+      "role": "project",
+      "role_reason": "declares the project's license",
+      "sha256": "fed77666c49a806192bd3912f8d1eea45891a0caf97c66e82e448028f2d2ccb1"
     },
     {
-      "path": "third_party/annotations/epl-v10.html",
-      "role": "vendored",
-      "role_reason": "under third_party/, compiled by the top-level build",
-      "sha256": "d0d41a760fa003e1fc5acd7adfd8ff598b38ec92b7d75687450b4bfb0702d9ab"
+      "declaration": {
+        "by": "license_files",
+        "pattern": "licenses/"
+      },
+      "path": "LICENSES/EPL-1.0.txt",
+      "role": "project",
+      "role_reason": "declares the project's license",
+      "sha256": "53497ace2d2512407579ba87b528aca9e3adcbeeed34843dfcb6b89c332dd3ff"
+    },
+    {
+      "declaration": {
+        "by": "declaring_files",
+        "pattern": "/readme[-_.]?*"
+      },
+      "path": "README.md",
+      "role": "project",
+      "role_reason": "declares the project's license",
+      "sha256": "b335630551682c19a781afebcf4d07bf978fb1f8ac04c6bf87428ed5106870f5"
     },
     {
       "path": "tests/data/COPYING",
       "role": "test",
-      "role_reason": "under tests/, used only by the test suite",
+      "role_reason": "under tests/, which matches 'tests/': a directory of tests, test data, or fuzzing corpora",
       "sha256": "55126c19b6f091f6ac17914524c70c08eaa33cfe41f7a3a50b219ec095e39d00"
+    },
+    {
+      "path": "third_party/argparse/LICENSE",
+      "role": "vendored",
+      "role_reason": "under third_party/, which matches 'third_party/': a directory of third-party code",
+      "sha256": "6dca42ae7bb617e588cb4bad879fdea5a3d612081c283eb84656b2147432aa1d"
     },
     {
       "path": "docs/NOTICE",
       "role": "docs",
-      "role_reason": "under docs/, not built",
+      "role_reason": "under docs/, which matches 'docs/': a directory of documentation",
       "sha256": "a757ea7eacbd52f79cd548e1f610ded4d770feab97f4502683896e6b4b15fc04"
     }
   ],
@@ -43,6 +76,9 @@
         {
           "expression": "MIT",
           "kind": "license",
+          "license_flags": [
+            "is_license_text"
+          ],
           "scores": {
             "score": "100.0"
           }
@@ -59,12 +95,15 @@
         {
           "expression": "Apache-2.0 WITH LLVM-exception",
           "kind": "license",
+          "license_flags": [
+            "is_license_text"
+          ],
           "scores": {
             "score": "100.0"
           }
         }
       ],
-      "path": "src/runtime/LICENSE.TXT",
+      "path": "LICENSES/Apache-2.0-WITH-LLVM-exception.txt",
       "tool": {
         "name": "scancode-toolkit",
         "version": "33.0.0"
@@ -75,12 +114,15 @@
         {
           "expression": "BSD-3-Clause",
           "kind": "license",
+          "license_flags": [
+            "is_license_text"
+          ],
           "scores": {
             "score": "100.0"
           }
         }
       ],
-      "path": "third_party/argparse/LICENSE",
+      "path": "LICENSES/BSD-3-Clause.txt",
       "tool": {
         "name": "scancode-toolkit",
         "version": "33.0.0"
@@ -91,12 +133,15 @@
         {
           "expression": "EPL-1.0",
           "kind": "license",
+          "license_flags": [
+            "is_license_text"
+          ],
           "scores": {
             "score": "100.0"
           }
         }
       ],
-      "path": "third_party/annotations/epl-v10.html",
+      "path": "LICENSES/EPL-1.0.txt",
       "tool": {
         "name": "scancode-toolkit",
         "version": "33.0.0"
@@ -107,6 +152,28 @@
         {
           "expression": "GPL-3.0-only",
           "kind": "license",
+          "license_flags": [
+            "is_license_reference"
+          ],
+          "scores": {
+            "score": "100.0"
+          }
+        }
+      ],
+      "path": "README.md",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    },
+    {
+      "detections": [
+        {
+          "expression": "GPL-3.0-only",
+          "kind": "license",
+          "license_flags": [
+            "is_license_text"
+          ],
           "scores": {
             "score": "100.0"
           }
@@ -121,11 +188,28 @@
     {
       "detections": [
         {
-          "kind": "unknown",
+          "expression": "BSD-3-Clause",
+          "kind": "license",
+          "license_flags": [
+            "is_license_text"
+          ],
           "scores": {
-            "score": "38.0"
-          },
-          "text_sha256": "64dce6ca9888ef70fca34f2afcd58ac43fa884a8c1a87e273c797c95965aae93"
+            "score": "100.0"
+          }
+        }
+      ],
+      "path": "third_party/argparse/LICENSE",
+      "tool": {
+        "name": "scancode-toolkit",
+        "version": "33.0.0"
+      }
+    },
+    {
+      "detections": [
+        {
+          "kind": "unknown",
+          "scores": {},
+          "text_sha256": "a2ac8b66f89700579c1007720734a945a911c07b62752c130308ec9bd5a01bb9"
         }
       ],
       "path": "docs/NOTICE",
@@ -138,6 +222,18 @@
   "producer": {
     "config": {
       "content": {
+        "declaring_files": [
+          "/readme",
+          "/readme[-_.]?*",
+          "!*/",
+          "!*third[-_.]party*",
+          "!*thirdparty*",
+          "!*3rd[-_.]party*",
+          "!*3rdparty*",
+          "!*[-_.]binary",
+          "!*[-_.]binary[-_.]?*",
+          "!*dependencies*"
+        ],
         "license_files": [
           "licen[cs]e",
           "licen[cs]e[-_.]?*",
@@ -234,9 +330,33 @@
           "!*.a",
           "!*.so"
         ],
+        "manifests": [
+          "/package.json",
+          "/bower.json",
+          "/composer.json",
+          "/cargo.toml",
+          "/pyproject.toml",
+          "/setup.py",
+          "/setup.cfg",
+          "/pkg-info",
+          "/pom.xml",
+          "/*.gemspec",
+          "/*.podspec",
+          "/*.podspec.json",
+          "/*.nuspec",
+          "/description",
+          "/meta.json",
+          "/meta.yml",
+          "/dist.ini",
+          "/opam",
+          "/*.opam",
+          "/haxelib.json",
+          "/conanfile.py",
+          "!*/"
+        ],
         "schema_version": 1
       },
-      "sha256": "861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf"
+      "sha256": "ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202"
     },
     "name": "license-classification",
     "version": "0.1.0"
@@ -244,12 +364,503 @@
   "readings": [],
   "roles_file": {
     "content": {
-      "name": "reference",
-      "rules": [],
+      "name": "conventional",
+      "rules": [
+        {
+          "pattern": "configure",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "config.guess",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "config.sub",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "ltmain.sh",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "install-sh",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "depcomp",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "missing",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "compile",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "ar-lib",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "test-driver",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "mkinstalldirs",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "ylwrap",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "py-compile",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "aclocal.m4",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "*.m4",
+          "reason": "a build script that Autotools generates or installs",
+          "role": "build"
+        },
+        {
+          "pattern": "makefile",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "makefile.*",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "gnumakefile",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "*.mk",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "configure.ac",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "configure.in",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "cmakelists.txt",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "meson.build",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "meson_options.txt",
+          "reason": "a build-system file",
+          "role": "build"
+        },
+        {
+          "pattern": "*.cmake",
+          "reason": "a CMake module",
+          "role": "build"
+        },
+        {
+          "pattern": "gradlew",
+          "reason": "a build-tool wrapper script",
+          "role": "build"
+        },
+        {
+          "pattern": "gradlew.bat",
+          "reason": "a build-tool wrapper script",
+          "role": "build"
+        },
+        {
+          "pattern": "mvnw",
+          "reason": "a build-tool wrapper script",
+          "role": "build"
+        },
+        {
+          "pattern": "mvnw.cmd",
+          "reason": "a build-tool wrapper script",
+          "role": "build"
+        },
+        {
+          "pattern": "*.ttf",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.otf",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.woff",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.woff2",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.eot",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.png",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.jpg",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.jpeg",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.gif",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.bmp",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.ico",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.svg",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.webp",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.tif",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.tiff",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.wav",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.mp3",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.ogg",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "pattern": "*.flac",
+          "reason": "a font, image, or sound file",
+          "role": "assets"
+        },
+        {
+          "kind": "license-file",
+          "reason": "a nested license file inside project code suggests a bundled copy, but the location does not decide it",
+          "role": "unclear"
+        },
+        {
+          "pattern": "contrib/",
+          "reason": "a directory of contributed code, which a project may ship, bundle from elsewhere, or not build at all",
+          "role": "unclear"
+        },
+        {
+          "pattern": "third_party/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "third-party/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "thirdparty/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "3rdparty/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "3rd_party/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "3rd-party/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "vendor/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "vendored/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "external/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "externals/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "extern/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "deps/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "bundled/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "pattern": "node_modules/",
+          "reason": "a directory of third-party code",
+          "role": "vendored"
+        },
+        {
+          "kind": "submodule",
+          "reason": "a git submodule declared in .gitmodules",
+          "role": "vendored"
+        },
+        {
+          "pattern": "assets/",
+          "reason": "a directory of fonts or other data files",
+          "role": "assets"
+        },
+        {
+          "pattern": "fonts/",
+          "reason": "a directory of fonts or other data files",
+          "role": "assets"
+        },
+        {
+          "pattern": "font/",
+          "reason": "a directory of fonts or other data files",
+          "role": "assets"
+        },
+        {
+          "pattern": "cmake/",
+          "reason": "a directory of build-system modules",
+          "role": "build"
+        },
+        {
+          "pattern": "m4/",
+          "reason": "a directory of build-system modules",
+          "role": "build"
+        },
+        {
+          "pattern": "build-aux/",
+          "reason": "a directory of build-system modules",
+          "role": "build"
+        },
+        {
+          "pattern": "/scripts/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "/ci/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "/.ci/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "/.github/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "/.circleci/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "/.gitlab/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "/.buildkite/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "/.azure-pipelines/",
+          "reason": "a top-level directory of build, release, or continuous-integration tooling",
+          "role": "build"
+        },
+        {
+          "pattern": "example/",
+          "reason": "a directory of examples",
+          "role": "example"
+        },
+        {
+          "pattern": "examples/",
+          "reason": "a directory of examples",
+          "role": "example"
+        },
+        {
+          "pattern": "sample/",
+          "reason": "a directory of examples",
+          "role": "example"
+        },
+        {
+          "pattern": "samples/",
+          "reason": "a directory of examples",
+          "role": "example"
+        },
+        {
+          "pattern": "doc/",
+          "reason": "a directory of documentation",
+          "role": "docs"
+        },
+        {
+          "pattern": "docs/",
+          "reason": "a directory of documentation",
+          "role": "docs"
+        },
+        {
+          "pattern": "documentation/",
+          "reason": "a directory of documentation",
+          "role": "docs"
+        },
+        {
+          "pattern": "man/",
+          "reason": "a directory of documentation",
+          "role": "docs"
+        },
+        {
+          "pattern": "test/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "tests/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "testdata/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "test_data/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "test-data/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "testing/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "__tests__/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "corpus/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "corpora/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "*_corpus/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        },
+        {
+          "pattern": "*-corpus/",
+          "reason": "a directory of tests, test data, or fuzzing corpora",
+          "role": "test"
+        }
+      ],
       "schema_version": 1,
       "version": "1.0.0"
     },
-    "sha256": "f5b1340d645159702700433e1a3ca590143698ee9b6e4fa5fb9f923b4c69ace0"
+    "sha256": "ad24174ddaffebf8cbfe4ffa7d9666a78208247e62e6cef0f28a97598b254c61"
   },
   "schema_version": 1,
   "snapshot": {

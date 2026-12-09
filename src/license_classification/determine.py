@@ -51,10 +51,23 @@ class _Items:
         return key
 
 
+NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
+
+
+def is_counted(file: ev.File, detection: ev.Detection) -> bool:
+    """Return whether a detection counts: every detection does, except that in a file declared by the declaring-file
+    list, such as a README, only one that ScanCode labels a license text or a license notice counts."""
+    if file.declaration is None or file.declaration.by != "declaring_files":
+        return True
+    return not ev.COUNTED_README_FLAGS.isdisjoint(detection.license_flags)
+
+
 def _roles(evidence: ev.Evidence) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
-    """Return the role of every file and where it came from: the scan, replaced by role readings."""
+    """Return the role of every declaring file and where it came from: the scan, replaced by role readings."""
     roles: dict[str, tuple[ev.Role, dt.RoleSettlement]] = {}
     for file in evidence.files:
+        if file.declaration is None:
+            continue
         reading = ev.role_reading(evidence.readings, file.path)
         if reading is None:
             roles[file.path] = (file.role, dt.ScanRole(file.role_reason))
@@ -82,13 +95,16 @@ class Contents:
 
 
 def file_contents(evidence: ev.Evidence) -> dict[str, Contents]:
-    """Return what was detected in each file, with declared readings applied to the files they cite, and the reading
-    that was tried and did not apply, if any."""
+    """Return the counted detections of each file, with declared readings applied to the files they cite, and the
+    reading that was tried and did not apply, if any."""
     licenses: dict[str, set[spdx.Node]] = {f.path: set() for f in evidence.files}
     texts: dict[str, set[str]] = {f.path: set() for f in evidence.files}
     unread = {f.path for f in evidence.files if f.errors}
+    files = {f.path: f for f in evidence.files}
     for finding in evidence.findings:
         for detection in finding.detections:
+            if not is_counted(files[finding.path], detection):
+                continue
             if isinstance(detection, ev.LicenseDetection):
                 licenses[finding.path].add(spdx.parse(detection.expression))
             else:
@@ -361,8 +377,8 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
         if isinstance(concluded, _Unknown):
             blockers.update(concluded.blockers)
     else:
-        question = "No license was found in the counted roles of the snapshot; which license applies to it?"
-        blockers.add(items.add(dt.OpenItem("license", NO_LICENSE, TOPIC_LICENSE, tuple(counted), question)))
+        item = dt.OpenItem("license", NO_LICENSE, TOPIC_LICENSE, tuple(counted), NO_LICENSE_QUESTION)
+        blockers.add(items.add(item))
         concluded = _Unknown(frozenset(blockers))
 
     determined = not blockers and isinstance(concluded, _Known)
