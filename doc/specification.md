@@ -1600,7 +1600,8 @@ installation.
 The **path** recorded for a file is absolute: the path as given, joined to the working directory when it is relative,
 without resolving symbolic links, for step 1, and the path at which the file was found for the other steps.
 
-A command resolves only the files it reads (section 11.1). `scan` resolves and validates `roles.json`,
+A command resolves only the files it reads (section 11.1). `validate` reads the files named by its options, or, when
+it is given none, all four files as resolved here. `scan` resolves and validates `roles.json`,
 `scancode.json`, and `licensee.json` before it runs any tool, including `licensee.json` when licensee is not on the
 `PATH`. `review` resolves the ruleset whenever it lists items, so it always lists the open items of the determination
 under the resolved ruleset; `review --add-reading` reads no configuration file.

@@ -7,17 +7,55 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 
 | Command | What it does |
 | --- | --- |
-| `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N]` | Writes the evidence of a source tree, by default to `license-evidence.json`. |
-| `determine EVIDENCE --ruleset=RULESET [-o FILE]` | Applies a ruleset to evidence and writes the determination, by default to standard output. |
-| `review EVIDENCE [--ruleset=RULESET] [--json]` | Lists what in the evidence needs a reader and, with a ruleset, which open items a reading can settle. |
+| `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree, by default to `license-evidence.json`. |
+| `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
+| `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader and which open items of the determination under the ruleset a reading can settle. |
 | `review EVIDENCE --add-reading=FILE [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given. |
-| `validate RULESET` | Checks that a ruleset is valid. |
-| `fetch RULESET` | Downloads the data of a ruleset's sources that the cache lacks, checking each file against its pinned SHA-256 digest. |
+| `validate [--ruleset=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
+| `fetch [--ruleset=FILE]` | Downloads the data of the ruleset's sources that no local copy holds, checking each file against its pinned SHA-256 digest. |
+| `config [--ruleset=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Prints where each config file and the source data are found. |
 
-A ruleset argument is always the path of a ruleset file; there is no default ruleset and no lookup by name. The
-reference ruleset is `src/license_classification/rulesets/reference.json` in a clone of the repository,
-`rulesets/reference.json` inside the installed `license_classification` package, and
-`/usr/share/license-classification/rulesets/reference.json` in the image.
+## Configuration
+
+Each component reads its own config file: the ruleset reads `ruleset.json`, the role assignment of `scan` reads
+`roles.json`, ScanCode Toolkit reads `scancode.json`, and licensee reads `licensee.json`. Each file is found at the
+first of these locations where it exists:
+
+1. the path given by the option `--ruleset`, `--roles`, `--scancode`, or `--licensee`;
+2. `~/.config/license-classification/`, or `$XDG_CONFIG_HOME/license-classification/` when that variable is set;
+3. `license-classification/` under each directory of `$XDG_CONFIG_DIRS`, which is `/etc/xdg` unless set;
+4. the reference configs inside the installed package, in `license_classification/configs/`.
+
+A file found at a location is used even when it is invalid: the command then fails with status 1 instead of falling
+back to the next location, and so does an option that names a missing file. The evidence keeps a copy of the roles
+file and of each scanning tool's config, with its path and digest, and the determination records the ruleset's path
+and digest, so a config taken from a default location always shows in the result.
+[specification.md](specification.md#11-configuration) gives every member of each file and the exact rules.
+
+The reference configs are the reference ruleset, a roles file with no rules, which makes every file `project`,
+`scancode.json` with a minimum license score of 0 and a timeout of 600 seconds per file, and `licensee.json` with a
+confidence threshold of 70. A second roles file, the conventional one, assigns roles by the names that projects
+conventionally use, such as `vendor/` and `tests/` ([evidence.md](evidence.md#roles)). It is
+`license_classification/configs/roles/conventional.json` in the package and
+`/usr/share/license-classification/roles/conventional.json` in the image. To use it, give it with `--roles`, or copy
+it to `~/.config/license-classification/roles.json`.
+
+`config` shows what a command would use, with the origin of each file in parentheses: `option`, `user`, `system`, or
+`package`. Its last lines are the places the source data is read from, in order: the cache and then the data
+directories. In the image:
+
+```console
+$ license-classification config
+ruleset: /etc/xdg/license-classification/ruleset.json (system)
+roles: /etc/xdg/license-classification/roles.json (system)
+scancode: /etc/xdg/license-classification/scancode.json (system)
+licensee: /etc/xdg/license-classification/licensee.json (system)
+sources: /tmp/.cache/license-classification/sources (cache)
+sources: /usr/local/share/license-classification/sources (data)
+sources: /usr/share/license-classification/sources (data)
+```
+
+Options that do not change the result, such as `--processes` and `--cache-dir`, are not config and are not recorded.
 
 `scan` accepts a git checkout or a plain directory. A checkout must be clean and at the given commit: scan refuses a
 checkout with modified, untracked, or ignored files. The repository defaults to the checkout's `origin` remote, with
@@ -28,9 +66,15 @@ on is recorded in the evidence with ScanCode's error, and the scan continues; [e
 says when a ScanCode failure fails the scan instead and how licensee's reports on links and on `LICENSES/` are
 recorded.
 
-`determine` never downloads anything. It reads the data of the ruleset's sources from the cache, which `fetch` fills.
-The global option `--cache-dir`, or the environment variable `LICENSE_CLASSIFICATION_CACHE_DIR`, sets where the cache
-is; by default it is the user's cache directory.
+`determine` never downloads anything. It reads the data of the ruleset's sources from the cache, which `fetch` fills,
+and then from the data directories, `license-classification/sources` under each directory of `$XDG_DATA_DIRS`
+(`/usr/local/share` and `/usr/share` unless set), and it uses the first copy of each file that matches its pinned
+digest. The global option `--cache-dir`, or the environment variable `LICENSE_CLASSIFICATION_CACHE_DIR`, sets where the
+cache is; by default it is `license-classification/sources` in the user's cache directory, `~/.cache` on Linux.
+`fetch` writes only to the cache, and only the files that no location already holds.
+
+`review` lists the open items of the determination under the configured ruleset, so it needs the ruleset's source
+data, as `determine` does. `review --add-reading` reads no config.
 
 Every command writes its documents in canonical form: UTF-8 JSON with sorted keys, two-space indentation, no
 floating-point numbers, and a trailing newline. The same inputs therefore always give the same bytes, and the SHA-256
@@ -43,8 +87,8 @@ All commands share these exit statuses:
 | Status | Meaning |
 | --- | --- |
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
-| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a ruleset that fails validation, or a tree that is not the snapshot it is claimed to be. |
-| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that ScanCode did not scan, a source's data is not in the cache or does not match its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
+| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, or a tree that is not the snapshot it is claimed to be. |
+| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that ScanCode did not scan, no local copy of a source's data file matches its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
 | 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
 
 A usage error on the command line also exits with status 2, as is usual for Python's argument parser. So do options
@@ -53,8 +97,10 @@ that do not go together, such as `review --add-reading` with `--json`.
 ## The image
 
 The image `ghcr.io/savantenvs/license-classification:<version>` contains the tool, ScanCode Toolkit, licensee, the
-reference ruleset at `/usr/share/license-classification/rulesets/reference.json`, and the data of the reference
-ruleset's sources, so `scan` and `determine` with the reference ruleset run in it without network access. The data's
+reference configs in `/etc/xdg/license-classification/`, the conventional roles file at
+`/usr/share/license-classification/roles/conventional.json`, and the data of the reference ruleset's sources in
+`/usr/share/license-classification/sources`, a data directory, so `scan` and `determine` with the reference ruleset
+run in it without network access. The data's
 notices and attributions are at `/usr/share/doc/license-classification/reference.NOTICE`. Its entry
 point is `license-classification`. Run it as the user who owns the checkout, because git refuses to read a repository
 that another user owns, and mount the working directory at the same path:
@@ -66,12 +112,14 @@ $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD"
 cjson.evidence.json: 63 files, 65 findings
 $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
     ghcr.io/savantenvs/license-classification:0.1.0 \
-    determine --ruleset=/usr/share/license-classification/rulesets/reference.json \
-    --output=cjson.determination.json cjson.evidence.json
+    determine --output=cjson.determination.json cjson.evidence.json
 ```
 
-A scan in the image and a scan on a host with the same versions of license-classification and of the scanning tools
-write byte-identical evidence, and so do the determinations. To build the image from a clone, run
+A scan in the image and a scan on a host with the same versions of license-classification and of the scanning tools,
+and with the same configs, write the same evidence with the same digest. They differ only in the recorded paths and
+origins of the configs, such as `/etc/xdg/license-classification/roles.json` in the image and the package's copy on
+the host, which the digest leaves out. The determinations likewise differ only in the path and origin of the
+ruleset. To build the image from a clone, run
 `docker build -t license-classification .`.
 
 ## The GitHub Action
@@ -93,43 +141,43 @@ jobs:
         with:
           path: source
           persist-credentials: false
-      - run: |
-          docker run --rm --entrypoint cat ghcr.io/savantenvs/license-classification:0.1.0 \
-            /usr/share/license-classification/rulesets/reference.json > reference.json
       - id: licenses
         uses: SavantEnvs/license-classification@v0.1.0
         with:
           path: source
-          ruleset: reference.json
       - env:
           STATUS: ${{ steps.licenses.outputs.status }}
           CLASS: ${{ steps.licenses.outputs.class }}
         run: test "$STATUS" = determined && test "$CLASS" = permissive
 ```
 
-The repository is checked out into `source` so that the ruleset and the output files land beside it, since the scan
-refuses a checkout with untracked files. An undetermined license does not fail the action, so the last step checks the
-status. The action takes these inputs, of which only `ruleset` is required:
+The repository is checked out into `source` so that the output files, and any config files, land beside it, since the
+scan refuses a checkout with untracked files. Without config inputs, the action uses the reference configs of the
+image. An undetermined license does not fail the action, so the last step checks the status. The action takes these
+inputs, none of them required:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `path` | `.` | The source tree to scan, relative to the workspace. |
 | `commit` | `${{ github.sha }}` | The commit the tree is checked out at. |
 | `repository` | the URL of the workflow's repository | The repository recorded in the evidence. |
-| `ruleset` | none | The path of the ruleset file to apply, relative to the workspace. |
+| `ruleset` | the image's reference ruleset | The path of the ruleset file to apply, relative to the workspace. |
+| `roles` | the image's reference roles file | The path of the roles file for the scan, relative to the workspace, or `/usr/share/license-classification/roles/conventional.json` for the conventional one. |
+| `scancode` | the image's reference `scancode.json` | The path of ScanCode Toolkit's config, relative to the workspace. |
+| `licensee` | the image's reference `licensee.json` | The path of licensee's config, relative to the workspace. |
 | `evidence` | `license-evidence.json` | Where to write the evidence, relative to the workspace. |
 | `determination` | `license-determination.json` | Where to write the determination, relative to the workspace. |
 | `image` | `ghcr.io/savantenvs/license-classification:0.1.0` | The image to run. |
 
-Every path must stay inside the workspace. The tree must be a clean checkout, so the action runs before any step that
-builds in it or writes into it, and the ruleset file must not lie inside the scanned tree unless it is committed
-there.
+Every path must stay inside the workspace, except a config path under `/usr/share/license-classification/`, which
+names a file of the image. The tree must be a clean checkout, so the action runs before any step that
+builds in it or writes into it, and a config file must not lie inside the scanned tree unless it is committed there.
 
 The action sets five outputs. `evidence` and `determination` are the absolute paths of the two files. `status` is
 `determined` or `undetermined`. `expression` and `class` are the concluded SPDX license expression and class, and
 both are empty when the status is `undetermined`. The action fails only when a command fails. An undetermined
 license is a result, not a failure, so a workflow that requires a determined license checks `status` itself.
 
-The action seeds the cache with the source data that the image carries and downloads only the data of the ruleset's
-other sources, so a ruleset whose sources are those of the reference ruleset needs no network access beyond pulling
-the image.
+The image carries the data of the reference ruleset's sources in a data directory, and the action's `fetch` downloads
+only the data of the ruleset's other sources, so a ruleset whose sources are those of the reference ruleset needs no
+network access beyond pulling the image.

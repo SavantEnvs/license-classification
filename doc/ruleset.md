@@ -6,7 +6,11 @@ defines the questions asked of each license and the order in which the sources a
 give a license its class and how the classes of several licenses combine. And it records the defaults: the answers
 its owner gives where no source answers. Its schema is `src/license_classification/schemas/ruleset.schema.json`.
 
-The reference ruleset, `src/license_classification/rulesets/reference.json`, is the example this document quotes.
+The reference ruleset, `src/license_classification/configs/ruleset.json`, is the example this document quotes. It is
+the ruleset that every command uses when no other is configured: a command takes the ruleset given with `--ruleset`,
+else `ruleset.json` in `~/.config/license-classification/`, else in `/etc/xdg/license-classification/`, else the
+reference ruleset in the package, as [specification.md](specification.md#112-where-a-configuration-file-is-found)
+specifies.
 [The reference ruleset](#the-reference-ruleset) explains its choices. This document describes each field; [specification.md](specification.md) defines
 precisely how a ruleset is validated and applied.
 
@@ -22,8 +26,9 @@ precisely how a ruleset is validated and applied.
 | `combination` | How answers give classes, and how classes combine. |
 | `defaults` | The owner's answers where no authority answers. |
 
-A determination records the ruleset's name, its version, and the SHA-256 digest of its canonical form, so any change
-to a ruleset, even one that leaves its version alone, shows in the determinations it produces.
+A determination records the ruleset's name, its version, the SHA-256 digest of its canonical form, and the path and
+origin at which the ruleset was found, so any change to a ruleset, even one that leaves its version alone, shows in
+the determinations it produces, and so does a ruleset picked up from a default location.
 
 ## Sources
 
@@ -69,9 +74,11 @@ capture instead and records the publisher's URL as `homepage`:
 }
 ```
 
-`fetch` downloads every file the cache lacks and checks it against its digest. The cache keeps each file under the
-source's format and version, so rulesets that pin the same data share it, and a ruleset that pins a new version adds
-to the cache without disturbing the old one.
+`fetch` downloads every file that neither the cache nor a data directory holds, checks it against its digest, and
+stores it in the cache. The data directories are `license-classification/sources` under each directory of
+`$XDG_DATA_DIRS`, such as `/usr/share/license-classification/sources`, where the image keeps the data of the reference
+ruleset. Every location keeps each file under the source's format and version, so rulesets that pin the same data
+share it, and a ruleset that pins a new version adds to the cache without disturbing the old one.
 
 ## Authorities
 
@@ -113,7 +120,7 @@ the second is asked at all.
 | `and` | How `A AND B` combines: `most-restrictive` takes the class ranked first, `least-restrictive` the class ranked last. |
 | `or` | How `A OR B` combines, with the same two algorithms. |
 | `exceptions` | How a question about a license with an exception, `X WITH Y`, is answered: the `walks` to try, in order, and the `reason` for them. |
-| `roles_counted` | The roles whose licenses combine into the concluded license. |
+| `roles` | The treatment of each of the nine roles: `count`, `ignore`, or `undetermined`. |
 
 These are the reference ruleset's class rules and ranking:
 
@@ -172,6 +179,38 @@ The concluded expression is the `AND` of the expressions found in all files of t
 text named `LicenseRef-sha256-<digest>`. Its class is the classes of those licenses and texts combined with the `and`
 algorithm, where each `OR` within an expression is first combined with the `or` algorithm.
 
+`roles` says how the files of each role take part, and it must give every role a treatment:
+
+| Treatment | The files of the role |
+| --- | --- |
+| `count` | are counted: their licenses and texts join the concluded license. |
+| `ignore` | are not counted, and the determination lists them under their role as not counted. |
+| `undetermined` | are not counted, and each raises an open item asking for its role, so a role with this treatment leaves the determination undetermined until a role reading gives every such file a role that is counted or ignored. |
+
+These are the reference ruleset's treatments:
+
+```json
+"roles": {
+  "assets": "count",
+  "build": "ignore",
+  "docs": "ignore",
+  "example": "ignore",
+  "optional": "ignore",
+  "project": "count",
+  "test": "ignore",
+  "unclear": "undetermined",
+  "vendored": "count"
+}
+```
+
+The roles themselves come from the evidence: the scan assigns them with a roles file, and role readings replace them
+([evidence.md](evidence.md#roles)). What the treatments mean for a project therefore depends on the roles file it was
+scanned with. Under the reference roles file, which has no rules, every file is `project`, so the concluded license
+covers every license in the tree and its class is the most restrictive among them, and no file is ever `unclear`.
+Under the conventional roles file, tests and build scripts drop out, and a directory inside the project's code that
+holds its own license file is `unclear`, which leaves the determination undetermined until someone records role
+readings for it.
+
 ## Defaults
 
 A default is the owner's answer to one question for one subject:
@@ -191,8 +230,8 @@ reading can settle it.
 
 A ruleset holds policy, which applies to every project alike, so no default names a project or a path in one. The
 role of code in a particular project is a fact about that project, and it is specialized in the project's evidence:
-a role reading, added with `review --add-reading`, gives the role of a location, and a file whose role is still
-`unclear` after the readings is an open item that only another reading settles.
+a role reading, added with `review --add-reading`, gives the role of a location, and a file whose role still has the
+treatment `undetermined` after the readings is an open item that only another reading settles.
 
 This is the essential property of a ruleset: **a default answers only what no authority answers for its subject.** A
 default on a license fails validation when any source in that question's order gives a value the ruleset maps for that
@@ -212,7 +251,9 @@ answers only for `X`.
 
 ## Validation
 
-`validate` checks a ruleset against its schema and then checks that:
+`validate --ruleset=FILE` checks a ruleset; without options, `validate` checks every config that the commands would
+resolve, the ruleset among them ([cli.md](cli.md#commands)). It checks the ruleset against its schema, which among
+other things requires a treatment for each of the nine roles, and then checks that:
 
 - every source that an authority names exists, every value a map lists is in that source's vocabulary, and every
   answer a map gives is one of the question's answers;
@@ -243,7 +284,7 @@ For example, a copy of the reference ruleset with a default that makes `MIT` wea
 three sources in the copyleft order answer for `MIT`:
 
 ```console
-$ license-classification validate acme-bad.json
+$ license-classification validate --ruleset=acme-bad.json
 acme-bad.json: /defaults/0: default 'mit-copyleft' covers what an authority answers: source 'blue-oak-permissive' answers 'copyleft' for 'MIT' with 'none' (value 'Silver')
 acme-bad.json: /defaults/0: default 'mit-copyleft' covers what an authority answers: source 'osadl' answers 'copyleft' for 'MIT' with 'none' (value 'No')
 acme-bad.json: /defaults/0: default 'mit-copyleft' covers what an authority answers: source 'scancode' answers 'copyleft' for 'MIT' with 'none' (value 'Permissive')
@@ -290,12 +331,13 @@ The answers then give each license one class. The classes rank from most to leas
 `maximal`, `network`, `strong`, `weak`, and `permissive`. A license that is not open source is `non-open-source`.
 Otherwise its copyleft answer names its class, and `none` and `public-domain` are both `permissive`. `A AND B` takes
 the more restrictive class of the two, and `A OR B` takes the less restrictive one, since the recipient may choose
-either. The roles counted are `project`, `vendored`, and `assets`. A license with an exception is answered by the
-walks `["pair", "base"]`, as [Combination](#combination) describes. The reference ruleset has no defaults, so whatever
-the authorities leave open stays open.
+either. It counts the roles `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and
+`optional`, and leaves the determination undetermined while any file is `unclear`. A license with an exception is
+answered by the walks `["pair", "base"]`, as [Combination](#combination) describes. The reference ruleset has no
+defaults, so whatever the authorities leave open stays open.
 
 These are choices of the reference ruleset, not rules of the tool. Another ruleset can rank the classes differently,
-ask other questions, consult other sources in another order, or count other roles.
+ask other questions, consult other sources in another order, or treat the roles differently.
 
 ## Writing a ruleset
 
@@ -303,10 +345,14 @@ Start from a copy of the reference ruleset, change `name` and `version`, and edi
 adds a default for an unknown license text that the reference ruleset leaves open:
 
 ```console
-$ license-classification validate acme.json
+$ license-classification validate --ruleset=acme.json
 acme.json: valid
 $ license-classification determine --ruleset=acme.json --output=tiny.acme.json tiny.evidence.json
 ```
+
+To make a ruleset the one every command uses, install it as `~/.config/license-classification/ruleset.json` for one
+user, or as `/etc/xdg/license-classification/ruleset.json` for a machine or an image. `license-classification config`
+prints which ruleset a command would use, and every determination records it.
 
 [review.md](review.md) shows the whole example, with the evidence the ruleset is applied to and the determinations
 that the reference ruleset and the `acme` ruleset give for the same evidence.

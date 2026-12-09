@@ -41,15 +41,13 @@ builds a container image with both scanners, pinned, and the data of the referen
 
 ## A first run
 
-This example classifies [cJSON](https://github.com/DaveGamble/cJSON) with the **reference ruleset**, which ships with
-the tool. A ruleset is always given as a file path: the reference ruleset is `rulesets/reference.json` in the
-installed `license_classification` package, which the first command finds with the Python the package is installed
-into, and `/usr/share/license-classification/rulesets/reference.json` in the image. `fetch` then downloads, once,
-archived copies of the data that the ruleset consults:
+This example classifies [cJSON](https://github.com/DaveGamble/cJSON) with the **reference configs**, which ship with
+the tool and apply wherever no other config is installed ([Configuration](#configuration)): the **reference ruleset**,
+and a roles file that gives every file the role `project`. `fetch` downloads, once, archived copies of the data that
+the ruleset consults:
 
 ```console
-$ RULESET=$(python -c 'import importlib.resources as r; print(r.files("license_classification") / "rulesets/reference.json")')
-$ license-classification fetch "$RULESET"
+$ license-classification fetch
 blue-oak-copyleft: downloaded https://web.archive.org/web/20260611041939id_/https://blueoakcouncil.org/copyleft.json -> ...
 ...
 ```
@@ -63,7 +61,7 @@ $ license-classification scan --commit="$(git -C cJSON rev-parse HEAD)" --output
 ...
 licensee is not on PATH, so only ScanCode Toolkit scanned the tree
 cjson.evidence.json: 63 files, 63 findings
-$ license-classification determine --ruleset="$RULESET" --output=cjson.determination.json cjson.evidence.json
+$ license-classification determine --output=cjson.determination.json cjson.evidence.json
 $ jq -r .status cjson.determination.json
 determined
 ```
@@ -113,18 +111,21 @@ version 16 of the Blue Oak Council's list of permissive licenses rates it `Silve
 ### Evidence and roles
 
 `scan` writes the evidence: the repository, commit, and git tree id of the snapshot; each license-relevant file with
-its role; each scanner's findings; and the versions of the scanners and of license-classification itself, recorded as
-the `producer`. What `scan` writes depends only on the snapshot and those versions, never on a ruleset. A file that
+its role; each scanner's findings; the versions of the scanners and of license-classification itself, recorded as the
+`producer`; and a copy of each config the scan used. What `scan` writes depends only on the snapshot, those versions,
+and those configs, never on a ruleset. A file that
 ScanCode fails on is recorded with the error and its license is left open, and symbolic links and REUSE `LICENSES/`
 files are handled as [doc/evidence.md](doc/evidence.md#symbolic-links-and-licensees-reports) describes.
 
 A **role** says what part the code covered by a file plays: a GPL test helper does not make a library copyleft, but
 a compiled-in GPL library does. The roles are `project`, `vendored` (third-party code compiled or linked in),
 `build`, `test`, `docs`, `example`, `optional` (not needed by the program), `assets` (fonts, images, and other data),
-and `unclear`. The scan assigns them by location: `vendor/` or a git submodule gives `vendored`, and `tests/` gives
-`test`. A `contrib/` directory, or a directory inside the project's code with its own license file, is `unclear`,
-since it may be a bundled copy of another project. A file that no rule matches is `project`.
-[doc/evidence.md](doc/evidence.md#roles) lists every rule.
+and `unclear`. The scan assigns them by location, with the rules of a **roles file**. The reference roles file has no
+rules, so every file is `project`. The **conventional roles file**, which ships with the tool, recognizes common
+names: `vendor/` or a git submodule gives `vendored`, and `tests/` gives `test`. Under it, a `contrib/` directory, or a
+directory inside the project's code with its own license file, is `unclear`, since it may be a bundled copy of
+another project, and a file that no rule matches is `project`. [doc/evidence.md](doc/evidence.md#roles) lists every
+rule.
 
 ### Rulesets and their sources
 
@@ -166,8 +167,13 @@ The answers give each license a **class**. The reference ruleset's classes, most
 
 ### How licenses combine
 
-The ruleset says which roles count; the reference ruleset counts `project`, `vendored`, and `assets`. The licenses
-of counted files are joined with `AND` and take the most restrictive class, since all of them apply. A choice such as
+The ruleset gives each role a treatment: `count`, `ignore`, or `undetermined`, which leaves the determination
+undetermined while any file has that role, until a reading gives the file another role. The reference ruleset counts
+`project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and gives `unclear`
+the treatment `undetermined`. With the reference roles file, every file is `project`, so the result covers every
+license in the tree; with the conventional roles file, tests and build scripts drop out, and a nested license file
+needs a reader. The licenses of counted files are joined with `AND` and take the most restrictive class, since all of
+them apply. A choice such as
 `MIT OR GPL-2.0-only` takes the least restrictive class, since the recipient may pick either.
 [doc/ruleset.md](doc/ruleset.md#combination) has an example and covers exceptions (`WITH`).
 
@@ -191,18 +197,20 @@ $ cat defaults.json
    "question": "copyleft", "answer": "none",
    "reason": "A warranty disclaimer grants and restricts nothing.", "reference": "Example policy, section 2"}
 ]
+$ RULESET=$(python -c 'import importlib.resources as r; print(r.files("license_classification") / "configs/ruleset.json")')
 $ jq --slurpfile d defaults.json '.name = "example" | .version = "1.0.0" | .defaults = $d[0]' "$RULESET" > my-ruleset.json
-$ license-classification validate my-ruleset.json
+$ license-classification validate --ruleset=my-ruleset.json
 my-ruleset.json: valid
 ```
 
-A determination names its ruleset by name, version, and digest, and cites any default it used.
+The first command finds the reference ruleset with the Python that the package is installed into. A determination
+names its ruleset by name, version, digest, and the path it was found at, and cites any default it used.
 
 ### Determinations and open items
 
 A determination is `determined` when nothing is left open. Otherwise it is `undetermined`, its `concluded` members
 are null, and it lists its **open items**, each a question with the paths it concerns. These are left open: the role of
-a file the scan left `unclear`; in a counted file, a question about a license that no source or default answers, a
+a file whose role has the treatment `undetermined`, such as `unclear` under the reference ruleset; in a counted file, a question about a license that no source or default answers, a
 text that matches no published license, or a file a scanner could not read; and a tree with no license in its
 counted roles. A nonzero exit status means that the command failed.
 
@@ -213,14 +221,16 @@ role reading sets the role of a path. A declared reading states a license that t
 **declared** license in SPDX 3.0's terms, where the scanners missed it or could not read it. Readings are appended,
 never edited.
 
-[zlib](https://github.com/madler/zlib) 1.3.1 is undetermined under the reference ruleset:
+[zlib](https://github.com/madler/zlib) 1.3.1, scanned with the conventional roles file, is undetermined under the
+reference ruleset:
 
 ```console
+$ ROLES=$(python -c 'import importlib.resources as r; print(r.files("license_classification") / "configs/roles/conventional.json")')
 $ git clone --quiet https://github.com/madler/zlib
 $ git -C zlib checkout --quiet v1.3.1
-$ license-classification scan --commit="$(git -C zlib rev-parse HEAD)" --output=zlib.evidence.json zlib
+$ license-classification scan --roles="$ROLES" --commit="$(git -C zlib rev-parse HEAD)" --output=zlib.evidence.json zlib
 ...
-$ license-classification determine --ruleset="$RULESET" --output=zlib.determination.json zlib.evidence.json
+$ license-classification determine --output=zlib.determination.json zlib.evidence.json
 $ jq -r '.status, (.open_items | length)' zlib.determination.json
 undetermined
 44
@@ -250,7 +260,7 @@ appends the reading and then lists what is still open, and who can settle it:
 ```console
 $ license-classification review zlib.evidence.json --add-reading=contrib.json
 zlib.evidence.json: added reading r1
-$ license-classification review --ruleset="$RULESET" zlib.evidence.json
+$ license-classification review zlib.evidence.json
 Evidence of https://github.com/madler/zlib at 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
 
 Paths whose role the scan left unclear: 0
@@ -286,13 +296,24 @@ recording `FAQ` as `docs`, and walks through another project.
 
 ## Commands
 
-- `fetch RULESET` downloads the data of a ruleset's sources into the cache and checks each file's digest.
+- `fetch` downloads the data of the ruleset's sources into the cache and checks each file's digest.
 - `scan TREE --commit=SHA` writes the evidence of a clean git checkout.
-- `determine EVIDENCE --ruleset=RULESET` applies a ruleset to evidence and writes the determination.
-- `validate RULESET` checks that a ruleset is well formed and consistent with its sources' data.
-- `review EVIDENCE [--ruleset=RULESET]` lists what needs a reader; with `--add-reading=FILE`, it appends a reading.
+- `determine EVIDENCE` applies the ruleset to evidence and writes the determination.
+- `validate` checks that the configs are well formed, and that the ruleset is consistent with its sources' data.
+- `review EVIDENCE` lists what needs a reader; with `--add-reading=FILE`, it appends a reading.
+- `config` prints where each config file and the source data are found.
 
 Only `fetch` uses the network. [doc/cli.md](doc/cli.md) gives every option, the cache location, and exit statuses.
+
+## Configuration
+
+Each component reads its own config file: the ruleset reads `ruleset.json`, the role assignment of `scan` reads
+`roles.json`, and the two scanners read `scancode.json` and `licensee.json`. A command takes each file from its option
+(`--ruleset`, `--roles`, `--scancode`, or `--licensee`), else from `~/.config/license-classification/`, else from
+`/etc/xdg/license-classification/`, else from the reference configs inside the package. The evidence keeps a copy of
+each config the scan used, and the determination records which ruleset it applied, so a default never goes unseen.
+`license-classification config` shows which files a command would use. [doc/cli.md](doc/cli.md#configuration) gives
+the details.
 
 ## Using it in GitHub Actions
 
@@ -333,7 +354,7 @@ Outside the image, `fetch` downloads the data into a local cache.
 
 The container image carries the data under `/usr/share/license-classification/sources`, together with its notices
 and attributions at `/usr/share/doc/license-classification/reference.NOTICE`, which is a copy of
-`license_classification/rulesets/reference.NOTICE`. Whoever redistributes the data, for example in an image of their
+`license_classification/configs/ruleset.NOTICE`. Whoever redistributes the data, for example in an image of their
 own, must keep those notices with it.
 
 ## Documentation

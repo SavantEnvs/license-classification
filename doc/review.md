@@ -5,11 +5,13 @@ its first scan to a determined license. It shows what the scan cannot decide, ho
 say, and how two rulesets reach different conclusions from the same evidence. The second finishes the zlib example of
 the [README](../README.md#readings-and-review), where a sentence that only mentions a license changes the result.
 Every command and output below is real; the commands run in an empty directory next to a clone of this repository,
-with the reference ruleset's data already fetched.
+with the reference ruleset's data already fetched and no config installed under `~/.config/license-classification/`
+or `/etc/xdg/license-classification/`, so the reference configs apply unless an option names another file.
 
 ## The fixture
 
-The fixture is a tree of a few files, chosen so that each rule of the scan and each kind of open item appears once:
+The fixture is a tree of a few files, chosen so that each kind of rule of the conventional roles file and each kind of
+open item appears once:
 
 | Path | Content |
 | --- | --- |
@@ -35,10 +37,17 @@ $ git -C tiny remote add origin https://github.com/example/tiny.git
 
 ## The scan
 
+The reference roles file has no rules and would make every file `project`. This walk-through scans with the
+conventional roles file instead, which assigns roles by the names of directories and files:
+
 ```console
-$ license-classification scan --commit="$(git -C tiny rev-parse HEAD)" --output=tiny.evidence.json tiny
+$ ROLES=../license-classification/src/license_classification/configs/roles/conventional.json
+$ license-classification scan --roles="$ROLES" --commit="$(git -C tiny rev-parse HEAD)" --output=tiny.evidence.json tiny
 tiny.evidence.json: 8 files, 9 findings
 ```
+
+The evidence records a copy of the roles file in `roles_file`, with its path and digest, and a copy of each scanning
+tool's config.
 
 The scan records eight license-relevant files. `docs/guide.md` holds no license text, so it is not among them, and
 neither are `src/minizip/unzip.c` and `vendor/bsdlib/lib.c`, which carry no license notice of their own. The roles
@@ -53,17 +62,17 @@ as unknown texts, by the SHA-256 digest of the text.
 
 ## The first determination
 
-Every command that applies a ruleset takes the path of its file. The walk-through uses a copy of the reference ruleset:
+With no ruleset configured, `determine` applies the reference ruleset from the package, and the determination
+records its path with the origin `package`:
 
 ```console
-$ cp ../license-classification/src/license_classification/rulesets/reference.json reference.json
-$ license-classification determine --ruleset=reference.json --output=tiny.reference.json tiny.evidence.json
+$ license-classification determine --output=tiny.reference.json tiny.evidence.json
 ```
 
 The result is `undetermined`. `review` explains why, and says who can settle each item:
 
 ```console
-$ license-classification review --ruleset=reference.json tiny.evidence.json
+$ license-classification review tiny.evidence.json
 Evidence of https://github.com/example/tiny.git at d4197ad5bc1f4569c32285621c4f62faf0bf688e
 
 Paths whose role the scan left unclear: 2
@@ -89,9 +98,10 @@ Open items under the ruleset reference 1.0.0 that a reading can settle: 3
 Open items only the ruleset's owner can settle: 0
 ```
 
-The GPL in `tests/helper.c` raises no question, because the reference ruleset does not count the `test` role. The
-unknown text in `extras/weird/LICENSE` raises no question of its own either: its file is in the `unclear` role, which
-is not counted, so the open question there is the role.
+The GPL in `tests/helper.c` raises no question, because the reference ruleset ignores the `test` role. The unknown
+text in `extras/weird/LICENSE` raises no question of its own either: its file is in the `unclear` role, whose
+treatment in the reference ruleset is `undetermined`, so the file is not counted and the open question there is its
+role.
 
 `review --json` writes the same lists as JSON, for a program that assigns the items to readers.
 
@@ -158,7 +168,7 @@ file is acceptable is not a fact about the project; it is a decision, and it bel
 Under the reference ruleset, the two role questions are settled, and the text in `src/odd.c` remains open:
 
 ```console
-$ license-classification determine --ruleset=reference.json --output=tiny.reference.json tiny.evidence.json
+$ license-classification determine --output=tiny.reference.json tiny.evidence.json
 ```
 
 ```json
@@ -201,7 +211,7 @@ name and version and two defaults, kept in `acme-defaults.json`:
 ```console
 $ python3 - <<'EOF'
 import json
-ruleset = json.load(open("../license-classification/src/license_classification/rulesets/reference.json"))
+ruleset = json.load(open("../license-classification/src/license_classification/configs/ruleset.json"))
 ruleset["name"] = "acme"
 ruleset["version"] = "2026.12.0"
 with open("acme-defaults.json") as file:
@@ -209,7 +219,7 @@ with open("acme-defaults.json") as file:
 with open("acme.json", "w") as file:
     json.dump(ruleset, file, indent=2)
 EOF
-$ license-classification validate acme.json
+$ license-classification validate --ruleset=acme.json
 acme.json: valid
 $ license-classification determine --ruleset=acme.json --output=tiny.acme.json tiny.evidence.json
 ```
@@ -247,12 +257,14 @@ defaults that answered it:
 
 Both determinations cite the same evidence digest, and each names its own ruleset by digest. Another owner could
 answer the same question differently, or leave it open, without anyone scanning the project again. Running either
-`determine` command a second time, on this machine or in the image, writes the same bytes.
+`determine` command a second time writes the same bytes. In the image, with the directory mounted at the same path,
+the `acme` determination is again the same, while the reference determination differs in the ruleset's `path` and
+`origin` alone, because the image finds the reference ruleset under `/etc/xdg/license-classification/`.
 
 ## zlib: a mention that reads as a license
 
-The README stops with zlib 1.3.1 determined as strong copyleft under `my-ruleset.json`, the reference ruleset with two
-defaults that classify `LicenseRef-scancode-warranty-disclaimer`. The evidence already holds the reading `r1`, which
+The README stops with zlib 1.3.1, scanned with the conventional roles file, determined as strong copyleft under
+`my-ruleset.json`, the reference ruleset with two defaults that classify `LicenseRef-scancode-warranty-disclaimer`. The evidence already holds the reading `r1`, which
 records `contrib/` as `optional`. That result is wrong: zlib is under the zlib license, which is permissive.
 
 The determination's list of licenses shows where each license comes from; this prints each license, its class, and

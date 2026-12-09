@@ -2,9 +2,10 @@
 
 The license evidence, usually `license-evidence.json`, records what was found in one snapshot that bears on its
 license, together with the readings that people recorded about it. A snapshot is the source tree at one commit. What
-`scan` writes depends only on the snapshot, on the versions of the scanning tools, and on the version of
-license-classification that wrote it (the `producer`), never on a ruleset, so a snapshot is scanned once and its
-evidence is then reinterpreted under as many rulesets as needed. Its schema is
+`scan` writes depends only on the snapshot, on the versions of the scanning tools and their configs, on the roles file,
+and on the version of license-classification that wrote it (the `producer`), never on a ruleset, so a snapshot is
+scanned once and its evidence is then reinterpreted under as many rulesets as needed. The evidence records each of
+those configs, so nothing it depends on is left out of it. Its schema is
 `src/license_classification/schemas/license-evidence.schema.json`.
 
 `scan` writes the evidence. `review --add-reading` appends readings to it. Nothing else changes it, and every command
@@ -19,7 +20,8 @@ digest identifies it. Determinations cite that digest.
 | `schema_version` | The version of the evidence format, currently 1. |
 | `snapshot` | The snapshot the evidence describes. |
 | `producer` | The program that wrote the evidence, with its version. |
-| `tools` | The scanning tools that ran, each with its name and version. |
+| `tools` | The scanning tools that ran, each with its name, its version, and the config it ran with. |
+| `roles_file` | The roles file whose rules gave the files their roles. |
 | `files` | Every license-relevant file, with its digest and role. |
 | `findings` | The output of each tool for each file. |
 | `readings` | What readers established, in the order they were recorded. |
@@ -42,29 +44,67 @@ same tree, whatever the commit is called.
 
 ## The producer and the tools
 
-`producer` names the program that wrote the evidence: the code that ran the scanning tools, read their output, and
-chose the files, their roles, and the findings. `scan` records itself as `license-classification` with the version of
-its package. A change to the scanner, such as a new role rule or a different reading of ScanCode's output, can change
-the evidence of a snapshot even when the tools stay the same, so the producer's version shows which evidence was
-written before the change and needs a new scan. `review --add-reading` adds readings but leaves the producer as it is,
-because it does not change what the scan recorded.
+`producer` names the program that wrote the evidence: the code that ran the scanning tools, read their output, and chose
+the files and the findings and applied the roles file. `scan` records itself as `license-classification` with the
+version of its package. A change to the scanner, such as a different reading of ScanCode's output, can change the
+evidence of a snapshot even when the tools and the configs stay the same, so the producer's version shows which evidence
+was written before the change and needs a new scan. `review --add-reading` adds readings but leaves the producer as it
+is, because it does not change what the scan recorded.
 
 ```json
 "producer": {"name": "license-classification", "version": "0.1.0"}
 ```
 
 `tools` lists the scanning tools that ran over the snapshot, such as `scancode-toolkit` 33.0.0 and `licensee` 10.1.0,
-and has at least one entry. A tool that is not listed did not run, so the absence of its findings says nothing about
-the files. Every finding and file error names a listed tool, by name and version, or the evidence is invalid. The
-producer is not a scanning tool: it is never listed in `tools`, and no finding or error names it. `scan` always runs
-ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`.
+each with the `config` it ran with, and has at least one entry. A tool that is not listed did not run, so the absence of
+its findings says nothing about the files. Every finding and file error names a listed tool, by name and version, or the
+evidence is invalid. The producer is not a scanning tool: it is never listed in `tools`, and no finding or error names
+it. `scan` always runs ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`.
+
+## The configs
+
+Each component of the scan reads its own config file, and the evidence keeps a copy of every one that the scan used,
+so that a config taken from a default location is never invisible. ScanCode Toolkit reads `scancode.json`, with the
+minimum score of a license match and the time it may spend on one file; licensee reads `licensee.json`, with its
+confidence threshold; and the role assignment reads `roles.json`, described under [Roles](#roles). The scanner configs
+are separate from each other and from the roles file, because each scanner is a replaceable component that brings its
+own config. Options that do not change the result, such as `--processes`, are not recorded.
+[specification.md](specification.md#11-configuration) lists every member of each file and the order in which the
+locations are searched: the command-line option, then `~/.config/license-classification/`, then
+`/etc/xdg/license-classification/`, then the reference configs inside the package.
+
+Each config is recorded as a config record: the `path` it was found at, its `origin` (`option`, `user`, `system`, or
+`package`), the `sha256` digest of its canonical form, and its `content`. The record of a tool's config is the tool's
+`config`, and the record of the roles file is `roles_file`:
 
 ```json
 "tools": [
-  {"name": "licensee", "version": "10.1.0"},
-  {"name": "scancode-toolkit", "version": "33.0.0"}
+  {
+    "config": {
+      "content": {"confidence": 70, "schema_version": 1},
+      "origin": "package",
+      "path": "/usr/lib/python3/site-packages/license_classification/configs/licensee.json",
+      "sha256": "3243a3cc235ccb93956e6d432c985add3d2a4d38395a7bbb931165d15091ef09"
+    },
+    "name": "licensee",
+    "version": "10.1.0"
+  },
+  {
+    "config": {
+      "content": {"license_score": 0, "schema_version": 1, "timeout": 600},
+      "origin": "package",
+      "path": "/usr/lib/python3/site-packages/license_classification/configs/scancode.json",
+      "sha256": "75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a"
+    },
+    "name": "scancode-toolkit",
+    "version": "33.0.0"
+  }
 ]
 ```
+
+The digest of the evidence leaves out each record's `path` and `origin`, so a scan in the image, which finds the
+reference configs under `/etc/xdg`, and a scan on a host, which finds them in the package, give evidence with the same
+digest. A different config, such as another roles file, gives a different digest.
 
 ## The files
 
@@ -79,10 +119,11 @@ has these fields:
 | `path` | The path relative to the root of the tree. |
 | `sha256` | The SHA-256 digest of the file's bytes. |
 | `role` | The role of the code the file covers, one of `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`. |
-| `role_reason` | Why the file has this role: the location rule, file-name rule, or submodule it was inferred from. |
+| `role_reason` | Why the file has this role: the rule of the roles file that gave it, or that no rule matched. |
 | `errors` | Present only when a tool could not read the file: each error names the tool and gives its message. |
 
-[Roles](#roles) describes the roles and the rules that assign them. This entry is from the scan of a small fixture:
+[Roles](#roles) describes the roles and the rules that assign them. This entry is from the scan of a small fixture
+with the conventional roles file:
 
 ```json
 {
@@ -114,7 +155,7 @@ ran:
 }
 ```
 
-The file's findings are missing or incomplete, so when the file is in a counted role, the determination leaves its
+The file's findings are missing or incomplete, so when its role is counted, the determination leaves its
 license open, with an open item of kind `file`, until a declared reading states it. `review` lists the file among
 the files a tool could not read.
 
@@ -168,20 +209,68 @@ the role of the code it covers. The roles follow the reasons of the path exclude
 | `assets` | Fonts, images, sounds, and other data files. | `DATA_FILE_OF` |
 | `unclear` | Code whose role the location does not decide. | |
 
-A ruleset chooses which roles count toward the concluded license; the reference ruleset counts `project`,
-`vendored`, and `assets`. A file in the `unclear` role leaves the determination undetermined until a role reading
-settles its role.
+The scan gives each file a role, and the ruleset decides what each role does to the determination. For every role, a
+ruleset gives one of three treatments: `count`, whose licenses join the concluded license; `ignore`, which is recorded
+as not counted; and `undetermined`, which leaves the determination undetermined, with an open item for each file of
+that role, until a role reading gives the file another role. The reference ruleset counts `project`, `vendored`, and
+`assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and gives `unclear` the treatment
+`undetermined`.
 
-The scan assigns roles by location, with one ordered table of rules in `src/license_classification/roles.py`. A file
-takes the role of the outermost directory on its path that a rule matches. A git submodule declared in
-`.gitmodules` is vendored, and so is a directory named, for example, `third_party` or `vendor`; other names give the
-roles test (`tests`, `corpus`), docs (`docs`), example (`examples`), and build (`cmake`). A few names, such as
-`scripts` and `ci`, count only at the top of the tree, because a nested directory with such a name often holds code
-the project ships. A directory named `contrib`, and a directory that no rule matches but that holds its own license
-file, make the code under it `unclear`: a nested license file suggests a bundled copy of another project, but the
-location alone does not show it. A file under no matched directory takes a role from its name, such as `configure`
-or `CMakeLists.txt` (build) or a font or an image (assets), and is otherwise `project`. Each file's `role_reason`
-states the rule that applied, for example `under vendor/, which matches 'vendor': a directory of third-party code`.
+### The roles file
+
+The scan assigns roles by location, with the rules of a roles file, `roles.json`. A roles file has an ordered list of
+directory rules and an ordered list of file rules. A directory rule matches a directory by its name, with patterns
+such as `third_party` or `*_corpus`, or because the directory is a git submodule declared in `.gitmodules`, or because
+it holds its own license file. Its scope is `anywhere`, or `root` for a rule that matches only a directory at the top
+of the tree. A file takes the role of the outermost directory on its path that a rule matches, and where several rules
+match that directory, the earliest one wins. A file under no matched directory takes the role of the first file rule
+that matches its name, and is otherwise `project`. Patterns are matched against the lowercased name, with `*` and `?`
+as wildcards. Each file's `role_reason` states the rule that applied, for example `under vendor/, which matches
+'vendor': a directory of third-party code`. [specification.md](specification.md#10-roles-from-locations) defines the
+format and the matching precisely.
+
+The **reference roles file**, the default, has no rules, so every file is `project`. Under the reference ruleset, the
+concluded license then covers every license found anywhere in the tree, its class is the most restrictive among them,
+and no role leaves the determination undetermined. This is the most conservative result, and it needs no judgment
+about which directories matter.
+
+The **conventional roles file** ships with the tool, as `configs/roles/conventional.json` in the package and as
+`/usr/share/license-classification/roles/conventional.json` in the image, and is used when given with
+`--roles` or installed as `~/.config/license-classification/roles.json`. Its rules recognize the names that projects
+conventionally give their directories and files. Its directory rules, in order:
+
+| Match | Scope | Role | Directories |
+| --- | --- | --- | --- |
+| submodule | anywhere | `vendored` | a git submodule declared in `.gitmodules` |
+| name | anywhere | `vendored` | `third_party`, `third-party`, `thirdparty`, `3rdparty`, `3rd_party`, `3rd-party`, `vendor`, `vendored`, `external`, `externals`, `extern`, `deps`, `bundled`, `node_modules` |
+| name | anywhere | `test` | `test`, `tests`, `testdata`, `test_data`, `test-data`, `testing`, `__tests__`, `corpus`, `corpora`, `*_corpus`, `*-corpus` |
+| name | anywhere | `docs` | `doc`, `docs`, `documentation`, `man` |
+| name | anywhere | `example` | `example`, `examples`, `sample`, `samples` |
+| name | anywhere | `build` | `cmake`, `m4`, `build-aux` |
+| name | root | `build` | `scripts`, `ci`, `.ci`, `.github`, `.circleci`, `.gitlab`, `.buildkite`, `.azure-pipelines` |
+| name | anywhere | `assets` | `assets`, `fonts`, `font` |
+| name | anywhere | `unclear` | `contrib` |
+| license-file | anywhere | `unclear` | a directory that holds its own license file |
+
+Its file rules, in order:
+
+| Role | Files |
+| --- | --- |
+| `build` | the scripts that Autotools generates or installs: `configure`, `config.guess`, `config.sub`, `ltmain.sh`, `install-sh`, `depcomp`, `missing`, `compile`, `ar-lib`, `test-driver`, `mkinstalldirs`, `ylwrap`, `py-compile`, `aclocal.m4`, `*.m4` |
+| `build` | build-system files: `makefile`, `makefile.*`, `gnumakefile`, `*.mk`, `configure.ac`, `configure.in`, `cmakelists.txt`, `meson.build`, `meson_options.txt` |
+| `build` | CMake modules: `*.cmake` |
+| `build` | build-tool wrapper scripts: `gradlew`, `gradlew.bat`, `mvnw`, `mvnw.cmd` |
+| `assets` | fonts, images, and sounds: `*.ttf`, `*.otf`, `*.woff`, `*.woff2`, `*.eot`, `*.png`, `*.jpg`, `*.jpeg`, `*.gif`, `*.bmp`, `*.ico`, `*.svg`, `*.webp`, `*.tif`, `*.tiff`, `*.wav`, `*.mp3`, `*.ogg`, `*.flac` |
+
+A few names, such as `scripts` and `ci`, count only at the top of the tree, because a nested directory with such a
+name often holds code the project ships. A directory named `contrib`, and a directory inside the project's code that
+holds its own license file, make the code under it `unclear`: a nested license file suggests a bundled copy of another
+project, but the location alone does not show it. A license file at the root, or in a `LICENSES` directory at the
+root, covers the whole project and makes nothing `unclear`. Under the reference ruleset, the conventional roles file
+therefore drops tests and build scripts out of the concluded license, and a nested license file leaves the project
+undetermined until someone records role readings for that directory.
+
+### What location cannot decide
 
 Location cannot decide everything. Some projects bundle a single third-party file among their own files, with no
 directory or license file to mark it. jq's `src/jv_dtoa.c`, for example, is David M. Gay's `dtoa.c`, copyright Lucent
@@ -190,9 +279,10 @@ still found and counted, because ScanCode reads the file's header and detects th
 wrong for anyone who needs to know which code is bundled, for example in order to remove or replace it. Only someone
 who reads the file can tell, and that reader records it in a role reading.
 
-Role readings are the only way to specialize the roles of one project. A ruleset applies to every project alike, so it
-has no say in the role of a path in any particular one: where the scan's rules give a project's code the wrong role, or
-leave it `unclear`, a reader records the right role in that project's evidence with `review --add-reading`.
+Role readings are the way to specialize the roles of one project. A roles file and a ruleset apply to every project
+alike, so neither has a say in the role of a path in any particular one: where the roles file gives a project's code
+the wrong role, or leaves it `unclear`, a reader records the right role in that project's evidence with
+`review --add-reading`. A role reading replaces the role that the roles file assigned.
 
 ## The findings
 
