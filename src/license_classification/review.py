@@ -10,18 +10,102 @@ from license_classification import evidence as ev
 from license_classification import schema, spdx
 
 READING_FOR: Mapping[dt.OpenItemKind, str] = {"role": "role", "file": "declared", "text": "declared"}
+OWNER_NOTE = (
+    "  A reading cannot settle these: they ask how to classify a license that no authority of the ruleset classifies. "
+    "The ruleset's owner answers them with entries under defaults in the ruleset."
+)
+NEW_SCAN_NOTE = (
+    "  Neither a reading nor a default can settle these: the project declares no license in its declaring files. A new "
+    "scan settles them, of a snapshot that declares a license, or under a core config that makes the file that "
+    "declares it a declaring file."
+)
 
 
 @dataclass(frozen=True)
-class UnclearRole:
-    """A file whose role the scan left unclear and no reading settles, with the scan's reason."""
+class DeclaringFile:
+    """A declaring file, why it declares, its effective role, and what the tools found in it, counted or not."""
 
     path: str
-    reason: str
+    declaration: ev.Declaration
+    role: ev.Role
+    counted: tuple[str, ...]
+    not_counted: tuple[str, ...]
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
-        return {"path": self.path, "reason": self.reason}
+        return {
+            "path": self.path,
+            "declaration": self.declaration.to_json(),
+            "role": self.role,
+            "counted": list(self.counted),
+            "not_counted": list(self.not_counted),
+        }
+
+    def render(self) -> str:
+        """Return the file's line of the text form."""
+        declaration = self.declaration
+        if declaration.by == "reference":
+            why = f"referenced by {', '.join(declaration.referenced_by)}"
+        else:
+            why = f"{declaration.by} '{declaration.pattern}'"
+        if self.role != "project":
+            why += f", role {self.role}"
+        line = f"  {self.path} ({why}): {'; '.join(self.counted) or 'nothing'}"
+        if self.not_counted:
+            line += f"; not counted: {'; '.join(self.not_counted)}"
+        return line
+
+
+@dataclass(frozen=True)
+class RoledPath:
+    """A discovered file and its effective role."""
+
+    path: str
+    role: ev.Role
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"path": self.path, "role": self.role}
+
+    def render(self) -> str:
+        """Return the file as the text form names it."""
+        return f"{self.path} ({self.role})"
+
+
+@dataclass(frozen=True)
+class DiscoveredLicense:
+    """A license or an unknown text found in discovered files of a deep scan, and the files it was found in."""
+
+    license: str | None
+    text_sha256: str | None
+    paths: tuple[RoledPath, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        named = {"license": self.license} if self.license is not None else {"text_sha256": self.text_sha256}
+        return {**named, "paths": [p.to_json() for p in self.paths]}
+
+    def render(self) -> str:
+        """Return the line of the text form."""
+        name = self.license if self.license is not None else f"unknown text {self.text_sha256}"
+        return f"  {name}: {', '.join(p.render() for p in self.paths)}"
+
+
+@dataclass(frozen=True)
+class Discovered:
+    """What a deep scan found outside the declaring files, which never changes a determination."""
+
+    files: int
+    licenses: tuple[DiscoveredLicense, ...]
+    unread: tuple[RoledPath, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {
+            "files": self.files,
+            "licenses": [d.to_json() for d in self.licenses],
+            "unread": [u.to_json() for u in self.unread],
+        }
 
 
 @dataclass(frozen=True)
@@ -114,6 +198,7 @@ class Open:
     ruleset: dt.RulesetRef
     for_readers: tuple[ReaderItem, ...]
     for_ruleset_owner: tuple[dt.OpenItem, ...]
+    for_new_scan: tuple[dt.OpenItem, ...]
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
@@ -121,6 +206,7 @@ class Open:
             "ruleset": self.ruleset.to_json(),
             "for_readers": [i.to_json() for i in self.for_readers],
             "for_ruleset_owner": [i.to_json() for i in self.for_ruleset_owner],
+            "for_new_scan": [i.to_json() for i in self.for_new_scan],
         }
 
 
@@ -129,22 +215,24 @@ class Review:
     """What in one piece of evidence needs a reader, and, under a ruleset, which open items readings can settle."""
 
     evidence: dt.EvidenceRef
-    unclear_roles: tuple[UnclearRole, ...]
+    declaring_files: tuple[DeclaringFile, ...]
     unread_files: tuple[Unread, ...]
     unknown_texts: tuple[UnknownText, ...]
     disagreements: tuple[Disagreement, ...]
     unapplied_readings: tuple[UnappliedReading, ...]
+    discovered: Discovered | None
     open: Open | None
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
         return {
             "evidence": self.evidence.to_json(),
-            "unclear_roles": [u.to_json() for u in self.unclear_roles],
+            "declaring_files": [d.to_json() for d in self.declaring_files],
             "unread_files": [u.to_json() for u in self.unread_files],
             "unknown_texts": [u.to_json() for u in self.unknown_texts],
             "disagreements": [d.to_json() for d in self.disagreements],
             "unapplied_readings": [u.to_json() for u in self.unapplied_readings],
+            "discovered": None if self.discovered is None else self.discovered.to_json(),
             "determination": None if self.open is None else self.open.to_json(),
         }
 
@@ -152,8 +240,8 @@ class Review:
         """Return the review as text for a person to read."""
         snapshot = self.evidence.snapshot
         lines = [f"Evidence of {snapshot.repository} at {snapshot.commit}", ""]
-        lines.append(f"Paths whose role the scan left unclear: {len(self.unclear_roles)}")
-        lines.extend(f"  {u.path}: {u.reason}" for u in self.unclear_roles)
+        lines.append(f"Files that declare the license: {len(self.declaring_files)}")
+        lines.extend(d.render() for d in self.declaring_files)
         lines.append(f"Files a tool could not read: {len(self.unread_files)}")
         for unread in self.unread_files:
             lines.append(f"  {unread.path}")
@@ -172,6 +260,13 @@ class Review:
                 f"  reading {unapplied.reading} on {unapplied.path} omits {', '.join(unapplied.omitted)}, "
                 "which a tool detected there"
             )
+        if self.discovered is None:
+            lines.append("Discovered findings: none recorded, since the scan was not deep")
+        else:
+            discovered = self.discovered
+            lines.append(f"Discovered findings, which do not change the determination: {discovered.files} files")
+            lines.extend(d.render() for d in discovered.licenses)
+            lines.extend(f"  could not read: {u.render()}" for u in discovered.unread)
         if self.open is not None:
             ruleset = f"{self.open.ruleset.name} {self.open.ruleset.version}"
             lines.append("")
@@ -193,14 +288,17 @@ class Review:
             owner = self.open.for_ruleset_owner
             lines.append(f"Open items only the ruleset's owner can settle: {len(owner)}")
             if owner:
-                lines.append(
-                    "  A reading cannot settle these: they ask how to classify a license that no authority of the "
-                    "ruleset classifies, or what applies where no license was found. The ruleset's owner answers "
-                    "them with entries under defaults in the ruleset."
-                )
+                lines.append(OWNER_NOTE)
             for item in owner:
                 lines.append(f"  {item.question}")
-                lines.append(f"    found in: {', '.join(item.paths) or 'no file'}")
+                lines.append(f"    found in: {', '.join(item.paths)}")
+            scan = self.open.for_new_scan
+            lines.append(f"Open items only a new scan can settle: {len(scan)}")
+            if scan:
+                lines.append(NEW_SCAN_NOTE)
+            for item in scan:
+                lines.append(f"  {item.question}")
+                lines.append(f"    counted files: {', '.join(item.paths) or 'none'}")
         return "\n".join(lines) + "\n"
 
 
@@ -208,9 +306,17 @@ def _cited(evidence: ev.Evidence) -> set[str]:
     return {path for _, reading in ev.active(evidence.readings) for path in reading.files}
 
 
-def _views(evidence: ev.Evidence) -> dict[str, list[ToolView]]:
+def _named(detection: ev.Detection) -> str:
+    if isinstance(detection, ev.LicenseDetection):
+        return detection.expression
+    return f"unknown text {detection.text_sha256}"
+
+
+def _views(evidence: ev.Evidence, paths: set[str]) -> dict[str, list[ToolView]]:
     views: dict[str, list[ToolView]] = {}
     for finding in evidence.findings:
+        if finding.path not in paths:
+            continue
         expressions = {d.expression for d in finding.detections if isinstance(d, ev.LicenseDetection)}
         texts = {d.text_sha256 for d in finding.detections if isinstance(d, ev.UnknownDetection)}
         view = ToolView(finding.tool, tuple(sorted(expressions)), tuple(sorted(texts)))
@@ -222,12 +328,19 @@ def _order(item: dt.OpenItem) -> tuple[str, str, str, str]:
     return (item.kind, item.subject, item.topic, item.question)
 
 
+def _is_no_license(item: dt.OpenItem) -> bool:
+    return (item.kind, item.subject, item.topic) == ("license", determine.NO_LICENSE, determine.TOPIC_LICENSE)
+
+
 def _split(determination: dt.Determination) -> Open:
     readers: list[ReaderItem] = []
     owner: list[dt.OpenItem] = []
+    scan: list[dt.OpenItem] = []
     for item in determination.open_items:
         reading = READING_FOR.get(item.kind)
-        if reading is None:
+        if _is_no_license(item):
+            scan.append(item)
+        elif reading is None:
             owner.append(item)
         else:
             readers.append(ReaderItem(item, reading))
@@ -235,24 +348,65 @@ def _split(determination: dt.Determination) -> Open:
         ruleset=determination.ruleset,
         for_readers=tuple(sorted(readers, key=lambda r: _order(r.item))),
         for_ruleset_owner=tuple(sorted(owner, key=_order)),
+        for_new_scan=tuple(sorted(scan, key=_order)),
     )
 
 
+def _role(evidence: ev.Evidence, file: ev.File) -> ev.Role:
+    reading = ev.role_reading(evidence.readings, file.path)
+    return file.role if reading is None else reading.role
+
+
+def _declaring_file(evidence: ev.Evidence, file: ev.File, declaration: ev.Declaration) -> DeclaringFile:
+    counted: set[str] = set()
+    not_counted: set[str] = set()
+    for finding in evidence.findings:
+        if finding.path == file.path:
+            for detection in finding.detections:
+                (counted if determine.is_counted(file, detection) else not_counted).add(_named(detection))
+    return DeclaringFile(
+        file.path, declaration, _role(evidence, file), tuple(sorted(counted)), tuple(sorted(not_counted - counted))
+    )
+
+
+def _discovered(evidence: ev.Evidence) -> Discovered:
+    files = {f.path: f for f in evidence.files if f.declaration is None}
+    licenses: dict[str, set[str]] = {}
+    texts: dict[str, set[str]] = {}
+    for finding in evidence.findings:
+        if finding.path not in files:
+            continue
+        for detection in finding.detections:
+            if isinstance(detection, ev.LicenseDetection):
+                for leaf in spdx.leaves(spdx.parse(detection.expression)):
+                    licenses.setdefault(leaf, set()).add(finding.path)
+            else:
+                texts.setdefault(detection.text_sha256, set()).add(finding.path)
+
+    def roled(paths: set[str]) -> tuple[RoledPath, ...]:
+        return tuple(RoledPath(p, _role(evidence, files[p])) for p in sorted(paths))
+
+    found = [DiscoveredLicense(name, None, roled(paths)) for name, paths in sorted(licenses.items())]
+    found.extend(DiscoveredLicense(None, text, roled(paths)) for text, paths in sorted(texts.items()))
+    unread = roled({p for p, f in files.items() if f.errors})
+    return Discovered(len(files), tuple(found), unread)
+
+
 def review(evidence: ev.Evidence, determination: dt.Determination | None = None) -> Review:
-    """Return what in the evidence needs a reader, and, given its determination under a ruleset, the open items a
-    reading can settle apart from those only the ruleset's owner can."""
+    """Return what in the declaring files of the evidence needs a reader and, for a deep scan, what was discovered
+    elsewhere, and, given its determination under a ruleset, the open items split by who can settle them."""
     cited = _cited(evidence)
-    unclear: list[UnclearRole] = []
+    declaring: list[DeclaringFile] = []
     unread: list[Unread] = []
     for file in sorted(evidence.files, key=lambda f: f.path):
-        reading = ev.role_reading(evidence.readings, file.path)
-        if (file.role if reading is None else reading.role) == "unclear":
-            reason = file.role_reason if reading is None else f"reading {reading.id} states the role is unclear"
-            unclear.append(UnclearRole(file.path, reason))
+        if file.declaration is None:
+            continue
+        declaring.append(_declaring_file(evidence, file, file.declaration))
         if file.errors and file.path not in cited:
             unread.append(Unread(file.path, file.errors))
+    paths = {d.path for d in declaring}
 
-    views = _views(evidence)
+    views = _views(evidence, paths)
     texts: dict[str, set[str]] = {}
     disagreements: list[Disagreement] = []
     for path in sorted(views):
@@ -268,16 +422,17 @@ def review(evidence: ev.Evidence, determination: dt.Determination | None = None)
     unapplied = [
         UnappliedReading(c.not_applied.reading, path, c.not_applied.omitted)
         for path, c in sorted(determine.file_contents(evidence).items())
-        if c.not_applied is not None
+        if c.not_applied is not None and path in paths
     ]
 
     return Review(
         evidence=dt.EvidenceRef(evidence.sha256(), evidence.snapshot),
-        unclear_roles=tuple(unclear),
+        declaring_files=tuple(declaring),
         unread_files=tuple(unread),
         unknown_texts=tuple(UnknownText(t, tuple(sorted(texts[t]))) for t in sorted(texts)),
         disagreements=tuple(disagreements),
         unapplied_readings=tuple(unapplied),
+        discovered=_discovered(evidence) if evidence.deep else None,
         open=None if determination is None else _split(determination),
     )
 
@@ -292,13 +447,14 @@ def _reading_problems(evidence: ev.Evidence, data: Mapping[str, Any]) -> list[st
     location: str | None = data.get("path", data.get("scope"))
     if location is not None and not any(ev.covers(location, p) for p in paths):
         found.append(f"{location!r} covers no file of the evidence")
+    declaring = {f.path for f in evidence.files if f.declaration is not None}
+    if data["kind"] == "declared" and declaring.isdisjoint(data["files"]):
+        found.append("is a declared reading that cites no declaring file, so it can change no determination")
     active = {r.id for _, r in ev.active(evidence.readings)}
     for old in data["supersedes"]:
         if old not in active and any(r.id == old for r in evidence.readings):
             found.append(f"supersedes {old!r}, which another reading already supersedes")
     return found
-
-
 def add_reading(evidence: ev.Evidence, data: Any, source: str) -> ev.Evidence:
     """Return the evidence with a reading appended, raising DocumentError if the reading is not valid for it."""
     document = evidence.to_json()
