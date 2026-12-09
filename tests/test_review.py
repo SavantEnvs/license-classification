@@ -372,3 +372,28 @@ def test_cli_lists_as_text_and_as_canonical_json(
     determination = canonical.loads(capsys.readouterr().out.encode())["determination"]
     assert determination["ruleset"]["name"] == "test"
     assert [i["kind"] for i in determination["for_readers"]] == ["file", "role", "text"]
+
+
+def test_lists_a_declared_reading_that_omits_a_detected_license() -> None:
+    document = sample()
+    document["readings"] = [
+        reading("older", "declared", "2026-12-01", ["COPYING"], scope=".", expression="MIT AND CC-BY-3.0"),
+        reading("newer", "declared", "2026-12-02", ["COPYING", "LICENSE"], scope=".", expression="MIT"),
+    ]
+    parsed = ev.Evidence.from_json(document)
+    result = review.review(parsed)
+    assert result.to_json()["unapplied_readings"] == [{"reading": "newer", "path": "COPYING", "omitted": ["CC-BY-3.0"]}]
+    assert "  reading newer on COPYING omits CC-BY-3.0, which a tool detected there\n" in result.render()
+    with_readings = determine(parsed, rs.Ruleset.from_json(ruleset()), FakeIndex(ENTRIES)).to_json()
+    document["readings"] = []
+    without = determine(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), FakeIndex(ENTRIES)).to_json()
+    for member in ("licenses", "concluded", "open_items"):
+        assert with_readings[member] == without[member]
+
+
+def test_lists_no_unapplied_reading_when_every_reading_applies() -> None:
+    document = sample()
+    document["readings"] = [
+        reading("r1", "declared", "2026-12-01", ["COPYING"], scope=".", expression="MIT AND CC-BY-3.0"),
+    ]
+    assert listed(document)["unapplied_readings"] == []

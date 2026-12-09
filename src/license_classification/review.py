@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from license_classification import determination as dt
+from license_classification import determine
 from license_classification import evidence as ev
 from license_classification import schema, spdx
 
@@ -82,6 +83,19 @@ class Disagreement:
 
 
 @dataclass(frozen=True)
+class UnappliedReading:
+    """A declared reading tried for a file it cites that does not apply, because it omits licenses a tool detected."""
+
+    reading: str
+    path: str
+    omitted: tuple[str, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"reading": self.reading, "path": self.path, "omitted": list(self.omitted)}
+
+
+@dataclass(frozen=True)
 class ReaderItem:
     """An open item of a determination that a reading can settle, and the kind of reading that would."""
 
@@ -119,6 +133,7 @@ class Review:
     unread_files: tuple[Unread, ...]
     unknown_texts: tuple[UnknownText, ...]
     disagreements: tuple[Disagreement, ...]
+    unapplied_readings: tuple[UnappliedReading, ...]
     open: Open | None
 
     def to_json(self) -> dict[str, Any]:
@@ -129,6 +144,7 @@ class Review:
             "unread_files": [u.to_json() for u in self.unread_files],
             "unknown_texts": [u.to_json() for u in self.unknown_texts],
             "disagreements": [d.to_json() for d in self.disagreements],
+            "unapplied_readings": [u.to_json() for u in self.unapplied_readings],
             "determination": None if self.open is None else self.open.to_json(),
         }
 
@@ -150,6 +166,12 @@ class Review:
             for view in disagreement.views:
                 found = [*view.expressions, *(f"unknown text {t}" for t in view.texts)]
                 lines.append(f"    {view.tool.name} {view.tool.version}: {'; '.join(found) or 'nothing'}")
+        lines.append(f"Declared readings that do not apply: {len(self.unapplied_readings)}")
+        for unapplied in self.unapplied_readings:
+            lines.append(
+                f"  reading {unapplied.reading} on {unapplied.path} omits {', '.join(unapplied.omitted)}, "
+                "which a tool detected there"
+            )
         if self.open is not None:
             ruleset = f"{self.open.ruleset.name} {self.open.ruleset.version}"
             lines.append("")
@@ -243,12 +265,19 @@ def review(evidence: ev.Evidence, determination: dt.Determination | None = None)
         if len({v.licenses() for v in found}) > 1:
             disagreements.append(Disagreement(path, tuple(found)))
 
+    unapplied = [
+        UnappliedReading(c.not_applied.reading, path, c.not_applied.omitted)
+        for path, c in sorted(determine.file_contents(evidence).items())
+        if c.not_applied is not None
+    ]
+
     return Review(
         evidence=dt.EvidenceRef(evidence.sha256(), evidence.snapshot),
         unclear_roles=tuple(unclear),
         unread_files=tuple(unread),
         unknown_texts=tuple(UnknownText(t, tuple(sorted(texts[t]))) for t in sorted(texts)),
         disagreements=tuple(disagreements),
+        unapplied_readings=tuple(unapplied),
         open=None if determination is None else _split(determination),
     )
 

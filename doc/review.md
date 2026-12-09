@@ -72,6 +72,7 @@ Texts that match no published license: 2
   10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68: extras/weird/LICENSE
   57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0: src/odd.c
 Files in which the tools found different licenses: 0
+Declared readings that do not apply: 0
 
 Open items under the ruleset reference 1.0.0 that a reading can settle: 3
   What is the role of the code that extras/weird/LICENSE covers?

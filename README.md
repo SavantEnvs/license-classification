@@ -379,7 +379,9 @@ listing the older one's id under `supersedes`. There are three kinds:
 - A **note** reading records a statement with no structured content.
 
 `review` lists what needs a reader: paths whose role is unclear, files that a tool could not read, texts that match no
-published license, and files in which the tools found different licenses. With `--ruleset`, it also splits the
+published license, files in which the tools found different licenses, and declared readings that do not apply to a
+file they cite because they omit a license a tool detected there. Only the newest active declared reading for a file
+is tried, so such a reading leaves the file as the tools found it, and an older reading does not take its place. With `--ruleset`, it also splits the
 determination's open items into those a reading can settle and those only the ruleset's owner can settle, because
 they ask how to classify a license that no authority classifies. Here is the review of a small fixture project:
 

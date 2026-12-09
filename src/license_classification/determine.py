@@ -87,19 +87,26 @@ def _role(answer: str) -> ev.Role:
 
 
 @dataclass(frozen=True)
-class _Contents:
+class NotApplied:
+    """The declared reading tried for a file that does not apply to it, and the detected licenses it omits."""
+
+    reading: str
+    omitted: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class Contents:
     """The licenses and unknown texts detected in one file, and the declared reading applied to it, if any."""
 
     licenses: tuple[spdx.Node, ...]
     texts: tuple[str, ...]
     declared: str | None = None
+    not_applied: NotApplied | None = None
 
 
-def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
-    """Return what was detected in each file, with declared readings applied to the files they cite.
-
-    A reading replaces the unknown texts of a file it cites, and states the license of a file a tool could not read.
-    """
+def file_contents(evidence: ev.Evidence) -> dict[str, Contents]:
+    """Return what was detected in each file, with declared readings applied to the files they cite, and the reading
+    that was tried and did not apply, if any."""
     licenses: dict[str, set[spdx.Node]] = {f.path: set() for f in evidence.files}
     texts: dict[str, set[str]] = {f.path: set() for f in evidence.files}
     unread = {f.path for f in evidence.files if f.errors}
@@ -111,6 +118,7 @@ def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
                 texts[finding.path].add(detection.text_sha256)
     declared = [(r.date, i, r) for i, r in ev.active(evidence.readings) if isinstance(r, ev.DeclaredReading)]
     applied: dict[str, str] = {}
+    not_applied: dict[str, NotApplied] = {}
     for path in licenses:
         applicable = [(d, i, r) for d, i, r in declared if path in r.files and ev.covers(r.scope, path)]
         if not applicable or not (licenses[path] or texts[path] or path in unread):
@@ -118,15 +126,19 @@ def _contents(evidence: ev.Evidence) -> dict[str, _Contents]:
         reading = max(applicable, key=lambda entry: (entry[0], entry[1]))[2]
         stated = spdx.parse(reading.expression)
         found = {leaf for node in licenses[path] for leaf in spdx.leaves(node)}
-        if found <= set(spdx.leaves(stated)):
+        omitted = found - set(spdx.leaves(stated))
+        if not omitted:
             licenses[path] = {stated}
             texts[path] = set()
             applied[path] = reading.id
+        else:
+            not_applied[path] = NotApplied(reading.id, tuple(sorted(omitted)))
     return {
-        path: _Contents(
+        path: Contents(
             licenses=tuple(sorted(licenses[path], key=spdx.render)),
             texts=tuple(sorted(texts[path])),
             declared=applied.get(path),
+            not_applied=not_applied.get(path),
         )
         for path in licenses
     }
@@ -318,7 +330,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
     combination = ruleset.combination
     items = _Items()
     roles = _roles(evidence, ruleset)
-    contents = _contents(evidence)
+    contents = file_contents(evidence)
     blockers: set[OpenKey] = set()
 
     errors = {f.path: f.errors for f in evidence.files if f.errors}

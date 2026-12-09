@@ -157,7 +157,8 @@ How readings take effect:
   licenses and unknown texts found in the file, but only when the expression names every license that a tool
   detected there, so a reading can restate or complete what the tools found but cannot remove a license they found.
   It also states the license of a file that a tool could not read. When several declared readings apply to one file,
-  the newest applies.
+  only the newest is tried, and when it omits a detected license, no older one is tried in its place; `review` lists
+  such a reading with the licenses it omits.
 - A note reading has no effect on a determination.
 
 `review --add-reading` refuses a reading that fails the schema, reuses an id, cites a file that the evidence does not
