@@ -54,7 +54,7 @@ jobs:
           echo "status=$STATUS expression=$EXPRESSION class=$CLASS"
           test "$(jq -r .deep configured/license-evidence.json)" = false
           test "$(jq -r .producer.config.sha256 configured/license-evidence.json)" = \
-            ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202
+            53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d
           for name in ruleset core roles scancode licensee; do
             docker run --rm --network none --entrypoint cat license-classification:self-test \
               "/etc/xdg/license-classification/$name.json" \

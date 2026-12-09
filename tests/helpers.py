@@ -15,6 +15,7 @@ CORE: dict[str, Any] = {
     "schema_version": 1,
     "license_files": ["licen[cs]e", "copying", "!*.c"],
     "declaring_files": ["/readme", "/readme.*", "!*third[-_.]party*"],
+    "declaring_labels": ["text", "notice", "tag"],
     "manifests": ["/package.json"],
 }
 DECLARED_BY_LICENSE: dict[str, Any] = {"by": "license_files", "pattern": "licen[cs]e"}

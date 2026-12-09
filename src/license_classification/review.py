@@ -363,7 +363,7 @@ def _declaring_file(evidence: ev.Evidence, file: ev.File, declaration: ev.Declar
     for finding in evidence.findings:
         if finding.path == file.path:
             for detection in finding.detections:
-                (counted if determine.is_counted(file, detection) else not_counted).add(_named(detection))
+                (counted if determine.is_counted(file, detection, evidence.declaring_labels) else not_counted).add(_named(detection))
     return DeclaringFile(
         file.path, declaration, _role(evidence, file), tuple(sorted(counted)), tuple(sorted(not_counted - counted))
     )

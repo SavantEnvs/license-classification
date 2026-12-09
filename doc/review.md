@@ -84,7 +84,7 @@ Open items only a new scan can settle: 0
 ```
 
 Each declaring file is listed with the member of the core config and the pattern that made it one, and with what the
-tools found in it. A README detection that does not count, because ScanCode labels it only as a reference, a tag, an
+tools found in it. A README detection that does not count, because ScanCode labels it only as a reference, an
 introduction, or a clue, follows `not counted:` on the file's line. `review --json` writes the same lists as JSON, for a
 program that assigns the items to readers.
 

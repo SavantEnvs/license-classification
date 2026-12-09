@@ -22,8 +22,9 @@ LicenseFlag = Literal[
     "is_license_clue",
 ]
 LICENSE_FLAGS: tuple[LicenseFlag, ...] = get_args(LicenseFlag)
+Label = Literal["text", "notice", "reference", "tag", "intro", "clue"]
+LABELS: tuple[Label, ...] = get_args(Label)
 DeclarationBy = Literal["license_files", "declaring_files", "manifests", "reference"]
-COUNTED_README_FLAGS: frozenset[LicenseFlag] = frozenset({"is_license_text", "is_license_notice"})
 Score: TypeAlias = int | str
 
 
@@ -422,6 +423,12 @@ class Evidence:
             findings=tuple(Finding.from_json(f) for f in data["findings"]),
             readings=tuple(reading_from_json(r) for r in data["readings"]),
         )
+
+    @property
+    def declaring_labels(self) -> frozenset[Label]:
+        """Return the rule labels that make a match a declaration in a file declared by the declaring-file list, as
+        the producer's core config states them."""
+        return frozenset(self.producer.config.content["declaring_labels"])
 
     def sha256(self) -> str:
         """Return the SHA-256 digest of the evidence in canonical form."""

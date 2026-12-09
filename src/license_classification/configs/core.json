@@ -11,6 +11,11 @@
     "!*[-_.]binary[-_.]?*",
     "!*dependencies*"
   ],
+  "declaring_labels": [
+    "text",
+    "notice",
+    "tag"
+  ],
   "license_files": [
     "licen[cs]e",
     "licen[cs]e[-_.]?*",

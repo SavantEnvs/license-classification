@@ -252,6 +252,35 @@ def test_invalid_evidence_is_rejected(mutation: Mutation) -> None:
     assert schema.problems("license-evidence", document) != []
 
 
+CORE_LABELS_INVALID: dict[str, Any] = {
+    "a label outside scancode's": ["text", "grant"],
+    "the flag form of a label": ["is_license_text"],
+    "a repeated label": ["tag", "tag"],
+    "a label that is not a list": "text",
+}
+
+
+@pytest.mark.parametrize("labels", CORE_LABELS_INVALID.values(), ids=CORE_LABELS_INVALID.keys())
+def test_a_core_config_with_invalid_declaring_labels_is_rejected(labels: Any) -> None:
+    assert schema.problems("core", {**helpers.CORE, "declaring_labels": labels}) != []
+    document = helpers.evidence()
+    document["producer"]["config"] = helpers.record({**helpers.CORE, "declaring_labels": labels})
+    assert schema.problems("license-evidence", document) != []
+
+
+@pytest.mark.parametrize("labels", [[], ["clue", "intro", "tag", "reference", "notice", "text"]])
+def test_a_core_config_takes_any_set_of_scancodes_six_labels(labels: list[str]) -> None:
+    assert schema.problems("core", {**helpers.CORE, "declaring_labels": labels}) == []
+
+
+def test_a_core_config_without_declaring_labels_is_rejected() -> None:
+    core = {k: v for k, v in helpers.CORE.items() if k != "declaring_labels"}
+    assert schema.problems("core", core) != []
+    document = helpers.evidence()
+    document["producer"]["config"] = helpers.record(core)
+    assert schema.problems("license-evidence", document) != []
+
+
 def _shallow(document: dict[str, Any]) -> None:
     """Make evidence that keeps its discovered file claim that the scan was not deep."""
     document["deep"] = False

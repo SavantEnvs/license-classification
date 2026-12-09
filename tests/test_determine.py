@@ -1046,13 +1046,23 @@ def _readme(flags: Sequence[str], licensee: Sequence[str] = ()) -> dict[str, Any
         (["is_license_text"], "GPL-2.0-only AND MIT"),
         (["is_license_reference", "is_license_notice"], "GPL-2.0-only AND MIT"),
         (["is_license_reference"], "MIT"),
-        (["is_license_tag"], "MIT"),
+        (["is_license_tag"], "GPL-2.0-only AND MIT"),
         (["is_license_intro", "is_license_clue"], "MIT"),
         ([], "MIT"),
     ],
 )
-def test_a_readme_detection_counts_only_as_a_license_notice_or_text(flags: list[str], expression: str) -> None:
+def test_a_readme_detection_counts_only_as_a_license_notice_text_or_tag(flags: list[str], expression: str) -> None:
     assert run(_readme(flags), ruleset())["concluded"]["expression"] == expression
+
+
+def test_the_declaring_labels_are_those_of_the_core_config_in_the_evidence() -> None:
+    document = _readme(["is_license_reference"])
+    core = {**helpers.CORE, "declaring_labels": ["reference"]}
+    document["producer"]["config"] = helpers.record(core)
+    assert run(document, ruleset())["concluded"]["expression"] == "GPL-2.0-only AND MIT"
+    document = _readme(["is_license_notice"])
+    document["producer"]["config"] = helpers.record({**helpers.CORE, "declaring_labels": []})
+    assert run(document, ruleset())["concluded"]["expression"] == "MIT"
 
 
 def test_a_license_file_detection_counts_whatever_its_flags() -> None:

@@ -621,10 +621,11 @@ Txt₀(f)  =  { x.text_sha256       | x a counted unknown detection of a finding
 ```
 
 A detection is **counted** unless its file is declared by `declaring_files` (section 10.3), such as a README. In such a
-file, a detection is counted only when its `license_flags` include `is_license_text` or `is_license_notice`: when
-ScanCode's own rules label the match a license text or a license notice. A detection labeled only as a reference, a tag,
-an introduction, or a clue, and a detection with no flags, such as every detection of licensee, is not counted; it stays
-in the evidence as a fact. Otherwise every finding and detection counts, whichever tool made it, and the order of
+file, a detection is counted only when one of its `license_flags` names a **declaring label**, a label in the
+`declaring_labels` of the producer's core config (section 10.2), where the flag `is_license_x` names the label `x`. The
+reference core config's declaring labels are `text`, `notice`, and `tag`, so there a detection whose rules ScanCode
+labels only as a reference, an introduction, or a clue, and a detection with no flags, such as every detection of
+licensee, is not counted; it stays in the evidence as a fact. Otherwise every finding and detection counts, whichever tool made it, and the order of
 detections has no effect. A file is **unread** when `f.errors` is not empty.
 
 The declared readings that apply to a file are the active ones that cite it and whose scope covers it:
@@ -1486,6 +1487,7 @@ no others:
 | `schema_version` | `1`. |
 | `license_files` | A **pattern list**: an ordered list of patterns and negated patterns (section 10.1), possibly empty, without repetition. It selects the license files. |
 | `declaring_files` | A pattern list. It selects the files, other than license files, that declare the project's license as a whole, such as its README, and its negated patterns exclude files that list the licenses of bundled components (section 10.3). |
+| `declaring_labels` | A list, possibly empty and without repetition, of the labels that ScanCode gives its rules: `text`, `notice`, `reference`, `tag`, `intro`, and `clue`. A detection in a file that `declaring_files` selects counts only when a rule it came from carries one of them (section 6.3). |
 | `manifests` | A pattern list. It selects the package manifests whose license field declares the project's license (section 10.3). |
 
 A pattern list **selects** a path as git decides whether a `.gitignore` file at the root of the tree that holds the
@@ -1545,7 +1547,7 @@ extension `e` of source code and data that only mentions a license in its name, 
 `cpp`, `cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`, `java`, `rb`, `php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`,
 `sh`, `pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`, `xml`, `o`, `a`, and `so`. These come last so that they
 override every name they overlap. Its `declaring_files` and `manifests` are given in section 10.3. Its digest is
-`ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202`.
+`53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d`.
 
 So `LICENSE`, `COPYING.LESSER`, `LICENSE-MIT.txt`, `NOTICE`, `UNLICENSE`, `EULA.txt`, and `LICENSES/Apache-2.0.txt`
 name license files, the last because `licenses/` makes `LICENSES` a license directory. `license.py` and
@@ -1617,7 +1619,7 @@ file when one of the rows below makes it one, and its declaration records the fi
 | `by` | The file | What the scan records of it |
 | --- | --- | --- |
 | `license_files` | is a license file that belongs to the root of the tree (section 10.2), such as `LICENSE`, `COPYING.LESSER`, or `LICENSES/MIT.txt` | the license detections of every tool, with the rules for license files |
-| `declaring_files` | is selected by `declaring_files`, such as the root `README.md` | the license detections of every tool, of which only those that ScanCode labels a license text or notice count (section 6.3) |
+| `declaring_files` | is selected by `declaring_files`, such as the root `README.md` | the license detections of every tool, of which only those whose rules carry a declaring label count (section 6.3) |
 | `manifests` | is selected by `manifests`, such as the root `Cargo.toml` | only the license that the manifest's own license field states |
 | `reference` | is named by a declaring file, as described below | the license detections of every tool |
 
@@ -1626,8 +1628,8 @@ pattern there **excludes** the files whose names it matches. Only the file's own
 its path, so the `!*/` of the reference core config excludes no file. The `pattern` of a declaration is the file's
 selecting pattern in that list (section 10.2). A file that a list selects is a declaring file whether or not a tool
 finds anything in it, so the evidence lists a README that names no license. The license detections of a file never
-include what ScanCode reports as license clues, which the scan records for no file, and of a README only those that
-ScanCode labels a license text or notice count, as described below.
+include what ScanCode reports as license clues, which the scan records for no file, and of a README only those whose
+rules carry a declaring label count, as described below.
 
 **Manifests.** Of a manifest, the scan records only the license that the manifest's own license field states, as
 ScanCode's package handler for that manifest reads it, and licensee's report on the file. It does not record
@@ -1648,11 +1650,15 @@ file is named.
 **Symbolic links.** The lists select only regular files. A symbolic link is never a declaring file, and it does not
 make the file it leads to one, so a root `README.md` that links to `doc/README.md` declares nothing.
 
-**READMEs.** A README declares a license only where ScanCode labels its match a license notice or a license text
-(section 6.3). The test uses ScanCode's own rule labels, not a judgment of this tool. It costs the projects that declare
-only by a bare mention: wxWidgets' README says that the library is licensed under the wxWindows Library Licence, which
-ScanCode does not match as a notice, and its licence texts lie in `docs/`, so the project declares no license, and its
-determination is undetermined, unless a core config makes `docs/licence.txt` a declaring file.
+**READMEs.** A README declares a license only where the rules of ScanCode's detection carry a declaring label (section
+6.3). Under the reference core config, these are the rules that ScanCode labels a license text, a license notice, or a
+license tag, such as the line `License: MIT`, and not those it labels only a reference, an introduction, or a clue,
+such as the bare name of a license in a sentence. The test uses ScanCode's own rule labels, not a judgment of this tool,
+and which of them count as a declaration is the configurable choice of `declaring_labels`: the reference core config's
+value is a choice, not a fact about READMEs. It costs the projects that declare only by a bare mention: wxWidgets'
+README says that the library is licensed under the wxWindows Library Licence, which ScanCode does not match as a
+text, a notice, or a tag, and its licence texts lie in `docs/`, so the project declares no license, and its determination is
+undetermined, unless a core config makes `docs/licence.txt` a declaring file.
 
 **What is not a declaration.** Every other file is a discovered file, which only a deep scan reads. Among them are the
 license files that belong to a directory, such as `vendor/zlib/LICENSE`; the files of a directory that lists the
@@ -1686,7 +1692,7 @@ distribution, such as `LICENSE-THIRD-PARTY`, `3rdparty-licenses.txt`, `LICENSE-b
 `/meta.json`, `/meta.yml`, `/dist.ini`, `/opam`, `/*.opam`, `/haxelib.json`, `/conanfile.py`, and `!*/`: the root
 manifests of package managers that ScanCode parses and that state a license of their own. A manifest of any other name
 declares nothing, and lock files and lists of dependencies, such as `package-lock.json` and `requirements.txt`, state no
-license of the project.
+license of the project. Its `declaring_labels` are `text`, `notice`, and `tag`.
 
 *Example.* wxWidgets keeps its licence texts in `docs/licence.txt` and `docs/licendoc.txt`, which are license files but
 lie below the root. Its owner inserts the patterns `/docs/licen[cs]e.txt` and `/docs/licendoc.txt` into

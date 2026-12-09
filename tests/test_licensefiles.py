@@ -223,7 +223,7 @@ def test_license_directories_follow_from_the_patterns_alone() -> None:
 
 def test_the_reference_core_config_has_the_stated_digest() -> None:
     record = helpers.record(helpers.reference_config("core"))
-    assert record["sha256"] == "ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202"
+    assert record["sha256"] == "53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d"
     assert canonical.is_canonical(configs.reference("core").read_bytes())
 
 

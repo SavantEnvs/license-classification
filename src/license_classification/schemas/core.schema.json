@@ -2,7 +2,7 @@
   "$id": "https://github.com/savantenvs/license-classification/schemas/core.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The configuration of license-classification's own core: which files of a tree are license files and which declare the project's license.",
+  "description": "The configuration of license-classification's own core: which files of a tree are license files, which declare the project's license, and which of ScanCode Toolkit's rule labels make a match in a README a declaration.",
   "properties": {
     "declaring_files": {
       "description": "Patterns and negated patterns, read in order as the lines of a .gitignore file at the root of the tree: the files, other than license files, that declare the project's license as a whole, such as its README. A file whose own last matching pattern is negated declares nothing, by any member.",
@@ -10,6 +10,21 @@
         "description": "A pattern in the format of a .gitignore file, in lowercase, matched without regard to case.",
         "minLength": 1,
         "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "declaring_labels": {
+      "description": "The labels of ScanCode Toolkit's rules that make a match in a file selected by declaring_files a declaration of the project's license: a match counts there only when its rule carries one of them. The order has no effect.",
+      "items": {
+        "enum": [
+          "text",
+          "notice",
+          "reference",
+          "tag",
+          "intro",
+          "clue"
+        ]
       },
       "type": "array",
       "uniqueItems": true
@@ -42,6 +57,7 @@
     "schema_version",
     "license_files",
     "declaring_files",
+    "declaring_labels",
     "manifests"
   ],
   "title": "Core config",

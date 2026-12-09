@@ -61,11 +61,12 @@ which are license files, described under [The configs](#the-configs).
   "config": {
     "content": {
       "declaring_files": ["/readme", "/readme[-_.]?*", "!*/", "!*third[-_.]party*", "..."],
+      "declaring_labels": ["text", "notice", "tag"],
       "license_files": ["licen[cs]e", "...", "!*/", "licenses/", "...", "!*.c", "..."],
       "manifests": ["/package.json", "...", "!*/"],
       "schema_version": 1
     },
-    "sha256": "ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202"
+    "sha256": "53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d"
   },
   "name": "license-classification",
   "version": "0.1.0"
@@ -203,10 +204,11 @@ pattern that did, or the declaring files that name it.
 The evidence lists each declaring file's licenses as facts, file by file, in its findings, and the ruleset combines them
 ([ruleset.md](ruleset.md#combination)). Nothing in the evidence chooses among them: a manifest's license field is one
 declaration among the others. Of a README, the scan records ScanCode's license detections and not its license clues, as
-for every file, and a detection counts as a declaration only when ScanCode's own rules label it a license notice or a
-license text, by the flags `is_license_notice` and `is_license_text`. A README detection labeled only as a reference, a
-tag, an introduction, or a clue, such as "licensed under the wxWindows Licence", and every detection of licensee, which
-has no labels, is recorded as a fact and does not count. A project that declares only by such a mention declares no
+for every file, and a detection counts as a declaration only when ScanCode's own rules carry one of the core config's
+`declaring_labels`, which in the reference core config are `text`, `notice`, and `tag`: a license text, a license
+notice, or a structured tag such as `License: MIT`. A README detection labeled only as a reference, an introduction, or
+a clue, such as "licensed under the wxWindows Licence", and every detection of licensee, which has no labels, is
+recorded as a fact and does not count. A project that declares only by such a mention declares no
 license. Of a manifest, it records only the license field, as ScanCode's package handler reads it, and not what
 ScanCode's handlers fill in from other files beside the manifest. ScanCode's own conclusion, the
 `declared_license_expression` of its summary, is recorded as the `declared_expression` of ScanCode's entry in `tools`,

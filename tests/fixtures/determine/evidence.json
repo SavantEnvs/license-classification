@@ -234,6 +234,11 @@
           "!*[-_.]binary[-_.]?*",
           "!*dependencies*"
         ],
+        "declaring_labels": [
+          "text",
+          "notice",
+          "tag"
+        ],
         "license_files": [
           "licen[cs]e",
           "licen[cs]e[-_.]?*",
@@ -356,7 +361,7 @@
         ],
         "schema_version": 1
       },
-      "sha256": "ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202"
+      "sha256": "53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d"
     },
     "name": "license-classification",
     "version": "0.1.0"

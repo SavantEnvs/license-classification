@@ -416,6 +416,7 @@ def test_the_core_config_decides_which_files_are_license_files() -> None:
         "schema_version": 1,
         "license_files": ["licence", "droits[-_.]d[-_.]auteur*", "!*.py"],
         "declaring_files": [],
+        "declaring_labels": [],
         "manifests": [],
     }
     configured = scan.ScanConfigs(french, REFERENCE.roles, REFERENCE.scancode, REFERENCE.licensee)

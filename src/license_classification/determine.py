@@ -54,12 +54,12 @@ class _Items:
 NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
 
 
-def is_counted(file: ev.File, detection: ev.Detection) -> bool:
+def is_counted(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> bool:
     """Return whether a detection counts: every detection does, except that in a file declared by the declaring-file
-    list, such as a README, only one that ScanCode labels a license text or a license notice counts."""
+    list, such as a README, only one whose ScanCode rules carry one of the declaring labels counts."""
     if file.declaration is None or file.declaration.by != "declaring_files":
         return True
-    return not ev.COUNTED_README_FLAGS.isdisjoint(detection.license_flags)
+    return any(flag.removeprefix("is_license_") in labels for flag in detection.license_flags)
 
 
 def _roles(evidence: ev.Evidence) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
@@ -103,7 +103,7 @@ def file_contents(evidence: ev.Evidence) -> dict[str, Contents]:
     files = {f.path: f for f in evidence.files}
     for finding in evidence.findings:
         for detection in finding.detections:
-            if not is_counted(files[finding.path], detection):
+            if not is_counted(files[finding.path], detection, evidence.declaring_labels):
                 continue
             if isinstance(detection, ev.LicenseDetection):
                 licenses[finding.path].add(spdx.parse(detection.expression))
