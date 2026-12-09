@@ -4,6 +4,7 @@ source gives it."""
 import dataclasses
 import io
 import json
+import re
 import tarfile
 import tomllib
 from collections.abc import Callable, Mapping, Sequence
@@ -22,9 +23,13 @@ class SourceFormatError(ValueError):
     """Data files that do not have the layout their format describes."""
 
 
+WHITE_SPACE = re.compile("[\t-\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+")
+"""A run of characters with the Unicode White_Space property."""
+
+
 def key(license_id: str) -> str:
     """Return the key under which a license, 'X' or 'X WITH Y', is looked up."""
-    return " ".join(license_id.split()).lower()
+    return " ".join(word for word in WHITE_SPACE.split(license_id) if word).lower()
 
 
 def _unique_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:

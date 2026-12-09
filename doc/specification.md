@@ -266,9 +266,12 @@ A source is looked up by a **key**, which makes the match insensitive to case an
 key(ℓ)  =  lower(join(" ", words(ℓ)))
 ```
 
-where `words` splits a string at runs of Unicode whitespace and drops empty pieces, `join` joins them with one space,
-and `lower` is the full Unicode lowercase mapping (Python's `str.lower`). For example, `key("GPL-2.0-only WITH
-Classpath-exception-2.0")` is `gpl-2.0-only with classpath-exception-2.0`.
+where `words` splits a string at runs of characters with the Unicode `White_Space` property and drops empty pieces,
+`join` joins them with one space, and `lower` is the full Unicode lowercase mapping (Python's `str.lower`). For example,
+`key("GPL-2.0-only WITH Classpath-exception-2.0")` is `gpl-2.0-only with classpath-exception-2.0`. The `White_Space`
+characters are U+0009 to U+000D, U+0020, U+0085, U+00A0, U+1680, U+2000 to U+200A, U+2028, U+2029, U+202F, U+205F, and
+U+3000. The information separators U+001C to U+001F are not among them, although Python's `str.split` splits at them,
+so `words` keeps `a` U+001C `b` as one piece.
 
 ### 4.3 Entries of each format
 

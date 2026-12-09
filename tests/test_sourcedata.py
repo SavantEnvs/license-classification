@@ -638,3 +638,12 @@ def test_download_retries_a_transient_failure(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr("time.sleep", sleep)
     assert sourcedata.download("https://example.org/a.json") == b"data"
     assert len(calls) == 3
+
+
+def test_key_splits_at_unicode_white_space_only() -> None:
+    assert sourceformats.key(" GPL-2.0-only\t WITH 　Classpath-exception-2.0\n") == (
+        "gpl-2.0-only with classpath-exception-2.0"
+    )
+    assert sourceformats.key("a\u0085b c d") == "a b c d"
+    for separator in "\u001c\u001d\u001e\u001f":
+        assert sourceformats.key(f"A{separator}B") == f"a{separator}b"
