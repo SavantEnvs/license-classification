@@ -108,8 +108,9 @@ document has keys that are unique within `S`, or states how ties are broken.
 ### 3.1 Paths and locations
 
 A **path** is a string naming a file relative to the root of the snapshot's tree, with `/` as the separator, as the
-schemas' `path` pattern constrains it: it is nonempty, it neither starts nor ends with `/`, and it has no empty, `.`,
-or `..` component. A **location** is a path or the string `.`, which stands for the whole snapshot.
+schemas' `path` pattern constrains it: it is nonempty, it neither starts nor ends with `/`, it has no empty, `.`, or
+`..` component, and it does not contain U+0000. Any other character, a newline included, may occur in it. A
+**location** is a path or the string `.`, which stands for the whole snapshot.
 
 The predicate `covers(l, p)` says that a location covers a path. It holds when `l = .`, when `p = l`, or when `p`
 starts with the string `l · "/"`.
