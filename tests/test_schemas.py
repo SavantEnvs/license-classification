@@ -117,6 +117,7 @@ EVIDENCE_INVALID: dict[str, Mutation] = {
     "bad date": _set("readings/0/date", "2026-13-01"),
     "reading cites no files": _set("readings/0/files", []),
     "role reading without role": _delete("readings/1/role"),
+    "role reading on the whole snapshot": _set("readings/1/path", "."),
     "note reading with role fields": _set("readings/2/role", "vendored"),
     "unknown reading kind": _set("readings/2/kind", "judgement"),
     "extra top-level field": _set("license", "MIT"),

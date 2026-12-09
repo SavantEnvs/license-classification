@@ -192,8 +192,9 @@ evidence document `E` has:
   license detection with an expression or an unknown detection with a text digest;
 - a sequence of readings `E.readings = ⟨r₀, …, rₘ₋₁⟩`, in recorded order. The **position** `pos(r)` of a reading is
   its index in this sequence. Each reading has an `id`, a `date`, a set `files` of cited paths, and a set
-  `supersedes` of reading ids; a role reading has a location `path` and a `role`, and a declared reading has a
-  location `scope` and an expression `expression`.
+  `supersedes` of reading ids; a role reading has a path `path`, never `.`, and a `role`, and a declared reading has
+  a location `scope` and an expression `expression`. A role reading therefore covers part of the snapshot, never all
+  of it.
 
 The roles are `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`.
 
@@ -440,11 +441,14 @@ For a file `f`, let the covering role readings be
 RR(f)  =  { r ∈ active | r is a role reading, covers(r.path, f.path) }
 ```
 
-The role reading that applies is the one with the longest location, then the latest date, then the latest position:
+The role reading that applies is the one with the longest path, then the latest date, then the latest position:
 
 ```
 rr(f)  =  max_k(RR(f))  with  k(r) = (|r.path|, r.date, pos(r)),    or ⊥ when RR(f) = ∅
 ```
+
+Two distinct paths that cover one file differ in length, since one is a prefix of the other, so the length picks the
+most specific path, and the date and the position only order readings of the same path.
 
 The role after readings, with where it came from, is
 

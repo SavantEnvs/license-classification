@@ -141,9 +141,9 @@ Every reading has these fields:
 | `date` | The date of the reading, as `YYYY-MM-DD`. |
 | `supersedes` | The ids of earlier readings that this one replaces. |
 
-A role reading adds `path`, the location it covers, and `role`. A declared reading adds `scope`, which is `.` for the
-whole snapshot or a path, and `expression`, the SPDX expression the project declares for that scope. A note reading
-adds nothing.
+A role reading adds `path`, the file or directory it covers, which is never `.` for the whole snapshot, and `role`. A
+declared reading adds `scope`, which is `.` for the whole snapshot or a path, and `expression`, the SPDX expression the
+project declares for that scope. A note reading adds nothing.
 
 A reading is never edited or removed. A newer reading replaces older ones by listing them under `supersedes`, and
 the evidence is invalid if a reading supersedes one that is not earlier, or one with a later date. A reading that no

@@ -371,8 +371,9 @@ says about itself, in the reader's words; it cites the files it rests on; it nam
 or an agent; and it carries a date. A reading is never edited or deleted. A newer reading replaces an older one by
 listing the older one's id under `supersedes`. There are three kinds:
 
-- A **role** reading states that a location holds code of a given role. For a path, the role reading with the most
-  specific location that covers it applies, and among equally specific ones the newest.
+- A **role** reading states that a path, a file or a directory but never the whole snapshot, holds code of a given
+  role. For a file, the role reading with the most specific path that covers it applies, and among readings of the same
+  path the newest.
 - A **declared** reading states the declared license of a scope, which is either the whole snapshot (`.`) or a path.
   It applies to each file it cites within that scope. It can restate what the tools found, for example that two
   license files are alternatives (`MIT OR Apache-2.0`) rather than both applying; it can name the license that a text
