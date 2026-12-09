@@ -202,7 +202,8 @@ that do not go together, such as `review --add-reading` with `--json`.
 ## The three documents
 
 Each document has a JSON Schema in `src/license_classification/schemas/`, and the tool checks every document it
-reads against its schema and for consistency. The examples below are trimmed from real output.
+reads against its schema and for consistency. The examples below are trimmed from real output, and each one says
+what it leaves out.
 [doc/specification.md](doc/specification.md) specifies how a determination is computed from the evidence and a
 ruleset, precisely enough for an independent implementation to produce byte-identical results; this package is its
 reference implementation.
@@ -252,7 +253,8 @@ the tool's error, and its license stays open until a reader states it.
 ```
 
 The `tree` is the git tree object id of the tree that was scanned, so the evidence identifies its snapshot by content
-as well as by commit. [doc/evidence.md](doc/evidence.md) describes every field.
+as well as by commit. The example keeps one of the 63 files and its finding, and leaves out the rest.
+[doc/evidence.md](doc/evidence.md) describes every field.
 
 ### The ruleset
 
@@ -286,7 +288,8 @@ A determination records the ruleset by name, version, and SHA-256 digest, and th
 it says exactly which inputs produced it. For each license found in the counted roles, it records the answer to each
 question, the source and source version that decided it, the source's own value and the mapping entry used, and the
 dissent of later sources. It lists the paths in each role, with where each path's role came from. Finally, it gives
-the status, the concluded license, and the open items.
+the status, the concluded license, and the open items. The example, the determination of cJSON, is trimmed: it leaves
+out the required members `schema_version`, `evidence`, and `roles`.
 
 ```json
 {
@@ -636,11 +639,13 @@ environment, give uv a separate environment:
 $ UV_PROJECT_ENVIRONMENT=/tmp/license-classification-3.11 uv run --python 3.11 --group dev pytest -q
 ```
 
-Two pytest markers select tests that are skipped by default:
+Two pytest markers select tests that need more than the development environment:
 
-- `network` tests download the reference ruleset's data. They run with
+- `network` tests download the reference ruleset's data, so they are skipped unless
+  `LICENSE_CLASSIFICATION_NETWORK_TESTS=1` is set. They run with
   `LICENSE_CLASSIFICATION_NETWORK_TESTS=1 uv run pytest -q -m network`.
-- `scancode` tests run ScanCode Toolkit, so they are skipped unless the `scan` extra is installed. They run with
+- `scancode` tests run ScanCode Toolkit, so they are skipped only when the `scan` extra is not installed, and they
+  run with every `pytest` in an environment that has it. To run them alone, use
   `uv run --extra scan --group dev pytest -q -m scancode`, or in the image's `test` stage, as CI runs them:
 
   ```console
