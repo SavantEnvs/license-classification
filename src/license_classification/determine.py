@@ -1,6 +1,6 @@
 """Applying a ruleset to license evidence, which gives a determination."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 
 from license_classification import determination as dt
@@ -316,6 +316,15 @@ def _class_of(node: spdx.Node, classes: Mapping[str, _State], combination: rs.Co
     return _combine_classes(algorithm, [_class_of(o, classes, combination) for o in node.operands], combination.ranking)
 
 
+def _without_bare_exceptions(node: spdx.Node, is_exception: Callable[[str], bool]) -> spdx.Node | None:
+    """Return a tree without its bare exceptions, the exception identifiers that are not the right operand of WITH, or
+    None when nothing else remains."""
+    if isinstance(node, spdx.License):
+        return None if spdx.base_license(node.id) == node.id and is_exception(node.id) else node
+    kept = [m for m in (_without_bare_exceptions(o, is_exception) for o in node.operands) if m is not None]
+    return spdx.combine(node.operator, kept) if kept else None
+
+
 def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> dt.Determination:
     """Apply a ruleset to license evidence, with the ruleset's source data read through an index."""
     combination = ruleset.combination
@@ -338,10 +347,17 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
             question = f"What is the role of the code that {path} covers?"
             blockers.add(items.add(dt.OpenItem("role", path, "role", (path,), question)))
 
+    def is_exception(license_id: str) -> bool:
+        return any(index.is_exception(source, license_id) for source in ruleset.sources)
+
+    licenses: dict[str, list[spdx.Node]] = {
+        path: [m for m in (_without_bare_exceptions(n, is_exception) for n in contents[path].licenses) if m is not None]
+        for path in counted
+    }
     license_paths: dict[str, set[str]] = {}
     text_paths: dict[str, set[str]] = {}
     for path in counted:
-        for node in contents[path].licenses:
+        for node in licenses[path]:
             for leaf in spdx.leaves(node):
                 license_paths.setdefault(leaf, set()).add(path)
         for text in contents[path].texts:
@@ -359,7 +375,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
         text_classes[text] = classifier.classify()
         results.append(classifier.result(text_classes[text]))
 
-    nodes = [node for path in counted for node in contents[path].licenses]
+    nodes = [node for path in counted for node in licenses[path]]
     states = [_class_of(node, classes, combination) for node in nodes] + [text_classes[t] for t in sorted(text_paths)]
     named = nodes + [spdx.License(TEXT_LICENSEREF + t) for t in sorted(text_paths)]
     expression = spdx.render(spdx.combine("AND", named)) if named else None

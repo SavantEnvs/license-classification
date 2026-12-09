@@ -2,7 +2,7 @@ import copy
 import json
 import os
 import random
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
@@ -25,14 +25,15 @@ WIDGET_EVIDENCE = Path(__file__).parent / "fixtures" / "determine" / "evidence.j
 class FakeIndex:
     """A source index over a fixed table of (source, license) entries."""
 
-    def __init__(self, entries: Mapping[tuple[str, str], str]) -> None:
+    def __init__(self, entries: Mapping[tuple[str, str], str], exceptions: Collection[tuple[str, str]] = ()) -> None:
         self.entries = dict(entries)
+        self.exceptions = set(exceptions)
 
     def lookup(self, source: str, license_id: str) -> str | None:
         return self.entries.get((source, license_id))
 
     def is_exception(self, source: str, license_id: str) -> bool:
-        return False
+        return (source, license_id) in self.exceptions
 
 
 def _opener(entries: Mapping[tuple[str, str], str]) -> Callable[[rs.Ruleset, Path | None], sourcedata.SourceIndex]:
@@ -176,7 +177,10 @@ def reading(id: str, kind: str, date: str, files: list[str], supersedes: Sequenc
 
 
 def run(
-    evidence_doc: dict[str, Any], ruleset_doc: dict[str, Any], entries: Mapping[tuple[str, str], str] = ENTRIES
+    evidence_doc: dict[str, Any],
+    ruleset_doc: dict[str, Any],
+    entries: Mapping[tuple[str, str], str] = ENTRIES,
+    exceptions: Collection[tuple[str, str]] = (),
 ) -> dict[str, Any]:
     """Check both documents, apply the ruleset, and return the determination's JSON form after checking it too."""
     schema.check("license-evidence", evidence_doc, "evidence")
@@ -184,7 +188,7 @@ def run(
     schema.check("ruleset", ruleset_doc, "ruleset")
     parsed = rs.Ruleset.from_json(ruleset_doc)
     assert rs.consistency_problems(parsed) == []
-    result = determine(ev.Evidence.from_json(evidence_doc), parsed, FakeIndex(entries)).to_json()
+    result = determine(ev.Evidence.from_json(evidence_doc), parsed, FakeIndex(entries, exceptions)).to_json()
     schema.check("determination", result, "determination")
     return result
 
@@ -634,6 +638,46 @@ def test_the_answering_walk_records_the_source_that_decided() -> None:
     assert answer == {"answer": "yes", "walk": "pair", "decided_by": by_source("fsf", "libre")}
 
 
+CLASSPATH = "Classpath-exception-2.0"
+BARE_ENTRIES = {**ENTRIES, ("spdx", "MIT"): "osi-approved", ("scancode", "MIT"): "Permissive"}
+
+
+def _concluded(result: dict[str, Any]) -> tuple[str | None, str | None]:
+    return result["concluded"]["class"], result["concluded"]["expression"]
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"LICENSE": ("project", [f"MIT AND {CLASSPATH}"])},
+        {"LICENSE": ("project", [f"MIT OR {CLASSPATH}"])},
+        {"LICENSE": ("project", [f"({CLASSPATH} OR {CLASSPATH}) AND MIT"])},
+        {"LICENSE": ("project", ["MIT"]), "NOTICE": ("project", [CLASSPATH])},
+    ],
+)
+def test_a_bare_exception_is_dropped(files: Mapping[str, tuple[str, Sequence[Detection]]]) -> None:
+    result = run(evidence(files), ruleset(), BARE_ENTRIES, {("spdx", CLASSPATH)})
+    assert [entry["subject"] for entry in result["licenses"]] == [{"kind": "license", "license": "MIT"}]
+    assert _concluded(result) == ("permissive", "MIT")
+
+
+def test_a_bare_exception_alone_leaves_no_license() -> None:
+    result = run(evidence({"LICENSE": ("project", [CLASSPATH])}), ruleset(), BARE_ENTRIES, {("scancode", CLASSPATH)})
+    assert result["licenses"] == []
+    assert [(item["kind"], item["subject"]) for item in result["open_items"]] == [("license", "NONE")]
+
+
+def test_an_exception_no_source_names_is_classified_as_a_license() -> None:
+    result = run(evidence({"LICENSE": ("project", [f"MIT AND {CLASSPATH}"])}), ruleset(), BARE_ENTRIES)
+    assert {"kind": "license", "license": CLASSPATH} in [entry["subject"] for entry in result["licenses"]]
+
+
+def test_an_exception_after_with_stays_in_its_pair() -> None:
+    result = run(evidence({"LICENSE": ("project", [GPL_CLASSPATH])}), ruleset(), WALK_ENTRIES, {("spdx", CLASSPATH)})
+    assert [entry["subject"]["license"] for entry in result["licenses"]] == [GPL_CLASSPATH]
+    assert _concluded(result) == ("weak", GPL_CLASSPATH)
+
+
 ON_PAIR = default({"license": GPL_CLASSPATH}, "open-source", "no", id="on-pair")
 ON_BASE = default({"license": "GPL-2.0-only"}, "open-source", "no", id="on-base")
 BASE_ANSWERS = {("spdx", "GPL-2.0-only"): "osi-approved"}
@@ -865,3 +909,17 @@ def test_reference_ruleset_default_on_a_pair_decides_before_the_base_license(tmp
     assert cli.main([*argv, "-o", str(output)]) == cli.EXIT_OK
     copyleft = subject(json.loads(output.read_text()), pair)["answers"]["copyleft"]
     assert (copyleft["answer"], copyleft["walk"], copyleft["decided_by"]["default"]) == ("weak", "pair", "classpath")
+
+
+@pytest.mark.network
+@network
+@pytest.mark.parametrize("exception", ["Classpath-exception-2.0", "LicenseRef-scancode-avisynth-c-exception"])
+def test_reference_ruleset_drops_a_bare_exception(tmp_path: Path, reference_cache: Path, exception: str) -> None:
+    path = tmp_path / "evidence.json"
+    canonical.write(path, evidence({"LICENSE": ("project", [f"MIT AND {exception}"])}))
+    output = tmp_path / "determination.json"
+    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", str(rs.REFERENCE), "-o", str(output)]
+    assert cli.main(argv) == cli.EXIT_OK
+    result = json.loads(output.read_text())
+    assert [entry["subject"] for entry in result["licenses"]] == [{"kind": "license", "license": "MIT"}]
+    assert result["concluded"] == {"class": "permissive", "expression": "MIT"}

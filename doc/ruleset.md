@@ -136,9 +136,11 @@ rule is skipped, the class itself is an open item.
 A license with an exception, `X WITH Y`, is answered by walks. A walk goes through a question's authorities in their
 order, first-applicable, as for any license, but each walk asks them about a different license. The `pair` walk asks
 about `X WITH Y` itself, and the `base` walk asks about `X`, the license the exception modifies. The exception `Y` is
-never asked about on its own, because it is a clause added to a license and not a license, so it has no class. `walks`
-lists the walks to try, in order, and each is tried only when the ones before it gave no answer. A ruleset can therefore
-express four policies:
+never asked about on its own, because it is a clause added to a license and not a license, so it has no class. When a
+tool detects an exception outside a pair, as in `MIT AND Classpath-exception-2.0`, the determination drops it: it is
+not a subject and does not appear in the concluded license. Which identifiers are exceptions is described under
+validation below. `walks` lists the walks to try, in order, and each is tried only when the ones before it gave no
+answer. A ruleset can therefore express four policies:
 
 | `walks` | A question about `X WITH Y` is answered by |
 | --- | --- |
@@ -213,7 +215,8 @@ answers only for `X`.
   an exception is a clause added to a license and no question is asked about it, and none names `X WITH Y` unless
   `walks` has a `pair` walk. An identifier is an exception when the ruleset's SPDX License List data lists it as one,
   or, for a `LicenseRef-scancode-` name, when its ScanCode LicenseDB data marks it as one. A ruleset with neither
-  source cannot tell an exception from a license, so it does not reject such a default;
+  source cannot tell an exception from a license, so it does not reject such a default, and it classifies an
+  exception detected on its own as a license;
 - no default on a license covers what an authority answers for that same license, which needs the ruleset's source
   data in the cache.
 

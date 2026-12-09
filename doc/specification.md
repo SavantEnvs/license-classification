@@ -140,7 +140,9 @@ regardless of case is not an identifier. `WITH` takes exactly one identifier on 
 **Licenses and pairs.** A **license** is `X`, a single identifier, or `X WITH Y`, an identifier `X` modified by an
 exception `Y`, written with the keyword in capitals and one space on each side. The second kind is a **pair**. For a
 pair, `base(X WITH Y) = X` is the license the exception modifies; for a plain license, `base(X) = X`. The exception `Y`
-is a clause added to a license, not a license, and it is never a subject of classification in this specification.
+is a clause added to a license, not a license, and it is never a subject of classification in this specification. A
+tool may still detect an exception identifier on its own, outside a pair, as in `MIT AND Classpath-exception-2.0`;
+such a **bare exception** is dropped before classification (section 6.5).
 
 **Trees.** An expression denotes a tree. A tree is either a leaf `lic(ℓ)`, for a license `ℓ`, or an operation
 `op(o, ⟨n₁, …, nₖ⟩)` with an operator `o ∈ {AND, OR}` and `k ≥ 2` operand trees. Two trees are equal when they are
@@ -367,10 +369,11 @@ its answer, and every other default has a question other than `role`.
 
    An **exception identifier** is an identifier `Y` that some source `s` of the ruleset names as an exception, that
    is, `key(Y) ∈ Xₛ` (section 4.3): an exception of the SPDX License List, or a `LicenseRef-scancode-` name that the
-   ScanCode LicenseDB marks as an exception. An exception is a clause, not a license, so a default keyed on it alone
-   can never be consulted. This rule needs the source data. A ruleset with no source of the format
-   `spdx-license-list` or `scancode-licensedb` has no exception identifiers, so under it a default on a bare exception
-   is well typed and is not rejected, although no walk ever consults it.
+   ScanCode LicenseDB marks as an exception. A bare exception is dropped before classification (section 6.5), so a
+   default keyed on an exception identifier alone can never be consulted. This rule needs the source data. A ruleset
+   with no source of the format `spdx-license-list` or `scancode-licensedb` has no exception identifiers, so under it
+   no identifier is dropped as a bare exception, every identifier is classified as a license, and every default on a
+   plain identifier is well typed.
 5. **Names.** In a default whose `applies_to` is `{"license": s}`, every name in `s` is an identifier in the sense of
    section 3.2, so none equals `AND`, `OR`, or `WITH` regardless of case. This check needs only the ruleset. A default
    on `{"license": "AND"}` or on `{"license": "Foo WITH or"}` makes the ruleset invalid, although the schema accepts
@@ -541,11 +544,27 @@ unread.
 
 ### 6.5 Subjects
 
-The subjects are the licenses and the texts found in the counted files. Each comes with the set of counted paths it
-was found in:
+The subjects are the licenses and the texts found in the counted files, after the bare exceptions are dropped. A leaf
+`lic(Y)` is a bare exception when `Y` is a plain identifier that is an exception identifier of the ruleset (section
+5.3). An exception that is the right operand of `WITH` is part of a pair, which is one license, and is never dropped.
+`drop(n)` removes the bare exceptions from a tree, and is `⊥` when nothing else remains:
 
 ```
-paths(ℓ)  =  { f.path | f ∈ C, ℓ ∈ leaves(n) for some n ∈ Lic(f) }
+drop(lic(ℓ))              =  ⊥         if ℓ is a bare exception
+                             lic(ℓ)    otherwise
+drop(op(o, ⟨n₁ … nₖ⟩))   =  combine(o, M)    if M ≠ ∅,  where M = { drop(nᵢ) | drop(nᵢ) ≠ ⊥ }
+                             ⊥                otherwise
+
+Lic′(f)  =  { drop(n) | n ∈ Lic(f), drop(n) ≠ ⊥ }
+```
+
+For example, `MIT AND Classpath-exception-2.0` and `MIT OR Classpath-exception-2.0` both become `MIT`, and a file whose
+only detection is `Classpath-exception-2.0` has no licenses. Dropping comes after the declared readings of section 6.3,
+so a declared reading applies to a file only when it names every license detected there, bare exceptions included.
+Each subject comes with the set of counted paths it was found in:
+
+```
+paths(ℓ)  =  { f.path | f ∈ C, ℓ ∈ leaves(n) for some n ∈ Lic′(f) }
 paths(t)  =  { f.path | f ∈ C, t ∈ Txt(f) }
 
 Subj_L  =  { ℓ | paths(ℓ) ≠ ∅ }        Subj_T  =  { t | paths(t) ≠ ∅ }
@@ -710,7 +729,7 @@ The concluded license is the `AND` of everything found in the counted files: the
 the identifier `LicenseRef-sha256-t`.
 
 ```
-N   =  ⋃ { Lic(f) | f ∈ C }
+N   =  ⋃ { Lic′(f) | f ∈ C }
 T   =  Subj_T
 expr  =  render(combine(AND, N ∪ { lic(LicenseRef-sha256-t) | t ∈ T }))    if N ∪ T ≠ ∅
 ```

@@ -480,8 +480,9 @@ so whatever the authorities leave open stays open.
 A license with an exception, such as `GPL-2.0-only WITH Classpath-exception-2.0`, is asked each question in two
 walks. The first walk asks every source in the question's order about the license together with its exception. Only
 when no source answers does the second walk ask them all about the license the exception modifies. The exception on
-its own is never asked about, because it is a clause added to a license and not a license, so it has no class.
-`GPL-2.0-only WITH Classpath-exception-2.0` is weak copyleft, because OSADL lists that pair as `Yes (restricted)`.
+its own is never asked about, because it is a clause added to a license and not a license, so it has no class. An
+exception that a tool detects outside a pair, as in `MIT AND Classpath-exception-2.0`, is dropped: it is not
+classified, and it does not appear in the concluded license, which is `MIT` here. `GPL-2.0-only WITH Classpath-exception-2.0` is weak copyleft, because OSADL lists that pair as `Yes (restricted)`.
 No copyleft source lists `GPL-2.0-or-later WITH Classpath-exception-2.0`, so its copyleft answer is the one for
 `GPL-2.0-or-later`, which the Blue Oak Council lists as strong. The determination records for each such answer
 whether it came from the pair or from the base license.

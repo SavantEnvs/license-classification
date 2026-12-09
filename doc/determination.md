@@ -24,7 +24,8 @@ field; [specification.md](specification.md) defines how each is computed and the
 `licenses` has one entry for each license, or license with an exception, and for each unknown text found in the files
 of the counted roles. Each entry names its `subject`, which is `{"kind": "license", "license": ...}` or
 `{"kind": "text", "text_sha256": ...}`, lists the `paths` it was found in, gives its `class`, and gives the `answers`
-to the ruleset's questions.
+to the ruleset's questions. An exception found on its own, outside `X WITH Y`, is a clause without a license to modify,
+so it has no entry, and the concluded expression leaves it out.
 
 Each answer records:
 
