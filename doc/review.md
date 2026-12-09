@@ -144,6 +144,9 @@ $ license-classification review tiny.evidence.json --add-reading=weird.json
 weird.json: duplicate reading id 'r2'
 ```
 
+A role is a fact about one project, so it is always settled this way, in the project's own evidence. A ruleset
+applies to every project alike and cannot give the role of a path.
+
 The text in `src/odd.c` is different. The file says that it is licensed under "the Harbor terms", but those terms
 have no SPDX identifier and no ScanCode key, so a declared reading has no published name to state. Whether such a
 file is acceptable is not a fact about the project; it is a decision, and it belongs to the owner of the ruleset.

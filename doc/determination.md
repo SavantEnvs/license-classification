@@ -134,9 +134,9 @@ A license that is not open source is asked what kind of license it is instead of
 ## Roles
 
 `roles` has an entry for every role, whether or not any path has it. `counted` says whether the ruleset counts the
-role, and `settled_by` maps each path that has the role to where the role came from: the scan, with its reason; a
-role reading, by id; or a default, by id, with its reference. A path's role here is its final role, after readings
-and defaults, so a path that a reading moved from `unclear` to `vendored` is listed under `vendored`:
+role, and `settled_by` maps each path that has the role to where the role came from: the scan, with its reason, or a
+role reading, by id. A path's role here is its final role, after readings, so a path that a reading moved from
+`unclear` to `vendored` is listed under `vendored`:
 
 ```json
 "vendored": {
@@ -185,7 +185,7 @@ The items arise in these ways:
   from the authority's `prompt`, for example "Is the license text with SHA-256 57ae6cd7... an open-source license?". A
   declared reading can settle a text; only a default can settle a license.
 - A license or text whose answers match no class rule, with the topic `class`.
-- A path in the `unclear` role, with the topic `role`, which a role reading or a default on the location settles.
+- A path in the `unclear` role, with the topic `role`, which a role reading settles.
 - A file in a counted role that a tool could not read, with the kind `file`, which a declared reading citing the file
   settles.
 - No license found in the counted roles at all, with the subject `NONE` and the topic `license`. A reading cannot

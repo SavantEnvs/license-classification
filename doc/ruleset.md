@@ -172,19 +172,20 @@ A default is the owner's answer to one question for one subject:
 | Field | Meaning |
 | --- | --- |
 | `id` | An identifier, unique within the ruleset. |
-| `applies_to` | The subject: `{"license": ...}`, `{"text_sha256": ...}`, or `{"repository": ..., "path": ...}`. |
-| `question` | The name of an authority, or `role` for a location. |
-| `answer` | One of the question's answers, or one of the roles for a location. |
+| `applies_to` | The subject: `{"license": ...}` or `{"text_sha256": ...}`. |
+| `question` | The name of an authority. |
+| `answer` | One of the question's answers. |
 | `reason` | Why the owner gives this answer. |
 | `reference` | Where the owner stated it, such as a clause of a contract. |
 
 A default on a license or on a text answers a question that no authority answers for it. A text is an unknown text
 of the evidence, identified by its digest, which no published source can ever list, so only a default or a declared
-reading can settle it. A default on a location gives the role of code in one repository whose role is still
-`unclear` after the readings, whether the scan left it `unclear` and no reading settles it or a role reading set it to
-`unclear`. It has no effect on a path that has any other role, and of several defaults that cover a path, the one with
-the longest path applies. The repository is compared as an exact string, so `https://github.com/example/tiny` and
-`https://github.com/example/tiny.git` are two repositories.
+reading can settle it.
+
+A ruleset holds policy, which applies to every project alike, so no default names a project or a path in one. The
+role of code in a particular project is a fact about that project, and it is specialized in the project's evidence:
+a role reading, added with `review --add-reading`, gives the role of a location, and a file whose role is still
+`unclear` after the readings is an open item that only another reading settles.
 
 This is the essential property of a ruleset: **a default answers only what no authority answers for its subject.** A
 default on a license fails validation when any source in that question's order gives a value the ruleset maps for that

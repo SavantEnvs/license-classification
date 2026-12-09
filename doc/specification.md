@@ -106,7 +106,7 @@ rulesets.
 
 ### 3.1 Paths and locations
 
-Files are named by paths, and readings and defaults name parts of the snapshot by locations. A **path** is a string
+Files are named by paths, and readings name parts of the snapshot by locations. A **path** is a string
 naming a file relative to the root of the snapshot's tree, with `/` as the separator, as the schemas' `path` pattern
 constrains it: it is nonempty, it neither starts nor ends with `/`, it has no empty, `.`, or `..` component, and it does
 not contain U+0000. Any other character, a newline included, may occur in it. A **location** is a path or the string
@@ -274,14 +274,17 @@ Abstractly, a ruleset `R` has:
 - **defaults** `R.defaults`, a sequence of defaults. Each default `d` has an `id`, a subject `subj(d)`, a question
   `q(d)`, an `answer(d)`, and a `reference(d)`.
 
-**Typed subjects.** The subject of a default has one of four types, read from `applies_to`:
+**Typed subjects.** The subject of a default has one of three types, read from `applies_to`:
 
 | Type | `applies_to` | Answers |
 | --- | --- | --- |
 | `license X` | `{"license": "X"}`, where `X` is a single identifier | a question of an authority |
 | `pair X WITH Y` | `{"license": "X WITH Y"}` | a question of an authority |
 | `text t` | `{"text_sha256": "t"}` | a question of an authority |
-| `path-role (repo, l)` | `{"repository": "repo", "path": "l"}` | the question `role` |
+
+A ruleset holds only policy, which applies to every project alike, so no subject names a project or a location in one.
+The role of a file is a fact about its project, and only the evidence gives it: the scan infers it, and role readings
+replace it (section 6.2).
 
 The `license` string has an exact form, which the ruleset schema checks: one name over `A–Z a–z 0–9 . + -`,
 optionally followed by ` WITH ` and a second such name, where `WITH` is in capitals with exactly one space on each
@@ -415,12 +418,11 @@ run.
 ### 5.1 Form
 
 The ruleset is strict JSON as section 7.3 reads it, and it conforms to `ruleset.schema.json`. Among other things, the
-schema fixes the names of questions, answers, and classes to lowercase words, forbids a question named `role`, requires
+schema fixes the names of questions, answers, and classes to lowercase words, requires
 every prompt to contain `{subject}`, restricts `combining` to `first-applicable`, forbids two identical steps in one
-`order`, and requires the subject of a default to be a license string of the form given in section 3.4, a text
-digest, or a repository with a path. Because the schema is checked before any source data is read, a license subject
-such as `X with Y` gives exit status 1 even when the source data is missing. A default on a path has the question
-`role` and a role as its answer, and every other default has a question other than `role`.
+`order`, and requires the subject of a default to be a license string of the form given in section 3.4 or a text
+digest. Because the schema is checked before any source data is read, a license subject
+such as `X with Y` gives exit status 1 even when the source data is missing.
 
 ### 5.2 References
 
@@ -440,7 +442,7 @@ some walk asks about.
 
 1. No two defaults have the same id.
 2. No two defaults have the same subject and the same question.
-3. A default whose subject is not a path-role has a question of `R.auth` and an answer in that question's answers.
+3. Every default has a question of `R.auth` and an answer in that question's answers.
 4. **Typing.** A default's subject is well typed when some walk of section 6.7 asks about it, and a default whose
    subject is ill typed makes the ruleset invalid:
 
@@ -449,11 +451,9 @@ some walk asks about.
    | `license X` | `X` is not an exception identifier (section 4.3). An exception identifier on its own is dropped before classification (section 6.5), while any other plain license can occur on its own in the evidence. |
    | `pair X WITH Y` | `pair ∈ walks`. Without a `pair` walk, no walk asks about the pair. |
    | `text t` | always |
-   | `path-role (repo, l)` | always |
 
    Typing looks only at walks. A well-typed default may still never take effect: its gate may always rule its question
-   out, or its subject may never occur in any evidence. A path-role default whose answer is `unclear` applies, and it is
-   recorded as the file's settlement, but it leaves the role `unclear`. Such defaults are valid.
+   out, or its subject may never occur in any evidence. Such defaults are valid.
 5. **Names.** In a default whose `applies_to` is `{"license": s}`, every name in `s` is an identifier in the sense of
    section 3.2, so none equals `AND`, `OR`, or `WITH` regardless of case. A default on `{"license": "AND"}` or on
    `{"license": "Foo WITH or"}` makes the ruleset invalid, although the schema accepts both.
@@ -479,7 +479,7 @@ consulted.
 The rule compares the default with the sources' entries for its own subject only. A default on `X WITH Y` is not
 invalid because a source answers for `X`, and a default on `X` is not invalid because a source answers for some pair
 `X WITH Y`. The rule ignores `ask_when`. No source can list an unknown text, so a default on a text is never invalid
-under this rule, and a default on a path-role answers a question that no authority asks.
+under this rule.
 
 ## 6. Semantics
 
@@ -510,7 +510,8 @@ changes no role and no contents even when it is active, but it can deactivate th
 ### 6.2 Effective roles
 
 The effective role of a file is the role the scan inferred, replaced by the most specific active role reading that
-covers it, and, when that leaves it `unclear`, by a default on its location.
+covers it. The ruleset takes no part in it, so the roles of one project are specialized only by role readings in its
+evidence.
 
 For a file `f`, the role reading that applies is, among the active role readings whose path covers the file, the one
 with the longest path, then the latest date, then the latest position:
@@ -525,33 +526,16 @@ Two distinct paths that cover one file differ in length, since one is a prefix o
 most specific path, and the date and the position only order readings of the same path. Declared readings are chosen
 differently (section 6.3).
 
-The role after readings, with where it came from, is
+The effective role of the file, with where it came from, is
 
 ```
-role₁(f), set₁(f)  =  rr(f).role, reading(rr(f).id)    if rr(f) ≠ ⊥
-                      f.role, scan(f.reason)            otherwise
+role(f), set(f)  =  rr(f).role, reading(rr(f).id)    if rr(f) ≠ ⊥
+                    f.role, scan(f.reason)            otherwise
 ```
 
-When `role₁(f) = unclear`, a default on the location may give the role. The candidate defaults are those on a
-path-role in the snapshot's repository whose location covers the file:
-
-```
-RD(f)  =  { d ∈ R.defaults | subj(d) = path-role(repo, l), repo = E.snap.repository, covers(l, f.path) }
-```
-
-compared by exact string equality of the repository. No normalization is applied, so a default on
-`https://github.com/example/tiny` does not apply to evidence of `https://github.com/example/tiny.git`. The default with
-the longest location applies. Two distinct locations of the same length cannot both cover one path, because the schema
-forbids the location `.` for a default, so the choice is unique:
-
-```
-role(f), set(f)  =  answer(d), default(d.id, reference(d))    if role₁(f) = unclear and RD(f) ≠ ∅,
-                                                              where d = max_{|l|}(RD(f))
-                    role₁(f), set₁(f)                         otherwise
-```
-
-`set(f)` is the **settlement** of the file's role. A default on a path applies whenever the role after readings is
-`unclear`, whether the scan left it so or a role reading set it to `unclear`, and never otherwise.
+`set(f)` is the **settlement** of the file's role. A file whose effective role is `unclear`, whether the scan left it
+so or a role reading set it to `unclear`, stays `unclear`; when the ruleset does not count `unclear`, it raises a role
+item (section 6.4), which only another role reading settles.
 
 ### 6.3 Contents after declared readings
 
@@ -838,8 +822,9 @@ above they are the path of the one counted file, and when no file is counted the
 
 ### 6.12 Open items
 
-An open item is a question that a reading or a default can answer. Its **key** is the triple (kind, subject, topic),
-and it carries a set of paths and a question in words. These are the five kinds of item:
+An open item is a question that a reading or a default can answer; a role item is answered only by a role reading.
+Its **key** is the triple (kind, subject, topic), and it carries a set of paths and a question in words. These are the
+five kinds of item:
 
 | Item | Kind | Subject | Topic | Paths | Question |
 | --- | --- | --- | --- | --- | --- |
@@ -924,8 +909,7 @@ An **answer record** is `{"answer": null, "decided_by": null}` when `ans(q, x) =
 
 The member of `roles` named by a role is `{"counted": c, "settled_by": {…}}`, where `c` says whether the role is in
 `R.counted`, and `settled_by` has a member for each file `f` whose effective role it is, named by `f.path`, whose value
-is the settlement `set(f)`: `{"kind": "scan", "reason"}`, `{"kind": "reading", "reading"}` with the reading's id, or
-`{"kind": "default", "default", "reference"}`.
+is the settlement `set(f)`: `{"kind": "scan", "reason"}` or `{"kind": "reading", "reading"}` with the reading's id.
 
 An **open item** is `{"kind", "subject", "topic", "paths", "question"}`, as in section 6.12.
 
@@ -1050,9 +1034,9 @@ Likewise, under `⟨base, pair⟩`, a default on `X` decides before any source i
 
 ### 8.5 Adding a default
 
-Let `R'` be a valid ruleset that is `R` with one more default `d` on a license, pair, or text subject `σ`. Call `σ`
-**last** when it is the subject of the last walk of every chain that contains it. A text is always last, and under
-`⟨pair, base⟩` a plain license is last, while a pair is not.
+Let `R'` be a valid ruleset that is `R` with one more default `d` on a subject `σ`. Call `σ` **last** when it is the
+subject of the last walk of every chain that contains it. A text is always last, and under `⟨pair, base⟩` a plain
+license is last, while a pair is not.
 
 *Refinement.* If `σ` is last, then every decided state of `Det(E, R)` is decided in `Det(E, R')` with the same value
 and the same record, and an open state may become decided. In particular, a determined determination stays determined
@@ -1062,17 +1046,12 @@ with the same concluded class and expression.
 an or-else chain whose earlier operands give a value ignores its final operand. So every answer that was decided keeps
 its value and record. A state that is decided under `R` rests only on decided gates, which keep their values, so it
 stays decided. A class rule's failing conditions and holding conditions are decided states, so a decided class keeps
-its value. The roles and contents do not depend on defaults on licenses or texts. ∎
+its value. The roles and contents do not depend on defaults. ∎
 
 The refinement does not hold in these cases:
 
 - **A default on a subject that is not last** can change an answer that was decided. In example 9.5, adding a default
   on the pair changes the class of `GPL-2.0-or-later WITH Classpath-exception-2.0` from strong to weak.
-- **A default on a path-role** changes which files are counted, so it can add subjects and with them new open items.
-  It applies only to a file whose role is `unclear`. When the ruleset does not count `unclear`, such a file already
-  raised a role item, so the determination was undetermined, and a determined determination is unchanged. When the
-  ruleset counts `unclear`, a path-role default can move a counted file out of the counted roles and change a
-  determined result.
 - **The open items are not monotone.** Deciding a question can let a gated question be asked, which can raise a new
   question item, so the set of listed items can grow while the determination becomes more complete.
 

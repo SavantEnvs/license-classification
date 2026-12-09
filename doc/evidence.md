@@ -95,8 +95,8 @@ the role of the code it covers. The roles follow the reasons of the path exclude
 | `unclear` | Code whose role the location does not decide. | |
 
 A ruleset chooses which roles count toward the concluded license; the reference ruleset counts `project`,
-`vendored`, and `assets`. A file in the `unclear` role leaves the determination undetermined until a role reading or
-a default settles its role.
+`vendored`, and `assets`. A file in the `unclear` role leaves the determination undetermined until a role reading
+settles its role.
 
 The scan assigns roles by location, with one ordered table of rules in `src/license_classification/roles.py`. A file
 takes the role of the outermost directory on its path that a rule matches. A git submodule declared in
@@ -115,6 +115,10 @@ Technologies, and it sits next to jq's own sources in `src/`, so the scan gives 
 still found and counted, because ScanCode reads the file's header and detects the `dtoa` license, but its role is
 wrong for anyone who needs to know which code is bundled, for example in order to remove or replace it. Only someone
 who reads the file can tell, and that reader records it in a role reading.
+
+Role readings are the only way to specialize the roles of one project. A ruleset applies to every project alike, so it
+has no say in the role of a path in any particular one: where the scan's rules give a project's code the wrong role, or
+leave it `unclear`, a reader records the right role in that project's evidence with `review --add-reading`.
 
 ## The findings
 

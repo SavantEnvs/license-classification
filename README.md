@@ -137,8 +137,9 @@ file under `tests/` is `test`. A directory inside the project's code that holds 
 because it may be a bundled copy of another project, but the location alone does not show it.
 
 A ruleset names the **counted roles**, the roles whose licenses make up the concluded license. The licenses of the
-other roles are recorded but do not count, and a file in the `unclear` role leaves the result open until its role is
-settled.
+other roles are recorded but do not count, and a file in the `unclear` role leaves the result open until a role
+reading (see below) settles it. The ruleset itself never gives the role of a path: a role is a fact about one project,
+so a project's roles are specialized in its own evidence, with role readings.
 [doc/evidence.md](doc/evidence.md#roles) lists the rules that assign roles and their limits.
 
 ### Rulesets
@@ -154,7 +155,8 @@ parts are:
 - **Combination**: how a license's answers give it a **class**, such as `permissive` or `strong`, how the classes
   rank, how `AND` and `OR` in a license expression combine classes, and which roles are counted.
 - **Defaults**: answers chosen by the ruleset's owner, the person or organization that maintains the ruleset, for
-  questions that no source answers. Each default carries a reason and a reference to where the owner stated it.
+  questions that no source answers about a license or an unrecognized text. Each default carries a reason and a
+  reference to where the owner stated it.
 
 This is how the tool decides whether a license is copyleft: it does not decide it; the ruleset's authorities do. For
 each question, the sources are asked in order, and the first source that has an entry for the license with a value
