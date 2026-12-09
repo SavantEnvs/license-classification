@@ -57,8 +57,8 @@ The producer also carries its `config`, the core config that decided which files
 ```json
 "producer": {
   "config": {
-    "content": {"license_files": ["licen[cs]e", "...", "!*.c", "..."], "schema_version": 1},
-    "sha256": "fcc439077ca3d38ccf4846e5223cbabbed9c3f2a1e764ab4be82cd95bc2dd653"
+    "content": {"license_files": ["licen[cs]e", "...", "!*/", "licenses/", "...", "!*.c", "..."], "schema_version": 1},
+    "sha256": "861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf"
   },
   "name": "license-classification",
   "version": "0.1.0"
@@ -122,13 +122,15 @@ given machine, run `license-classification config`.
 A **license file** is a file whose name says that it holds a license, a copyright, or a notice, such as `LICENSE`,
 `COPYING.LESSER`, `NOTICE`, or `LICENSES/MIT.txt`. The core config decides which names those are, with one list,
 `license_files`, read as a `.gitignore` file is, without regard to case: the last pattern that matches a name wins, and
-a pattern that starts with `!` makes the files it matches not license files. The reference core config lists the
-license file names first and then exceptions such as `!*.c` and `!*.py`, so that `license.py` is code and not a
-license file. A directory that the patterns match, such as `LICENSES`, is a **license directory**, and every file
-under it is a license file, whatever its extension. ScanCode's own `is_legal` flag plays no part.
+a pattern that starts with `!` makes the files it matches not license files. A directory that the patterns make a
+license file in this way, such as `LICENSES`, is a **license directory**, and every file under it is a license file,
+whatever its extension. The reference core config lists the license file names first; then `!*/`, so that a directory
+such as `src/notice/` does not become a license directory just because its name matches; then `licenses/`,
+`licences/`, `license/`, and `licence/`, the only names of license directories; and last exceptions such as `!*.c`
+and `!*.py`, so that `license.py` is code and not a license file. ScanCode's own `is_legal` flag plays no part.
 
-The order of the list is the policy, and whoever edits the file controls it: a pattern placed after the exceptions
-overrides them, and one placed before them does not. This differs from a roles file, which assigns a value, a role,
+The order of the list is the policy, and whoever edits the file controls it: a pattern placed after a pattern that
+starts with `!` overrides it, and one placed before it does not. This differs from a roles file, which assigns a value, a role,
 as a `.gitattributes` file does, and so has no `!`; the core config answers yes or no, as a `.gitignore` file does.
 
 The test matters in three places: the evidence lists every license file, whether or not a tool found anything in it;
@@ -136,8 +138,9 @@ an unknown text in a license file is named by the digest of the whole file; and 
 directory with its own license file `unclear` ([Roles](#roles)). The reference core config covers the English names
 and spellings that projects use, including the words of ScanCode's `is_legal` flag such as `EULA` and `LEGAL`.
 A project with other names adds patterns to a copy of it, with no change to the code. For example, a project that
-ships its copyright notice as `DROITS-D-AUTEUR.txt` inserts the pattern `droits[-_.]d[-_.]auteur*` before the
-exceptions, so that `droits_d_auteur.py` stays code, gives the copy with `--core`, and the evidence records the copy.
+ships its copyright notice as `DROITS-D-AUTEUR.txt` inserts the pattern `droits[-_.]d[-_.]auteur*` before the first
+pattern that starts with `!`, so that `droits_d_auteur.py` stays code and no directory of that name becomes a license
+directory, gives the copy with `--core`, and the evidence records the copy.
 [specification.md](specification.md#102-license-files-and-the-core-config) gives the patterns of the reference core
 config, what they match, and which directory each license file belongs to.
 

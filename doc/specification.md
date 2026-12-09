@@ -1417,10 +1417,11 @@ section 4.2 before it is matched, so `license` matches `LICENSE`, `License`, and
 names in every case, such as `LICENSE`, `Copying.txt`, `Tests/`, and `ThirdParty/`, and a list that matched by case
 would have to spell every name in each of them, or as `[Ll][Ii][Cc]…`.
 
-A pattern is **valid** when it is nonempty, equals its own lowercase, does not start with `!` or `#`, and does not end
-with a space that is not escaped. A pattern with a capital letter could never match a lowercased path. The other
-three forms mean something else in a `.gitignore` file: a leading `#` starts a comment, trailing spaces are dropped,
-and a leading `!` negates the pattern that follows it. A **negated pattern** is `!` followed by a valid pattern, and
+A pattern is **valid** when it is nonempty, equals its own lowercase, does not start with `!` or `#`, does not end
+with a space that is not escaped, and is a pattern of the `.gitignore` format at all, which `[z-a]`, a range that runs
+backward, and `a\`, which ends in an escape with nothing to escape, are not. A pattern with a capital letter could
+never match a lowercased path. The other excluded forms mean something else in a `.gitignore` file: a leading `#`
+starts a comment, trailing spaces are dropped, and a leading `!` negates the pattern that follows it. A **negated pattern** is `!` followed by a valid pattern, and
 only the core config accepts one (section 10.2). A pattern for a name that starts with `!` or `#` writes it as `\!` or
 `\#`.
 
@@ -1489,25 +1490,28 @@ form as its other names.
 order: `licen[cs]e`, `licen[cs]es`, `licen[cs]ing`, `unlicen[cs]e`, `copying`, `copyright`, `copyrights`, `copyleft`,
 `notice`, `patent`, `patents`, `legal`, `eula`, and `agreement`. For a word `w`, the four are `w` itself; `w[-_.]?*`,
 the word followed by a separator and more, as in `license-mit.txt` or `copying.lesser`; `?*[-_.]w`, the word after a
-prefix and a separator, as in `mit.license` or `foo.c.license`; and `?*[-_.]w[-_.]?*`, the word between both. After
-all of them, it holds the negated pattern `!*.e` for each extension `e` of source code and data that only mentions a
-license in its name, such as `license.py`: `c`, `h`, `cc`, `cpp`, `cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`,
-`java`, `rb`, `php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`, `sh`, `pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`,
-`xml`, `o`, `a`, and `so`. The negated patterns come last so that they override every name they overlap. Its digest is
-`fcc439077ca3d38ccf4846e5223cbabbed9c3f2a1e764ab4be82cd95bc2dd653`.
+prefix and a separator, as in `mit.license` or `foo.c.license`; and `?*[-_.]w[-_.]?*`, the word between both. These
+patterns also match directories, so after all of them it holds the negated pattern `!*/`, which keeps every directory
+from being a license directory by its name, and then `licenses/`, `licences/`, `license/`, and `licence/`, which make
+the directories of those four names license directories again. Last, it holds the negated pattern `!*.e` for each
+extension `e` of source code and data that only mentions a license in its name, such as `license.py`: `c`, `h`, `cc`,
+`cpp`, `cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`, `java`, `rb`, `php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`,
+`sh`, `pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`, `xml`, `o`, `a`, and `so`. These come last so that they
+override every name they overlap. Its digest is `861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf`.
 
 So `LICENSE`, `COPYING.LESSER`, `LICENSE-MIT.txt`, `NOTICE`, `UNLICENSE`, `EULA.txt`, and `LICENSES/Apache-2.0.txt`
-name license files, the last because `licen[cs]es` makes `LICENSES` a license directory. `license.py` and
+name license files, the last because `licenses/` makes `LICENSES` a license directory. `license.py` and
 `src/licenses.c` do not, because `!*.py` and `!*.c` come after the patterns that match them, and `README` matches no
-pattern.
+pattern. `src/notice/readme.md` does not either: `notice` matches the directory `src/notice`, but `!*/` comes later,
+so the directory is not a license directory and `readme.md` is decided by its own name.
 
 *Note.* The reference core config states its names as patterns, and three of their consequences are easy to miss.
 First, `*` and `?` match any character but `/`, so `LICENSE.old (copy).txt` and `my-lib-license` are license files.
-Second, a directory whose name has the form of a license file name is a license directory, so every file under it, at
-any depth, is a license file: `src/notice/readme.md` is one, and so is `LICENSES/old/MIT.txt`. Third, the negated
-patterns do not reach into a license directory, so `LICENSES/generate.py` is a license file; and a negated pattern
-that matches a directory decides only about that directory, so `vendor/json.c/LICENSE` is a license file by its own
-name. A project for which any of these goes wrong changes its own core config.
+Second, only a directory named `licenses`, `licences`, `license`, or `licence`, in any case, is a license directory,
+and every file under it, at any depth, is a license file: `LICENSES/old/MIT.txt` is one, and so is `License/notes.md`.
+Third, the negated patterns do not reach into a license directory, so `LICENSES/generate.py` is a license file; and a
+negated pattern that matches a directory decides only about that directory, so `vendor/json.c/LICENSE` is a license
+file by its own name. A project for which any of these goes wrong changes its own core config.
 
 **License directories and where a license file belongs.** A license file **belongs** to the nearest directory on its
 path that is not a license directory: to the directory that holds it, when that is not a license directory, and
@@ -1523,13 +1527,14 @@ same name for license directories, and no name is fixed in the tool. Under the r
 | `LICENSES/MIT.txt` | `LICENSES` | the root |
 | `src/minizip/LICENSE` | none | `src/minizip` |
 | `src/minizip/LICENSES/Zlib.txt` | `src/minizip/LICENSES` | `src/minizip` |
+| `LICENSES/old/MIT.txt` | `LICENSES`, `LICENSES/old` | the root |
 | `vendor/zlib/licenses/old/MIT.txt` | `vendor/zlib/licenses`, `vendor/zlib/licenses/old` | `vendor/zlib` |
-| `third_party/legal/notices/NOTICE` | `third_party/legal`, `third_party/legal/notices` | `third_party` |
-| `src/notice/readme.md` | `src/notice` | `src` |
+| `third_party/legal/NOTICE` | none | `third_party/legal` |
 
-`vendor/zlib/licenses/old` and `third_party/legal/notices` are license directories because the directories that hold
-them are, though no pattern matches their own names. A license file that belongs to the root of the tree belongs to
-no directory in the sense of section 10.3, since the root is not a directory on any file's path.
+`LICENSES/old` and `vendor/zlib/licenses/old` are license directories because the directories that hold them are,
+though no pattern matches their own names. `third_party/legal` is not one: the pattern `legal` matches it, but `!*/`
+comes later. A license file that belongs to the root of the tree belongs to no directory in the sense of section
+10.3, since the root is not a directory on any file's path.
 
 *Example.* A project ships its copyright notice as `DROITS-D-AUTEUR.txt`. The reference core config already matches
 `LICENCE`, the French spelling, but not this name, so the evidence lists the file only when a tool finds something in
@@ -1546,8 +1551,9 @@ $ license-classification scan --core=core.json --commit="$(git -C project rev-pa
 ```
 
 The pattern goes before the negated patterns so that they still apply to the names it matches: a source file named
-`droits_d_auteur.py` stays code, because `!*.py` comes later and wins. Appended at the end, the pattern would override
-the negated patterns and make that file a license file. A pattern goes after them only when it is meant to override
+`droits_d_auteur.py` stays code, because `!*.py` comes later and wins, and a directory named `droits-d-auteur` is not
+a license directory, because `!*/` comes later. Appended at the end, the pattern would override the negated patterns
+and make that file a license file. A pattern goes after them only when it is meant to override
 them, such as `license.xml` for a project that keeps its license text in that file.
 No code changes. Installed as `~/.config/license-classification/core.json`, the copy applies to every scan of that
 user without the option, and in either case the evidence records it, so the result shows which names were taken as

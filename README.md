@@ -69,11 +69,11 @@ determined
 
 ScanCode prints its progress first (shown as `...`). `--commit` names the commit that the evidence records, and `scan`
 refuses a checkout that is not clean or not at that commit. A finding is one scanner's output for one file. The
-determination, trimmed to the members that state the result:
+determination, trimmed to the members that state the result and to one of its two licenses:
 
 ```json
 {
-  "concluded": {"class": "permissive", "expression": "MIT"},
+  "concluded": {"class": "permissive", "expression": "Apache-2.0 AND MIT"},
   "licenses": [
     {
       "answers": {
@@ -87,8 +87,8 @@ determination, trimmed to the members that state the result:
         }
       },
       "class": "permissive",
-      "paths": ["LICENSE", "README.md", "cJSON.c", "cJSON.h", "cJSON_Utils.c", "cJSON_Utils.h", "fuzzing/afl.c", "test.c"],
-      "subject": {"kind": "license", "license": "MIT"}
+      "paths": ["tests/json-patch-tests/README.md", "tests/json-patch-tests/package.json"],
+      "subject": {"kind": "license", "license": "Apache-2.0"}
     }
   ],
   "open_items": [],
@@ -100,12 +100,17 @@ determination, trimmed to the members that state the result:
 - `concluded` is the result, the **concluded** license in SPDX 3.0's terms: the license expression of the files whose
   role the ruleset counts (see [How licenses combine](#how-licenses-combine)), and its class.
 - `licenses` has one entry per license found, with the `paths` of the files it was found in, its `answers` to the
-  ruleset's questions, and the `class` they give.
+  ruleset's questions, and the `class` they give. The entry left out is MIT's, found in 61 files, from `LICENSE` and
+  `cJSON.c` to the test framework under `tests/unity`, with the same answers.
 - `decided_by` names the `source` of an answer (one authority's data), the data's `version`, the `value` the source
   gives the license, and `map_key`, the ruleset's translation entry that matched the value (`*` matches any).
 
-So MIT is open source because the SPDX License List 3.29.0 records it as OSI-approved, and has no copyleft because
-version 16 of the Blue Oak Council's list of permissive licenses rates it `Silver`.
+So Apache-2.0 is open source because the SPDX License List 3.29.0 records it as OSI-approved, and has no copyleft
+because version 16 of the Blue Oak Council's list of permissive licenses rates it `Silver`. It comes from the test
+suite in `tests/json-patch-tests`, which cJSON copies from another project. The reference roles file gives every file
+the role `project`, so the test suite counts like the library itself. Scanned with the example roles file
+[examples/roles/conventional.json](examples/roles/conventional.json), which makes `tests/` a directory of tests that
+the reference ruleset ignores, cJSON's concluded license would be MIT alone.
 
 ## How it works
 
