@@ -106,10 +106,11 @@ rulesets.
 
 ### 3.1 Paths and locations
 
-Files are named by paths, and readings and defaults name parts of the snapshot by locations. A **path** is a string naming a file relative to the root of the snapshot's tree, with `/` as the separator, as the
-schemas' `path` pattern constrains it: it is nonempty, it neither starts nor ends with `/`, it has no empty, `.`, or
-`..` component, and it does not contain U+0000. Any other character, a newline included, may occur in it. A
-**location** is a path or the string `.`, which stands for the whole snapshot.
+Files are named by paths, and readings and defaults name parts of the snapshot by locations. A **path** is a string
+naming a file relative to the root of the snapshot's tree, with `/` as the separator, as the schemas' `path` pattern
+constrains it: it is nonempty, it neither starts nor ends with `/`, it has no empty, `.`, or `..` component, and it does
+not contain U+0000. Any other character, a newline included, may occur in it. A **location** is a path or the string
+`.`, which stands for the whole snapshot.
 
 The predicate `covers(l, p)` says that a location covers a path. It holds when `l = .`, when `p = l`, or when `p`
 starts with the string `l · "/"`.
@@ -170,10 +171,10 @@ where `sort_render(F)` is the sequence of the elements of `F` in code-point orde
 are themselves joined by the same operator are flattened into their operands, duplicates are removed, and the remaining
 operands are sorted by their rendering. When only one operand remains, `combine` returns it and no operation is
 built. This also happens when all operands are equal trees: `combine(AND, ⟨parse("A OR B"), parse("B OR A")⟩)` is the
-tree `A OR B`, with no `AND`. The sort key of an operand is `render(n)` of that operand alone, which has no enclosing parentheses: as
-an operand, `A OR B` is written `(A OR B)`, but it sorts by `A OR B`. The function is undefined on an empty `ns`. It
-does no absorption or distribution: `MIT OR (MIT AND BSD-3-Clause)` keeps both of its operands, because they are
-different trees.
+tree `A OR B`, with no `AND`. The sort key of an operand is `render(n)` of that operand alone, which has no enclosing
+parentheses: as an operand, `A OR B` is written `(A OR B)`, but it sorts by `A OR B`. The function is undefined on an
+empty `ns`. It does no absorption or distribution: `MIT OR (MIT AND BSD-3-Clause)` keeps both of its operands, because
+they are different trees.
 
 `parse(e)` is the tree of an expression `e` in normal form: a term `X` is the leaf `lic(X)`, a term `X WITH Y` is the
 leaf `lic(X WITH Y)` respelled with `WITH` in capitals and one space on each side, a parenthesized expression is its
@@ -264,8 +265,8 @@ Abstractly, a ruleset `R` has:
 - **authorities** `R.auth`, a finite map from question names to authorities. Each authority for a question `q` has the
   answers `answers(q)`, a `prompt(q)` containing `{subject}`, a sequence of steps `order(q) = ⟨t₁, …, tₙ⟩`, which may be
   empty, so that only defaults answer `q`, and an
-  optional gate `ask_when(q)`, a finite map from question names to nonempty sets of answers. Each step `t` names a source
-  `src(t)` and has a map `map(t)`, a finite map from source values, or the wildcard `*`, to answers;
+  optional gate `ask_when(q)`, a finite map from question names to nonempty sets of answers. Each step `t` names a
+  source `src(t)` and has a map `map(t)`, a finite map from source values, or the wildcard `*`, to answers;
 - a **combination**, with a sequence of class rules `classes = ⟨c₁, …, cₖ⟩`, each with conditions `when(c)`, a finite
   map from question names to sets of answers, and a class `class(c)`; a ranking `rank = ⟨k₀, …, kₙ₋₁⟩` of classes,
   most restrictive first; the exception walks `walks`, a nonempty sequence without repetition over `{pair, base}`; the
@@ -346,11 +347,23 @@ for entries above.
 | --- | --- | --- |
 | `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). A file with both members or with neither, and two files with the same member, are not of this layout. | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is `true`, and `listed` when it is `false`. Any other `isOsiApproved`, such as the string `"true"`, is not of this layout. For each element of `exceptions`, its `licenseExceptionId` with `exception`. |
 | `fsf-api` | One JSON file, licenses-full.json. | For each member of `licenses`, taken in code-point order of their names: when its `tags` contain both `libre` and `non-free`, an error; when they contain `libre`, the value is `libre`; when they contain `non-free`, it is `non-free`; otherwise the member adds nothing. Each string of the member's `identifiers.spdx` gets that value. A member without `tags` has no tags, and a member without `identifiers` or `identifiers.spdx` names no identifier; neither is an error. When present, `tags` and `identifiers.spdx` MUST be lists of strings and `identifiers` an object, in every member, including one that adds nothing; any other shape is not of this layout. |
-| `fedora-license-data` | One gzipped tar archive. | Each regular file of the archive whose name has exactly three `/`-separated components, the second being `data` and the third ending in `.toml`, both compared with case so that `Data` and `.TOML` are skipped, is parsed as TOML, and its string `license.expression` is read first. When it contains the substring ` AND ` or ` OR `, compared with case, the file adds nothing, and its other fields are not read, so a file without `license.status` is then no error. Otherwise the entry is `license.expression` with the statuses of `license.status` (a string or a list of strings), deduplicated, sorted in code-point order, and joined by `, `, as in `allowed-content, allowed-documentation`. An empty list joins to the empty string, which then fails the vocabulary check of section 4.4. Unlike the keywords of section 3.2, the operators here match only in capitals, so `MIT and BSD` gets an entry, and ` WITH ` does not skip a file, so `Apache-2.0 WITH LLVM-exception` gets one. The expression is not parsed, so a malformed one such as `X OR` also gets an entry. An archive that adds no entry makes the source data unavailable. |
+| `fedora-license-data` | One gzipped tar archive. | For each regular file named `<dir>/data/<name>.toml` whose `license.expression` contains neither ` AND ` nor ` OR `, that expression with the file's statuses `license.status`, joined by `, `. The details follow the table. |
 | `blue-oak-copyleft` | One JSON file, copyleft.json. | For each member `kind` of `families`, each family in it, and each element of the family's `versions`, the element's `id` with `kind`. |
 | `blue-oak-list` | One JSON file, list.json. | For each element of `ratings` and each element of its `licenses`, the license's `id` with the rating's `name`. |
 | `osadl-copyleft` | One JSON file, copyleft.json. | For each member of `copyleft`, its name with its value. |
 | `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in this order: first those whose `is_deprecated` is false, then those whose `is_deprecated` is true, each group in code-point order of `license_key`. The order is total, since `license_key` is a record key. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. Every element MUST have `is_exception`, which decides exceptions below. |
+
+The `fedora-license-data` archive is read as follows. A regular file of the archive is read when its name has exactly
+three `/`-separated components, the second being `data` and the third ending in `.toml`, both compared with case so
+that `Data` and `.TOML` are skipped. It is parsed as TOML, and its string `license.expression` is read first. When the
+expression contains the substring ` AND ` or ` OR `, compared with case, the file adds nothing, and its other fields
+are not read, so a file without `license.status` is then no error. Otherwise the entry is `license.expression` with
+the statuses of `license.status` (a string or a list of strings), deduplicated, sorted in code-point order, and joined
+by `, `, as in `allowed-content, allowed-documentation`. An empty list joins to the empty string, which then fails the
+vocabulary check of section 4.4. Unlike the keywords of section 3.2, the operators here match only in capitals, so
+`MIT and BSD` gets an entry, and ` WITH ` does not skip a file, so `Apache-2.0 WITH LLVM-exception` gets one. The
+expression is not parsed, so a malformed one such as `X OR` also gets an entry. An archive that adds no entry makes
+the source data unavailable.
 
 An entry whose license is neither an identifier nor `X WITH Y` with identifiers `X` and `Y`, such as the Fedora
 entries `MIT and BSD` and `X OR`, is allowed. Its key is never the key of a license from the evidence, so it is never
@@ -363,8 +376,8 @@ ruleset is an identifier `Y` whose key is the key of a name that one of the rule
 - A `scancode-licensedb` source records an exception flag per key, the same way it records categories. It takes the
   elements in the order of the row above, and for each of an element's names that starts with
   `LicenseRef-scancode-`, in exactly that spelling, it records the element's `is_exception` under the key of the name,
-  unless that key already has a flag. A name is marked when the flag under its key is true. For example, when elements with the
-  `license_key` values `Foo` (`Copyleft`, `is_exception` false) and `foo` (`is_exception` true) are both not
+  unless that key already has a flag. A name is marked when the flag under its key is true. For example, when elements
+  with the `license_key` values `Foo` (`Copyleft`, `is_exception` false) and `foo` (`is_exception` true) are both not
   deprecated, `Foo` comes first, so the key `licenseref-scancode-foo` gets the category `Copyleft` and the flag false,
   and `LicenseRef-scancode-foo` is not an exception identifier.
 - No other format marks any name. In particular, the SPDX identifiers that a `scancode-licensedb` element names are
@@ -447,9 +460,9 @@ some walk asks about.
 
 ### 5.4 Gates
 
-This section forbids cycles among the gates. Let `q → g` mean that `g` is a question of `ask_when(q)`. The ruleset is invalid if
-some question reaches itself by one or more `→` steps. Because of this rule, the states of section 6.8 are defined by
-well-founded recursion.
+This section forbids cycles among the gates. Let `q → g` mean that `g` is a question of `ask_when(q)`. The ruleset is
+invalid if some question reaches itself by one or more `→` steps. Because of this rule, the states of section 6.8 are
+defined by well-founded recursion.
 
 ### 5.5 Coverage
 
@@ -527,9 +540,9 @@ RD(f)  =  { d ∈ R.defaults | subj(d) = path-role(repo, l), repo = E.snap.repos
 ```
 
 compared by exact string equality of the repository. No normalization is applied, so a default on
-`https://github.com/example/tiny` does not apply to evidence of `https://github.com/example/tiny.git`. The default with the longest location applies. Two distinct
-locations of the same length cannot both cover one path, because the schema forbids the location `.` for a default,
-so the choice is unique:
+`https://github.com/example/tiny` does not apply to evidence of `https://github.com/example/tiny.git`. The default with
+the longest location applies. Two distinct locations of the same length cannot both cover one path, because the schema
+forbids the location `.` for a default, so the choice is unique:
 
 ```
 role(f), set(f)  =  answer(d), default(d.id, reference(d))    if role₁(f) = unclear and RD(f) ≠ ∅,
@@ -592,7 +605,8 @@ on a readable file in which no tool detected anything.
 
 ### 6.4 Counted files, roles, and unreadable files
 
-Only the files in the roles that the ruleset counts contribute licenses. A file is **counted** when its effective role is one the ruleset counts:
+Only the files in the roles that the ruleset counts contribute licenses. A file is **counted** when its effective role
+is one the ruleset counts:
 
 ```
 C  =  { f ∈ E.files | role(f) ∈ R.counted }
@@ -625,13 +639,9 @@ Lic′(f)  =  { drop(n) | n ∈ Lic(f), drop(n) ≠ ⊥ }
 ```
 
 For example, `MIT AND Classpath-exception-2.0` and `MIT OR Classpath-exception-2.0` both become `MIT`, and a file whose
-only detection is `Classpath-exception-2.0` has no licenses. A pair whose base is an exception identifier, such as
-`Classpath-exception-2.0 WITH LLVM-exception`, is kept, and its base walk (section 6.7) asks the sources about the
-exception identifier as about any license. Under the reference ruleset, `spdx` gives it `exception`, which the
-`open-source` order does not map, and `scancode` gives it `Copyleft Limited`, so it is open source and weak. Dropping
-comes after the declared readings of section 6.3,
-so a declared reading applies to a file only when it names every license detected there, bare exceptions included.
-Each subject comes with the set of counted paths it was found in:
+only detection is `Classpath-exception-2.0` has no licenses. Dropping comes after the declared readings of section
+6.3, so a declared reading applies to a file only when it names every license detected there, bare exceptions
+included. Each subject comes with the set of counted paths it was found in:
 
 ```
 paths(ℓ)  =  { f.path | f ∈ C, ℓ ∈ leaves(n) for some n ∈ Lic′(f) }
@@ -639,6 +649,11 @@ paths(t)  =  { f.path | f ∈ C, t ∈ Txt(f) }
 
 Subj_L  =  { ℓ | paths(ℓ) ≠ ∅ }        Subj_T  =  { t | paths(t) ≠ ∅ }
 ```
+
+A pair whose base is an exception identifier, such as `Classpath-exception-2.0 WITH LLVM-exception`, is kept, and its
+base walk (section 6.7) asks the sources about the exception identifier as about any license. Under the reference
+ruleset, `spdx` gives it `exception`, which the `open-source` order does not map, and `scancode` gives it `Copyleft
+Limited`, so it is open source and weak.
 
 A subject's **kind** is `license` for an element of `Subj_L`, whether a plain license or a pair, and `text` for an
 element of `Subj_T`. Its **name** is the license or the digest. Its **description**, which stands in for `{subject}`
@@ -908,9 +923,9 @@ An **answer record** is `{"answer": null, "decided_by": null}` when `ans(q, x) =
   plain license, for a text, and for an open answer.
 
 The member of `roles` named by a role is `{"counted": c, "settled_by": {…}}`, where `c` says whether the role is in
-`R.counted`, and `settled_by` has a member for each file `f` whose effective role it is, named by `f.path`, whose value is the settlement `set(f)`:
-`{"kind": "scan", "reason"}`, `{"kind": "reading", "reading"}` with the reading's id, or `{"kind": "default",
-"default", "reference"}`.
+`R.counted`, and `settled_by` has a member for each file `f` whose effective role it is, named by `f.path`, whose value
+is the settlement `set(f)`: `{"kind": "scan", "reason"}`, `{"kind": "reading", "reading"}` with the reading's id, or
+`{"kind": "default", "default", "reference"}`.
 
 An **open item** is `{"kind", "subject", "topic", "paths", "question"}`, as in section 6.12.
 
@@ -965,12 +980,13 @@ An implementation reads evidence and rulesets as strict JSON: UTF-8 without a by
 one object, no number with a fraction or an exponent, no `NaN`, no infinity, and no integer of more than 4300 decimal
 digits, not counting a minus sign. Integers may be negative wherever the schemas allow an integer, as in the `scores`
 of a detection, whose integers the evidence schema does not bound. A score with a fraction is written as a decimal
-string (section 3.3). A string whose escapes denote a lone surrogate is not a Unicode string and has no canonical form, and the
-document MUST be rejected.
+string (section 3.3). A string whose escapes denote a lone surrogate is not a Unicode string and has no canonical form,
+and the document MUST be rejected.
 
 ### 7.4 Digests
 
-A determination identifies its two inputs by digests of their canonical forms. `sha256(b)` is the SHA-256 digest of bytes `b`, in lowercase hexadecimal.
+A determination identifies its two inputs by digests of their canonical forms. `sha256(b)` is the SHA-256 digest of
+bytes `b`, in lowercase hexadecimal.
 
 **The ruleset digest** is the digest of the ruleset's JSON value as read: `H(R) = sha256(canon(R))`. Every array of a
 ruleset keeps its order, so reordering the elements of any array changes the digest, while reordering object members
@@ -1005,9 +1021,9 @@ the input files changes, or when `files`, `findings`, or `tools` of `E` are reor
 semantics and the digests unchanged.
 
 Some reorderings change only a digest. These arrays are sets as far as section 6 is concerned: the detections of a
-finding, the `errors` of a file, the `files` a reading cites, a source's vocabulary, a question's answers, the defaults, the counted roles, and
-the list of answers within one condition of a gate or of a class rule. Reordering one changes `H(E)` or `H(R)`, so the
-determination differs in `evidence.sha256` or `ruleset.sha256` alone.
+finding, the `errors` of a file, the `files` a reading cites, a source's vocabulary, a question's answers, the defaults,
+the counted roles, and the list of answers within one condition of a gate or of a class rule. Reordering one changes
+`H(E)` or `H(R)`, so the determination differs in `evidence.sha256` or `ruleset.sha256` alone.
 
 Other reorderings change the semantics: the order of readings (a tie-break in 6.2 and 6.3), the steps of an authority,
 the sequence of class rules itself, the ranking, and the walks.
@@ -1143,8 +1159,9 @@ A second ruleset, `osadl-first`, is the reference ruleset with `osadl` moved to 
 }
 ```
 
-The two determinations share their `evidence` member, `72f9d647a34a99d72a5fd6e26134d461e026d494d07484d27b187cd21389b1ea`,
-and differ in their ruleset digests: this is reinterpretation (8.3).
+The two determinations share their `evidence` member,
+`72f9d647a34a99d72a5fd6e26134d461e026d494d07484d27b187cd21389b1ea`, and differ in their ruleset digests: this is
+reinterpretation (8.3).
 
 ### 9.3 A conjunction and a disjunction
 
