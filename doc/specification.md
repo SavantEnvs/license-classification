@@ -123,7 +123,8 @@ looks them up regardless of case.) The evidence schema allows no other `LicenseR
 `AdditionRef-` names.
 
 **Expressions.** An expression is a string in this grammar, in which the keywords `AND`, `OR`, and `WITH` are matched
-regardless of case, tokens are separated by one or more spaces, and parentheses need no spaces around them:
+regardless of case, tokens are separated by one or more spaces (U+0020), no space precedes the first token or follows
+the last, and parentheses need no spaces around them:
 
 ```
 expression  ::=  disjunct ( OR disjunct )*
