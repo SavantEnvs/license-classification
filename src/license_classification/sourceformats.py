@@ -27,9 +27,20 @@ def key(license_id: str) -> str:
     return " ".join(license_id.split()).lower()
 
 
+def _unique_members(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for name, value in pairs:
+        if name in result:
+            raise SourceFormatError(f"an object has the member {name!r} twice")
+        result[name] = value
+    return result
+
+
 def _json(data: bytes, what: str) -> Any:
     try:
-        return json.loads(data)
+        return json.loads(data, object_pairs_hook=_unique_members)
+    except SourceFormatError as error:
+        raise SourceFormatError(f"{what}: {error}") from None
     except (ValueError, RecursionError) as error:
         raise SourceFormatError(f"{what} is not JSON: {error!s:.200}") from None
 
@@ -82,6 +93,14 @@ def _field(document: Mapping[str, Any], name: str, what: str) -> Any:
     return document[name]
 
 
+def _record(seen: set[str], record_key: object, what: str) -> str:
+    name = _string(record_key, what)
+    if name in seen:
+        raise SourceFormatError(f"{what} {name!r} occurs twice")
+    seen.add(name)
+    return name
+
+
 def _add(entries: Entries, license_id: object, value: object, what: str) -> None:
     name = _string(license_id, f"a license of {what}")
     text = _string(value, f"the value {what} gives {name!r}")
@@ -114,14 +133,17 @@ def spdx_license_list(files: Sequence[bytes]) -> Entries:
     if licenses is None or exceptions is None:
         raise SourceFormatError("the SPDX License List needs both licenses.json and exceptions.json, one of each")
     entries: Entries = {}
+    seen: set[str] = set()
     for element in licenses:
         item = _object(element, f"a license of {what}")
-        license_id = _field(item, "licenseId", f"a license of {what}")
+        license_id = _record(seen, _field(item, "licenseId", f"a license of {what}"), f"the licenseId of {what}")
         approved = _boolean(_field(item, "isOsiApproved", f"{what}'s {license_id!r}"), f"{what}'s isOsiApproved")
         _add(entries, license_id, "osi-approved" if approved else "listed", what)
+    seen = set()
     for element in exceptions:
         item = _object(element, f"an exception of {what}")
-        _add(entries, _field(item, "licenseExceptionId", f"an exception of {what}"), SPDX_EXCEPTION, what)
+        exception_id = _field(item, "licenseExceptionId", f"an exception of {what}")
+        _add(entries, _record(seen, exception_id, f"the licenseExceptionId of {what}"), SPDX_EXCEPTION, what)
     return entries
 
 
@@ -150,6 +172,7 @@ def fedora_license_data(files: Sequence[bytes]) -> Entries:
     """Read the TOML files under data/ of a fedora-license-data release tarball: the license's statuses, joined by
     ', ' in sorted order when there are several, such as 'allowed-content, allowed-documentation'."""
     entries: Entries = {}
+    seen: set[str] = set()
     try:
         with tarfile.open(fileobj=io.BytesIO(_one(files, "Fedora license data")), mode="r:gz") as archive:
             for member in archive:
@@ -159,7 +182,7 @@ def fedora_license_data(files: Sequence[bytes]) -> Entries:
                 stream = archive.extractfile(member)
                 if stream is None:
                     continue
-                what = f"Fedora license data {member.name}"
+                what = f"Fedora license data {_record(seen, member.name, 'the archive member')}"
                 try:
                     record = tomllib.loads(stream.read().decode("utf-8"))
                 except (UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
@@ -183,11 +206,13 @@ def blue_oak_copyleft(files: Sequence[bytes]) -> Entries:
     what = "Blue Oak's copyleft list"
     document = _object(_json(_one(files, "Blue Oak copyleft"), "Blue Oak's copyleft.json"), what)
     entries: Entries = {}
+    seen: set[str] = set()
     for kind, families in _object(_field(document, "families", what), f"the families of {what}").items():
         for family in _list(families, f"the {kind!r} families of {what}"):
             versions = _field(_object(family, f"a family of {what}"), "versions", f"a family of {what}")
             for version in _list(versions, f"the versions of a family of {what}"):
-                _add(entries, _field(_object(version, f"a version of {what}"), "id", f"a version of {what}"), kind, what)
+                version_id = _field(_object(version, f"a version of {what}"), "id", f"a version of {what}")
+                _add(entries, _record(seen, version_id, f"the version id of {what}"), kind, what)
     return entries
 
 
@@ -196,11 +221,13 @@ def blue_oak_list(files: Sequence[bytes]) -> Entries:
     what = "Blue Oak's permissive list"
     document = _object(_json(_one(files, "Blue Oak list"), "Blue Oak's list.json"), what)
     entries: Entries = {}
+    seen: set[str] = set()
     for element in _list(_field(document, "ratings", what), f"the ratings of {what}"):
         rating = _object(element, f"a rating of {what}")
         name = _field(rating, "name", f"a rating of {what}")
         for item in _list(_field(rating, "licenses", f"a rating of {what}"), f"the licenses of a rating of {what}"):
-            _add(entries, _field(_object(item, f"a license of {what}"), "id", f"a license of {what}"), name, what)
+            license_id = _field(_object(item, f"a license of {what}"), "id", f"a license of {what}")
+            _add(entries, _record(seen, license_id, f"the license id of {what}"), name, what)
     return entries
 
 
@@ -228,9 +255,10 @@ def _scancode_licenses(files: Sequence[bytes]) -> list[_ScanCodeLicense]:
     them gives a name its entry."""
     what = "ScanCode LicenseDB"
     licenses: list[_ScanCodeLicense] = []
+    seen: set[str] = set()
     for element in _list(_json(_one(files, what), "ScanCode LicenseDB's index.json"), f"{what}'s index.json"):
         item = _object(element, f"an element of {what}")
-        license_key = _string(_field(item, "license_key", f"an element of {what}"), f"a license_key of {what}")
+        license_key = _record(seen, _field(item, "license_key", f"an element of {what}"), f"the license_key of {what}")
         where = f"{what}'s {license_key!r}"
         spdx = _optional_string(_field(item, "spdx_license_key", where), f"the spdx_license_key of {where}")
         others = [

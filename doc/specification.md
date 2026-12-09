@@ -278,6 +278,16 @@ otherwise, adding a second entry under a key that already has a different value 
 data unavailable; adding the same value again has no effect. A file that is not of the layout its format describes,
 or that lacks a field the reader uses, also makes the data unavailable.
 
+Each record of a source's data is named by a **record key**, and a record key that occurs twice within its scope,
+compared as a string, is malformed data that makes the source data unavailable. The record keys, each with its scope,
+are: the member names of a JSON object, within that object; for `spdx-license-list`, the `licenseId` of the elements
+of `licenses` and, separately, the `licenseExceptionId` of the elements of `exceptions`; for `fedora-license-data`, the
+names of the archive files read; for `blue-oak-copyleft`, the `id` of every version, across all families; for
+`blue-oak-list`, the `id` of every license, across all ratings; and for `scancode-licensedb`, the `license_key` of
+every element. A license string that is not a record key may repeat: in `fsf-api` several members may name the same
+SPDX identifier, and in `fedora-license-data` several files may have the same expression. Such repeats follow the rule
+for entries above.
+
 | Format | Files | Entries |
 | --- | --- | --- |
 | `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). A file with both members, or with neither, is not of this layout. | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is true, and `listed` otherwise. For each element of `exceptions`, its `licenseExceptionId` with `exception`. |
@@ -286,7 +296,7 @@ or that lacks a field the reader uses, also makes the data unavailable.
 | `blue-oak-copyleft` | One JSON file, copyleft.json. | For each member `kind` of `families`, each family in it, and each element of the family's `versions`, the element's `id` with `kind`. |
 | `blue-oak-list` | One JSON file, list.json. | For each element of `ratings` and each element of its `licenses`, the license's `id` with the rating's `name`. |
 | `osadl-copyleft` | One JSON file, copyleft.json. | For each member of `copyleft`, its name with its value. |
-| `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in ascending order of the pair (`is_deprecated` is true, `license_key`), with false before true. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. The same order gives the exception keys: a name that starts with `LicenseRef-scancode-` is an exception when the first element in this order that has the name has `is_exception` true. |
+| `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in ascending order of the pair (`is_deprecated` is true, `license_key`), with false before true; the order is total, since `license_key` is a record key. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. The same order gives the exception keys: a name that starts with `LicenseRef-scancode-` is an exception when the first element in this order that has the name has `is_exception` true. |
 
 Two formats also give a source `s` a set `Xₛ` of **exception keys**, the keys of the identifiers it names as license
 exceptions rather than licenses. For `spdx-license-list`, `Xₛ` is the set of keys of the `licenseExceptionId` of every

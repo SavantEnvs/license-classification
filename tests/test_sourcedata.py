@@ -465,6 +465,62 @@ def test_an_spdx_file_with_both_members_is_a_layout_error(order: int) -> None:
         sourceformats.read("spdx-license-list", files)
 
 
+def _fedora_archive(files: list[tuple[str, bytes]]) -> list[bytes]:
+    buffer = io.BytesIO()
+    with tarfile.open(fileobj=buffer, mode="w:gz") as archive:
+        for name, data in files:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, io.BytesIO(data))
+    return [buffer.getvalue()]
+
+
+MIT_TOML = b'[license]\nexpression = "MIT"\nstatus = "allowed"\n'
+SPDX_EXCEPTIONS = json.dumps({"exceptions": [{"licenseExceptionId": "Classpath-exception-2.0"}]}).encode()
+DUPLICATE_RECORD_KEYS: dict[str, tuple[rs.SourceFormat, list[bytes]]] = {
+    "spdx licenseId": (
+        "spdx-license-list",
+        [json.dumps({"licenses": [{"licenseId": "MIT", "isOsiApproved": True}] * 2}).encode(), SPDX_EXCEPTIONS],
+    ),
+    "spdx licenseExceptionId": (
+        "spdx-license-list",
+        [
+            _spdx_files({"isOsiApproved": True})[0],
+            json.dumps({"exceptions": [{"licenseExceptionId": "Classpath-exception-2.0"}] * 2}).encode(),
+        ],
+    ),
+    "fsf-api member name": ("fsf-api", [b'{"licenses": {"Expat": {"tags": ["libre"]}, "Expat": {"tags": ["libre"]}}}']),
+    "osadl member name": ("osadl-copyleft", [b'{"copyleft": {"MIT": "No", "MIT": "No"}}']),
+    "fedora archive file": (
+        "fedora-license-data",
+        _fedora_archive([("fedora-license-data-1.76/data/MIT.toml", MIT_TOML)] * 2),
+    ),
+    "blue oak copyleft version id": (
+        "blue-oak-copyleft",
+        [json.dumps({"families": {"weak": [{"versions": [{"id": "MPL-2.0"}]}] * 2}}).encode()],
+    ),
+    "blue oak list license id": (
+        "blue-oak-list",
+        [json.dumps({"ratings": [{"name": "Gold", "licenses": [{"id": "MIT"}]}] * 2}).encode()],
+    ),
+    "scancode license_key": ("scancode-licensedb", [json.dumps([_scancode_element(), _scancode_element()]).encode()]),
+}
+
+
+@pytest.mark.parametrize(("format", "files"), DUPLICATE_RECORD_KEYS.values(), ids=DUPLICATE_RECORD_KEYS.keys())
+def test_a_record_key_that_occurs_twice_is_malformed_data(format: rs.SourceFormat, files: list[bytes]) -> None:
+    with pytest.raises(sourceformats.SourceFormatError, match="twice"):
+        sourceformats.read(format, files)
+
+
+def test_license_strings_that_are_not_record_keys_may_repeat() -> None:
+    member = {"tags": ["libre"], "identifiers": {"spdx": ["MIT"]}}
+    fsf = [json.dumps({"licenses": {"A": member, "B": member}}).encode()]
+    assert sourceformats.read("fsf-api", fsf) == {"mit": "libre"}
+    fedora = _fedora_archive([("x/data/a.toml", MIT_TOML), ("x/data/b.toml", MIT_TOML)])
+    assert sourceformats.read("fedora-license-data", fedora) == {"mit": "allowed"}
+
+
 def test_scancode_skips_null_and_empty_names() -> None:
     files = _scancode_files(spdx_license_key=None, other_spdx_license_keys=["", None, "Expat"])
     assert sourceformats.read("scancode-licensedb", files) == {"licenseref-scancode-mit": "Permissive", "expat": "Permissive"}
