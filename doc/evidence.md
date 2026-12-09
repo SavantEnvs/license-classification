@@ -40,8 +40,11 @@ same tree, whatever the commit is called.
 ## The tools
 
 `tools` lists the scanning tools that ran over the snapshot, such as `scancode-toolkit` 33.0.0 and `licensee`
-10.1.0. A tool that is not listed did not run, so the absence of its findings says nothing about the files. `scan`
-always runs ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`.
+10.1.0. The member is optional and may be empty. When it is present, a tool that is not listed did not run, so the
+absence of its findings says nothing about the files, and every finding and file error must name a listed tool, by name
+and version, or the evidence is invalid. When it is absent, the evidence says nothing about which tools ran, and
+findings and errors are not checked against it. `scan` always writes `tools`; it always runs ScanCode Toolkit, and it
+runs licensee only when licensee is on the `PATH`.
 
 ## The files
 

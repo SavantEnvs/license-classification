@@ -83,8 +83,7 @@ based MUST NOT use that comparison. Tuples are compared lexicographically, compo
 number of code points of a string `s`.
 
 **Collections.** `{a, b}` is a set, and `⟨a, b⟩` is a sequence, in which order matters. `xs · ys` concatenates
-sequences, as it concatenates strings. `sortₖ(S)` is the sequence of the elements of a finite set `S` in ascending order
-of the key function `k`.
+sequences, as it concatenates strings.
 
 **Absence.** `⊥` (bottom) stands for "no answer" and for "not applicable". A map `m` applied to a value it has no key
 for gives `⊥`.
@@ -96,9 +95,8 @@ a ▷ b  =  a   if a ≠ ⊥
           b   if a = ⊥
 ```
 
-`▷` is associative and `⊥` is its identity, so a chain `a₁ ▷ a₂ ▷ … ▷ aₙ` needs no parentheses, and it evaluates to
-the first operand that is not `⊥`, or to `⊥` when there is none. Operands are evaluated in order, and an operand after
-the first non-`⊥` one has no effect on the result. An empty chain is `⊥`.
+`▷` is associative, so a chain `a₁ ▷ a₂ ▷ … ▷ aₙ` needs no parentheses. It evaluates to the first operand that is not
+`⊥`, or to `⊥` when there is none, and the operands after that one have no effect.
 
 **Selection.** `max_k(S)` is the element of a nonempty finite set `S` with the greatest key `k(x)`. Every use in this
 document has keys that are unique within `S`, or states how ties are broken.
@@ -110,7 +108,7 @@ rulesets.
 
 ### 3.1 Paths and locations
 
-A **path** is a string naming a file relative to the root of the snapshot's tree, with `/` as the separator, as the
+Files are named by paths, and readings and defaults name parts of the snapshot by locations. A **path** is a string naming a file relative to the root of the snapshot's tree, with `/` as the separator, as the
 schemas' `path` pattern constrains it: it is nonempty, it neither starts nor ends with `/`, it has no empty, `.`, or
 `..` component, and it does not contain U+0000. Any other character, a newline included, may occur in it. A
 **location** is a path or the string `.`, which stands for the whole snapshot.
@@ -122,9 +120,11 @@ starts with the string `l · "/"`.
 
 **Identifiers.** A license identifier is a nonempty string over the characters `A–Z a–z 0–9 . + -`. It is an SPDX
 short identifier, such as `MIT`, or a `LicenseRef-scancode-<key>` name, which ScanCode uses for a license that SPDX does
-not list. Identifiers are compared as strings, so `MIT` and `mit` are two identifiers. (Section 4.2 says how a source
-looks them up regardless of case.) The evidence schema allows no other `LicenseRef-`, no `DocumentRef-`, and no
-`AdditionRef-` names.
+not list. The evidence schema allows no other `LicenseRef-`, no `DocumentRef-`, and no `AdditionRef-` names.
+Identifiers are compared as exact strings everywhere except in two places, which go by the lookup key of section 4.2
+and so ignore case: looking a license up in a source (section 4.5) and deciding whether an identifier is an exception
+identifier (section 4.3). So `MIT` and `mit` are two subjects and match two different defaults, but a source gives
+both the same value.
 
 **Expressions.** An expression is a string in this grammar, in which the keywords `AND`, `OR`, and `WITH` are matched
 regardless of case, tokens are separated by one or more spaces (U+0020), no space precedes the first token or follows
@@ -140,12 +140,10 @@ term        ::=  id WITH id  |  id  |  "(" expression ")"
 regardless of case is not an identifier. `WITH` takes exactly one identifier on each side: `a WITH (b)` and
 `a WITH b WITH c` are not expressions.
 
-**Licenses and pairs.** A **license** is `X`, a single identifier, or `X WITH Y`, an identifier `X` modified by an
-exception `Y`, written with the keyword in capitals and one space on each side. The second kind is a **pair**. For a
-pair, `base(X WITH Y) = X` is the license the exception modifies; for a plain license, `base(X) = X`. The exception `Y`
-is a clause added to a license, not a license, and it is never a subject of classification in this specification. A
-tool may still detect an exception identifier on its own, outside a pair, as in `MIT AND Classpath-exception-2.0`;
-such a **bare exception** is dropped before classification (section 6.5).
+**Licenses and pairs.** Licenses are what gets classified. A **license** is `X`, a single identifier, or
+`X WITH Y`, an identifier `X` modified by an exception `Y`. The second kind is a **pair**, and the identifier `X` is its
+**base**. The exception `Y` is a clause added to a license, not a license, and it is never classified on its own
+(section 6.5).
 
 **Trees.** An expression denotes a tree. A tree is either a leaf `lic(ℓ)`, for a license `ℓ`, or an operation
 `op(o, ⟨n₁, …, nₖ⟩)` with an operator `o ∈ {AND, OR}` and `k ≥ 2` operand trees. Two trees are equal when they are
@@ -168,23 +166,21 @@ combine(o, ns)  =  the single element of F            if |F| = 1
     where F = { m | n ∈ ns, n = op(o, ms), m ∈ ms }  ∪  { n | n ∈ ns, n is not an operation with operator o }
 ```
 
-In words: operands that are themselves joined by the same operator are flattened into their operands, duplicates are
-removed, and the remaining operands are sorted by their rendering, in code-point order. The sort key of an operand is
-`render(n)` of that operand alone, which has no enclosing parentheses: as an operand, `A OR B` is written `(A OR B)`,
-but it sorts by `A OR B`. The function is undefined on an empty `ns`.
+where `sort_render(F)` is the sequence of the elements of `F` in code-point order of `render`. In words: operands that
+are themselves joined by the same operator are flattened into their operands, duplicates are removed, and the remaining
+operands are sorted by their rendering. The sort key of an operand is `render(n)` of that operand alone, which has no
+enclosing parentheses: as an operand, `A OR B` is written `(A OR B)`, but it sorts by `A OR B`. The function is
+undefined on an empty `ns`. It does no absorption or distribution: `MIT OR (MIT AND BSD-3-Clause)` keeps both of its
+operands, because they are different trees.
 
-`parse(e)` is the tree of an expression `e` in normal form: a term `X WITH Y` or `X` is a leaf, a parenthesized
-expression is its inner tree, and a sequence of terms joined by one operator is `combine` of their trees. For example,
+`parse(e)` is the tree of an expression `e` in normal form: a term `X` is the leaf `lic(X)`, a term `X WITH Y` is the
+leaf `lic(X WITH Y)` respelled with `WITH` in capitals and one space on each side, a parenthesized expression is its
+inner tree, and a sequence of terms joined by one operator is `combine` of their trees. For example,
 `parse("mit or Apache-2.0")` is `op(OR, ⟨lic(Apache-2.0), lic(mit)⟩)`, which renders as `Apache-2.0 OR mit`, and
 `parse("((A OR B) AND C) OR (C AND (B OR A))")` renders as `(A OR B) AND C`, because both disjuncts have the same normal
 form.
 
 `leaves(n)` is the set of licenses at the leaves of a tree.
-
-**Texts.** An unknown text is a text that looks like a license but matches no published license. It is named by the
-SHA-256 digest of the text, a string of 64 lowercase hexadecimal digits. In a concluded expression, the text with
-digest `t` is written as the identifier `LicenseRef-sha256-t`, which the evidence schema keeps out of the evidence, so
-it never collides with a detected license.
 
 ### 3.3 Evidence
 
@@ -194,13 +190,15 @@ evidence document `E` has:
 - a snapshot `E.snap`, with a `repository`, a `commit`, and a `tree`;
 - a set of files `E.files`; each file `f` has a path `f.path`, unique within the evidence, a role `f.role` with its
   reason `f.reason`, and a possibly empty set of errors `f.errors`, each naming the tool that could not read the file;
+- an optional set of tools `E.tools`, each with a name and a version;
 - a set of findings; each finding names a path, a tool, and a sequence of detections, and each detection is either a
-  license detection with an expression or an unknown detection with a text digest;
+  license detection with an expression or an unknown detection with a text digest. An unknown detection is a text that
+  looks like a license but matches no published license, named by the SHA-256 digest of the text, 64 lowercase
+  hexadecimal digits;
 - a sequence of readings `E.readings = ⟨r₀, …, rₘ₋₁⟩`, in recorded order. The **position** `pos(r)` of a reading is
   its index in this sequence. Each reading has an `id`, a `date`, a set `files` of cited paths, and a set
-  `supersedes` of reading ids; a role reading has a path `path`, never `.`, and a `role`, and a declared reading has
-  a location `scope` and an expression `expression`. A role reading therefore covers part of the snapshot, never all
-  of it.
+  `supersedes` of reading ids. A role reading also has a path `path`, never `.`, and a `role`; a declared reading
+  also has a location `scope` and an expression `expression`; a note reading has nothing more.
 
 The roles are `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`.
 
@@ -208,8 +206,9 @@ The roles are `project`, `vendored`, `build`, `test`, `docs`, `example`, `option
 `license-evidence.schema.json`, and satisfies these conditions, which the schema cannot express:
 
 1. No two files have the same path.
-2. When `tools` is present, no two tools have the same name, and the tool, by name and version, of every file error and
-   every finding is in `tools`.
+2. `tools` is optional, and it may be empty. When it is absent, no check is made against it. When it is present, even
+   as `[]`, no two tools have the same name, and the tool, by name and version, of every file error and every finding
+   is in `tools`.
 3. Every finding's path is the path of a file, and no two findings have the same path and tool name.
 4. The `license_flags` of every detection are in ScanCode's order: `is_license_text`, `is_license_notice`,
    `is_license_reference`, `is_license_tag`, `is_license_intro`, `is_license_clue`.
@@ -300,18 +299,29 @@ for entries above.
 | --- | --- | --- |
 | `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). A file with both members, or with neither, is not of this layout. | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is true, and `listed` otherwise. For each element of `exceptions`, its `licenseExceptionId` with `exception`. |
 | `fsf-api` | One JSON file, licenses-full.json. | For each member of `licenses`, taken in code-point order of their names, where `tags` and `identifiers.spdx`, when present, are lists of strings: when its `tags` contain both `libre` and `non-free`, an error; when they contain `libre`, the value is `libre`; when they contain `non-free`, it is `non-free`; otherwise the member adds nothing. Each string of the member's `identifiers.spdx` gets that value. A member without `tags` has no tags, and a member without `identifiers` or `identifiers.spdx` names no identifier; neither is an error. |
-| `fedora-license-data` | One gzipped tar archive. | For each regular file of the archive whose name has exactly three `/`-separated components, the second being `data` and the third ending in `.toml`, parsed as TOML: when `license.expression` contains the substring ` AND ` or ` OR `, compared with case, nothing; otherwise `license.expression` with the statuses of `license.status` (a string or a list of strings), deduplicated, sorted in code-point order, and joined by `, `, as in `allowed-content, allowed-documentation`. Unlike the keywords of section 3.2, the operators here match only in capitals, so `MIT and BSD` gets an entry. An archive that adds no entry makes the source data unavailable. |
+| `fedora-license-data` | One gzipped tar archive. | For each regular file of the archive whose name has exactly three `/`-separated components, the second being `data` and the third ending in `.toml`, parsed as TOML: when `license.expression` contains the substring ` AND ` or ` OR `, compared with case, nothing; otherwise `license.expression` with the statuses of `license.status` (a string or a list of strings), deduplicated, sorted in code-point order, and joined by `, `, as in `allowed-content, allowed-documentation`. Unlike the keywords of section 3.2, the operators here match only in capitals, so `MIT and BSD` gets an entry. The expression is not parsed, so a malformed one such as `X OR` also gets an entry. An archive that adds no entry makes the source data unavailable. |
 | `blue-oak-copyleft` | One JSON file, copyleft.json. | For each member `kind` of `families`, each family in it, and each element of the family's `versions`, the element's `id` with `kind`. |
 | `blue-oak-list` | One JSON file, list.json. | For each element of `ratings` and each element of its `licenses`, the license's `id` with the rating's `name`. |
 | `osadl-copyleft` | One JSON file, copyleft.json. | For each member of `copyleft`, its name with its value. |
-| `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in this order: first those whose `is_deprecated` is false, then those whose `is_deprecated` is true, each group in code-point order of `license_key`. The order is total, since `license_key` is a record key. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. The same order gives the exception keys: a name that starts with `LicenseRef-scancode-` is an exception when the first element in this order that has the name has `is_exception` true. |
+| `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in this order: first those whose `is_deprecated` is false, then those whose `is_deprecated` is true, each group in code-point order of `license_key`. The order is total, since `license_key` is a record key. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. The same order decides exceptions: a name that starts with `LicenseRef-scancode-` is an exception when the first element in this order that has the name has `is_exception` true. |
 
-Two formats also give a source `s` a set `Xₛ` of **exception keys**, the keys of the identifiers it names as license
-exceptions rather than licenses. For `spdx-license-list`, `Xₛ` is the set of keys of the `licenseExceptionId` of every
-element of `exceptions`. For `scancode-licensedb`, it is the set of keys of the `LicenseRef-scancode-` names that the
-row above makes exceptions; the source's other names, which are SPDX identifiers, are never exception keys, so the SPDX
-License List alone decides which SPDX identifiers are exceptions. For every other format, `Xₛ = ∅`. A file that lacks
+An entry whose license is neither an identifier nor `X WITH Y` with identifiers `X` and `Y`, such as the Fedora
+entries `MIT and BSD` and `X OR`, is allowed. Its key is never the key of a license from the evidence, so it is never
+looked up, but it still counts for the conflict rule above and for the vocabulary of section 4.4.
+
+Two formats also name some identifiers as license exceptions rather than licenses. Let `Xₛ` be the set of keys of the
+identifiers that a source `s` names so. For `spdx-license-list`, `Xₛ` holds the keys of the `licenseExceptionId` of
+every element of `exceptions`. For `scancode-licensedb`, it holds the keys of the `LicenseRef-scancode-` names that the
+row above makes exceptions; the source's other names, which are SPDX identifiers, are never in it, so the SPDX License
+List alone decides which SPDX identifiers are exceptions. For every other format, `Xₛ = ∅`. A file that lacks
 `is_exception` makes the data of a `scancode-licensedb` source unavailable.
+
+An **exception identifier** of a ruleset is an identifier `Y` with `key(Y) ∈ Xₛ` for some source `s` of the ruleset.
+The test goes by key, so `classpath-exception-2.0` is an exception identifier when `Classpath-exception-2.0` is. A
+ruleset with no source of the format `spdx-license-list` or `scancode-licensedb` has no exception identifiers. Naming
+an identifier as an exception does not keep a source from giving it a value: under the reference ruleset, `spdx`
+gives `Classpath-exception-2.0` the value `exception`, and `scancode` gives it `Copyleft Limited` through its
+`spdx_license_key` (Appendix).
 
 ### 4.4 Vocabulary
 
@@ -327,14 +337,13 @@ Lₛ(ℓ)  =  v    if Eₛ has an entry (ℓ', v) with key(ℓ') = key(ℓ)
           ⊥    otherwise
 ```
 
-A source with `Lₛ(ℓ) = ⊥` has no entry for `ℓ`. It is not applicable to `ℓ`.
+A source with `Lₛ(ℓ) = ⊥` has no entry for `ℓ`.
 
 ## 5. Validity of a ruleset
 
-A ruleset is valid when it passes every check of this section. An implementation MUST compute no determination under
-an invalid ruleset. Every check needs only the ruleset, except two that also need the source data: the typing of a
-default on an exception identifier (section 5.3, rule 4) and the coverage rule (section 5.5). Section 1.3 gives the
-order in which the checks run.
+This section lists the checks a ruleset must pass to be valid, and an implementation MUST compute no determination
+under an invalid ruleset. Section 1.3 says which two checks need the source data and the order in which the checks
+run.
 
 ### 5.1 Form
 
@@ -359,41 +368,39 @@ Every name that a ruleset uses refers to something the ruleset defines.
 
 ### 5.3 Defaults
 
-Each default is unique, answers one of its question's answers, and can be consulted by some walk.
+This section requires each default to be unique, to give one of its question's answers, and to have a subject that
+some walk asks about.
 
 1. No two defaults have the same id.
 2. No two defaults have the same subject and the same question.
 3. A default whose subject is not a path-role has a question of `R.auth` and an answer in that question's answers.
-4. **Typing.** A default must be one that some walk can consult (section 6.7). Its subject is well typed under these
-   rules, and a default whose subject is ill typed makes the ruleset invalid:
+4. **Typing.** A default's subject is well typed when some walk of section 6.7 asks about it, and a default whose
+   subject is ill typed makes the ruleset invalid:
 
    | Subject type | Well typed when |
    | --- | --- |
-   | `license X` | `X` is not an exception identifier. A plain license can occur on its own in the evidence, so its defaults can always be consulted. This check needs the source data. |
-   | `pair X WITH Y` | `pair ∈ walks`. Without a `pair` walk, no walk asks about the pair, so its defaults could never be consulted. This check needs only the ruleset. |
+   | `license X` | `X` is not an exception identifier (section 4.3). An exception identifier on its own is dropped before classification (section 6.5), while any other plain license can occur on its own in the evidence. |
+   | `pair X WITH Y` | `pair ∈ walks`. Without a `pair` walk, no walk asks about the pair. |
    | `text t` | always |
    | `path-role (repo, l)` | always |
 
-   An **exception identifier** is an identifier `Y` that some source `s` of the ruleset names as an exception, that
-   is, `key(Y) ∈ Xₛ` (section 4.3): an exception of the SPDX License List, or a `LicenseRef-scancode-` name that the
-   ScanCode LicenseDB marks as an exception. A bare exception is dropped before classification (section 6.5), so a
-   default keyed on an exception identifier alone can never be consulted. A ruleset with no source of the format `spdx-license-list` or `scancode-licensedb` has no exception identifiers, so under it
-   no identifier is dropped as a bare exception, every identifier is classified as a license, and every default on a
-   plain identifier is well typed.
+   Typing looks only at walks. A well-typed default may still never take effect: its gate may always rule its question
+   out, or its subject may never occur in any evidence. A path-role default whose answer is `unclear` applies, and it is
+   recorded as the file's settlement, but it leaves the role `unclear`. Such defaults are valid.
 5. **Names.** In a default whose `applies_to` is `{"license": s}`, every name in `s` is an identifier in the sense of
-   section 3.2, so none equals `AND`, `OR`, or `WITH` regardless of case. This check needs only the ruleset. A default
-   on `{"license": "AND"}` or on `{"license": "Foo WITH or"}` makes the ruleset invalid, although the schema accepts
-   both.
+   section 3.2, so none equals `AND`, `OR`, or `WITH` regardless of case. A default on `{"license": "AND"}` or on
+   `{"license": "Foo WITH or"}` makes the ruleset invalid, although the schema accepts both.
 
 ### 5.4 Gates
 
-The gates must not form a cycle. Let `q → g` mean that `g` is a question of `ask_when(q)`. The ruleset is invalid if
+This section forbids cycles among the gates. Let `q → g` mean that `g` is a question of `ask_when(q)`. The ruleset is invalid if
 some question reaches itself by one or more `→` steps. Because of this rule, the states of section 6.8 are defined by
 well-founded recursion.
 
 ### 5.5 Coverage
 
-This is the essential property of a ruleset: a default answers only what no authority answers for its subject. A step
+This section states the essential property of a ruleset: a default answers only what no authority answers for its
+subject. A step
 `t` of `order(q)` **answers** for a license `ℓ` when its source has an entry for `ℓ` whose value the step maps, that
 is, when `L_src(t)(ℓ) = v ≠ ⊥` and `map(t)` has the key `v` or the key `*`. A default `d` whose subject is a license or
 a pair `ℓ` is invalid when some step of `order(q(d))` answers for that same `ℓ`.
@@ -431,7 +438,9 @@ Sup     =  ⋃ { r.supersedes | r ∈ E.readings }
 active  =  { r ∈ E.readings | r.id ∉ Sup }
 ```
 
-Only active readings take effect. A note reading never takes effect.
+Only active readings take effect, through sections 6.2 and 6.3. A note reading has no role and no expression, so it
+changes no role and no contents even when it is active. Its `supersedes` still counts in `Sup`, so a note reading can
+deactivate earlier readings.
 
 ### 6.2 Effective roles
 
@@ -451,7 +460,8 @@ rr(f)  =  max_k(RR(f))  with  k(r) = (|r.path|, r.date, pos(r)),    or ⊥ when 
 ```
 
 Two distinct paths that cover one file differ in length, since one is a prefix of the other, so the length picks the
-most specific path, and the date and the position only order readings of the same path.
+most specific path, and the date and the position only order readings of the same path. Declared readings are chosen
+differently (section 6.3).
 
 The role after readings, with where it came from, is
 
@@ -511,7 +521,9 @@ candidate.
 dr(f)  =  max_k(DR(f))  with  k(r) = (r.date, pos(r))
 ```
 
-Otherwise there is no candidate. The candidate applies when its expression names every license that a tool detected in the file:
+Otherwise there is no candidate. Unlike a role reading, a declared reading is chosen by date alone, with no regard to
+how specific its scope is: a newer reading with scope `.` wins over an older one with scope `src`. The candidate applies
+when its expression names every license that a tool detected in the file:
 
 ```
 applies(f)  ⟺  ⋃ { leaves(n) | n ∈ Lic₀(f) }  ⊆  leaves(parse(dr(f).expression))
@@ -531,7 +543,7 @@ on a readable file in which no tool detected anything.
 
 ### 6.4 Counted files, roles, and unreadable files
 
-A file is **counted** when its effective role is one the ruleset counts:
+Only the files in the roles that the ruleset counts contribute licenses. A file is **counted** when its effective role is one the ruleset counts:
 
 ```
 C  =  { f ∈ E.files | role(f) ∈ R.counted }
@@ -548,9 +560,10 @@ unread.
 
 ### 6.5 Subjects
 
-The subjects are the licenses and the texts found in the counted files, after the bare exceptions are dropped. A leaf
-`lic(Y)` is a bare exception when `Y` is a plain identifier that is an exception identifier of the ruleset (section
-5.3). An exception that is the right operand of `WITH` is part of a pair, which is one license, and is never dropped.
+The subjects are the licenses and the texts found in the counted files, after the bare exceptions are dropped. A tool
+may detect an exception on its own, outside a pair, as in `MIT AND Classpath-exception-2.0`. A leaf `lic(Y)` is such a
+**bare exception** when `Y` is a plain identifier that is an exception identifier of the ruleset (section 4.3). A pair
+is one license and is never dropped, whichever of its identifiers are exception identifiers.
 `drop(n)` removes the bare exceptions from a tree, and is `⊥` when nothing else remains:
 
 ```
@@ -563,7 +576,11 @@ Lic′(f)  =  { drop(n) | n ∈ Lic(f), drop(n) ≠ ⊥ }
 ```
 
 For example, `MIT AND Classpath-exception-2.0` and `MIT OR Classpath-exception-2.0` both become `MIT`, and a file whose
-only detection is `Classpath-exception-2.0` has no licenses. Dropping comes after the declared readings of section 6.3,
+only detection is `Classpath-exception-2.0` has no licenses. A pair whose base is an exception identifier, such as
+`Classpath-exception-2.0 WITH LLVM-exception`, is kept, and its base walk (section 6.7) asks the sources about the
+exception identifier as about any license. Under the reference ruleset, `spdx` gives it `exception`, which the
+`open-source` order does not map, and `scancode` gives it `Copyleft Limited`, so it is open source and weak. Dropping
+comes after the declared readings of section 6.3,
 so a declared reading applies to a file only when it names every license detected there, bare exceptions included.
 Each subject comes with the set of counted paths it was found in:
 
@@ -589,7 +606,10 @@ m_t(v)  =  (v, map(t)[v])      if map(t) has the key v
            ⊥                   otherwise
 ```
 
-A source whose value the map does not list gives no answer.
+A source whose value the map does not list gives no answer. The wildcard matches every value of the source, but it
+matches only a value: a source with no entry for a license gives no answer, even when its map has the key `*`. So the
+`blue-oak-permissive` step of the reference ruleset answers `none` for every license that the Blue Oak Council rates,
+and nothing for the others.
 
 For a question `q` and a license `ℓ`, the **authority walk** chains the question's steps `order(q) = ⟨t₁, …, tₙ⟩`
 with or-else, which is the first-applicable combining algorithm of XACML 3.0:
@@ -610,9 +630,9 @@ steps is taken in turn.
 ### 6.7 Walks and defaults
 
 A question about a subject is answered by a chain of walks, combined with or-else. Each walk asks the authorities
-about one license, its **walk subject**, and then consults the defaults keyed on that same subject.
+about one license and then consults the defaults keyed on that same license.
 
-The chain of a subject is a sequence of pairs `(w, σ)` of a walk label and a typed subject:
+Formally, the chain of a subject is a sequence of pairs `(w, σ)` of a walk label and a typed subject:
 
 ```
 chain(X)           =  ⟨ (–, license X) ⟩
@@ -730,8 +750,9 @@ cls(op(OR,  ⟨n₁ … nₖ⟩))  =  comb(R.or,  ⟨cls(n₁), …, cls(nₖ)�
 
 ### 6.11 The concluded license
 
-The concluded license is the `AND` of everything found in the counted files: their license trees and, for each text,
-the identifier `LicenseRef-sha256-t`.
+The concluded license is the `AND` of everything found in the counted files: their license trees and, for each text
+`t`, the identifier `LicenseRef-sha256-t`. The evidence schema allows no such identifier, so it never collides with a
+detected license.
 
 ```
 N     =  ⋃ { Lic′(f) | f ∈ C }
@@ -749,6 +770,7 @@ This happens when no file is counted, when no counted file has a detection, or w
 counted files is a bare exception. For example, if the only counted file is unread and has no detections and no
 declared reading, it raises both a file item (section 6.4) and the no-license item, and the determination is
 undetermined (section 6.13). If its only detection is `Classpath-exception-2.0`, it raises the no-license item alone.
+When no file is counted, the paths of the no-license item are the empty set.
 
 ### 6.12 Open items
 
@@ -855,8 +877,9 @@ Every document is written, and every digest is computed, in one canonical form. 
 without a byte order mark, of the text that this grammar gives for a JSON value `v`, followed by one line feed (U+000A):
 
 - `null`, `true`, and `false` are written as such.
-- An integer is written in decimal, with a leading `-` when negative and no leading zeros. The canonical form has no
-  other numbers: a value with a fraction or an exponent, or an integer of more than 4300 digits, has no canonical form.
+- An integer is written in decimal, with a leading `-` when negative and no leading zeros. Zero is written `0`, so the
+  input `-0` is read as zero and written without a minus sign. The canonical form has no other numbers: a value with a
+  fraction or an exponent, or an integer of more than 4300 digits, has no canonical form.
 - A string is written between double quotes. `"` is written `\"` and `\` is written `\\`. U+0008, U+0009, U+000A,
   U+000C, and U+000D are written `\b`, `\t`, `\n`, `\f`, and `\r`. Every other code point below U+0020 is written
   `\u00XX` with two lowercase hexadecimal digits. Every other code point, including U+007F, U+2028, U+2029, and every
@@ -886,7 +909,7 @@ document MUST be rejected.
 
 ### 7.4 Digests
 
-`sha256(b)` is the SHA-256 digest of bytes `b`, in lowercase hexadecimal.
+A determination identifies its two inputs by digests of their canonical forms. `sha256(b)` is the SHA-256 digest of bytes `b`, in lowercase hexadecimal.
 
 **The ruleset digest** is the digest of the ruleset's JSON value as read: `H(R) = sha256(canon(R))`. The arrays of a
 ruleset keep their order, so reordering a step, a vocabulary, a class rule, or a default changes the digest, while
@@ -936,7 +959,7 @@ rulesets that differ only in the order of one authority.
 
 ### 8.4 Defaults never contradict an authority on their own subject
 
-When a default `d` decides a question `q` for a walk subject `σ`, no step of `order(q)` answers for `σ`.
+When a default `d` decides a question `q` for the subject `σ` of a walk, no step of `order(q)` answers for `σ`.
 
 *Argument.* By section 5.5, a valid ruleset has no step that answers `q` for the license of `σ`, and for a text there
 is no step to answer. ∎
@@ -999,8 +1022,8 @@ Each example below was computed by hand from the rules above and the source data
 then confirmed with `license-classification determine`. Each evidence document has a single file, `LICENSE`, in the
 `project` role, with one ScanCode detection, except where the example says otherwise. Examples 9.2 and 9.5 also use
 two rulesets derived from the reference ruleset. The ranks `ρ` of the reference ranking are `non-open-source` 0,
-`maximal` 1, `network` 2, `strong` 3, `weak` 4, and `permissive` 5. Appendix A gives the reference ruleset in the
-notation of this document.
+`maximal` 1, `network` 2, `strong` 3, `weak` 4, and `permissive` 5. The appendix gives the reference ruleset in the
+notation of this document, with the source values of every license used below.
 
 ### 9.1 MIT
 
@@ -1197,6 +1220,7 @@ document. Its digest is `9fae6ad35f9edcd5fc0d9324f02af805fd76d2be979bb86abaab7bd
 
 ```
 open-source    answers {yes, no}, no gate
+  prompt "Is {subject} an open-source license?"
   order  spdx      osi-approved ↦ yes
          fsf-api   libre ↦ yes, non-free ↦ no
          fedora    allowed ↦ yes, not-allowed ↦ no
@@ -1205,6 +1229,7 @@ open-source    answers {yes, no}, no gate
                    Non-Commercial ↦ no, Commercial ↦ no
 
 copyleft       answers {maximal, network, strong, weak, none, public-domain}, gate open-source ∈ {yes}
+  prompt "How strong is the copyleft of {subject}?"
   order  blue-oak-copyleft    maximal ↦ maximal, network ↦ network, strong ↦ strong, weak ↦ weak
          blue-oak-permissive  * ↦ none
          osadl                Yes ↦ strong, Yes (restricted) ↦ weak, No ↦ none
@@ -1213,6 +1238,7 @@ copyleft       answers {maximal, network, strong, weak, none, public-domain}, ga
 
 kind           answers {proprietary-free, free-restricted, source-available, non-commercial, commercial,
                         patent-license, cla, unstated}, gate open-source ∈ {no}
+  prompt "What kind of license is {subject}, which is not open source?"
   order  scancode  Proprietary Free ↦ proprietary-free, Free Restricted ↦ free-restricted,
                    Source-available ↦ source-available, Non-Commercial ↦ non-commercial,
                    Commercial ↦ commercial, Patent License ↦ patent-license, CLA ↦ cla,
@@ -1237,3 +1263,26 @@ counted  { project, vendored, assets }
 
 **Defaults.** None, so `D(q, σ) = ⊥` for every question and subject, and whatever the authorities leave open stays
 open.
+
+**Source values.** The pinned data gives these values for the licenses that the examples use, where `⊥` means that the
+source has no entry. With them, every answer and class in section 9 can be derived by hand. For instance, `Apache-2.0`
+has the same values as `MIT`, so it is answered `open-source = yes` by `spdx` and `copyleft = none` by
+`blue-oak-permissive` through its wildcard, and its class is `permissive`.
+
+| License | `spdx` | `fsf-api` | `fedora` | `scancode` | `blue-oak-copyleft` | `blue-oak-permissive` | `osadl` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `MIT` | `osi-approved` | `libre` | `allowed` | `Permissive` | ⊥ | `Silver` | `No` |
+| `Apache-2.0` | `osi-approved` | `libre` | `allowed` | `Permissive` | ⊥ | `Silver` | `No` |
+| `EPL-1.0` | `osi-approved` | `libre` | `allowed` | `Copyleft Limited` | `weak` | ⊥ | `Yes` |
+| `GPL-2.0-only` | `osi-approved` | `libre` | `allowed` | `Copyleft` | `strong` | ⊥ | `Yes` |
+| `GPL-2.0-or-later` | `osi-approved` | `libre` | `allowed` | `Copyleft` | `strong` | ⊥ | `Yes` |
+| `GPL-3.0-or-later` | `osi-approved` | `libre` | `allowed` | `Copyleft` | `strong` | ⊥ | `Yes` |
+| `LGPL-2.1-or-later` | `osi-approved` | `libre` | `allowed` | `Copyleft Limited` | `weak` | ⊥ | `Yes (restricted)` |
+| `GPL-2.0-only WITH Classpath-exception-2.0` | ⊥ | ⊥ | `allowed` | ⊥ | ⊥ | ⊥ | `Yes (restricted)` |
+| `GPL-2.0-or-later WITH Classpath-exception-2.0` | ⊥ | ⊥ | `allowed` | ⊥ | ⊥ | ⊥ | ⊥ |
+| `Classpath-exception-2.0` | `exception` | ⊥ | ⊥ | `Copyleft Limited` | ⊥ | ⊥ | ⊥ |
+
+`Classpath-exception-2.0` is an exception identifier, because it is among the `exceptions` of the SPDX License List,
+and so is `LicenseRef-scancode-classpath-exception-2.0`, which ScanCode marks with `is_exception`. Of the seven
+sources, `spdx` and `scancode` have entries for exception identifiers, `fedora` has one, for `LLGPL`, and the others
+have none.
