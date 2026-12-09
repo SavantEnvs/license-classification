@@ -133,6 +133,13 @@ The rules are tried in order. A rule is skipped when one of its conditions is an
 rule that is not skipped depends on an open question, the class is open until that question is answered. When every
 rule is skipped, the class itself is an open item.
 
+Under the reference ruleset, a file tagged `SPDX-License-Identifier: MIT OR GPL-2.0-only` keeps its `OR` in the
+concluded expression, and its class is the least restrictive of the choices, here `permissive`, since the recipient
+may pick MIT. The licenses of different files are joined with `AND`, and their class is the most restrictive among
+them, since all of them apply. A snapshot with that file and an Apache-2.0 file concludes
+`Apache-2.0 AND (GPL-2.0-only OR MIT)`, permissive. The determination also lists each license separately, with its
+own answers, class, and files.
+
 A license with an exception, `X WITH Y`, is answered by walks. A walk goes through a question's authorities in their
 order, first-applicable, as for any license, but each walk asks them about a different license. The `pair` walk asks
 about `X WITH Y` itself, and the `base` walk asks about `X`, the license the exception modifies. The exception `Y` is

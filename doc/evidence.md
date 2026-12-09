@@ -1,9 +1,11 @@
 # The license evidence
 
-The license evidence, usually `license-evidence.json`, records the facts about one snapshot that bear on its license.
-A snapshot is the source tree at one commit. The evidence depends only on the snapshot, on the versions of the
-scanning tools, and on the version of license-classification that wrote it, never on a ruleset, so a snapshot is scanned once and its evidence is then reinterpreted under as many
-rulesets as needed. Its schema is `src/license_classification/schemas/license-evidence.schema.json`.
+The license evidence, usually `license-evidence.json`, records what was found in one snapshot that bears on its
+license, together with the readings that people recorded about it. A snapshot is the source tree at one commit. What
+`scan` writes depends only on the snapshot, on the versions of the scanning tools, and on the version of
+license-classification that wrote it (the `producer`), never on a ruleset, so a snapshot is scanned once and its
+evidence is then reinterpreted under as many rulesets as needed. Its schema is
+`src/license_classification/schemas/license-evidence.schema.json`.
 
 `scan` writes the evidence. `review --add-reading` appends readings to it. Nothing else changes it, and every command
 that reads it checks it against the schema and for consistency first. The evidence is written in canonical form, as

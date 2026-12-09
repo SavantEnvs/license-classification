@@ -73,8 +73,39 @@ write byte-identical evidence, and so do the determinations. To build the image 
 ## The GitHub Action
 
 The repository is also a GitHub Action. It runs `scan`, `fetch`, and `determine` in the image and needs no
-credentials. The [README](../README.md#using-it-in-github-actions) has a complete workflow. The action takes these
-inputs, of which only `ruleset` is required:
+credentials. It becomes usable with the first release, when the tag `v0.1.0` and the image are published. This
+workflow fails unless the concluded license is determined and permissive:
+
+```yaml
+name: Licenses
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  licenses:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: source
+          persist-credentials: false
+      - run: |
+          docker run --rm --entrypoint cat ghcr.io/savantenvs/license-classification:0.1.0 \
+            /usr/share/license-classification/rulesets/reference.json > reference.json
+      - id: licenses
+        uses: SavantEnvs/license-classification@v0.1.0
+        with:
+          path: source
+          ruleset: reference.json
+      - env:
+          STATUS: ${{ steps.licenses.outputs.status }}
+          CLASS: ${{ steps.licenses.outputs.class }}
+        run: test "$STATUS" = determined && test "$CLASS" = permissive
+```
+
+The repository is checked out into `source` so that the ruleset and the output files land beside it, since the scan
+refuses a checkout with untracked files. An undetermined license does not fail the action, so the last step checks the
+status. The action takes these inputs, of which only `ruleset` is required:
 
 | Input | Default | Meaning |
 | --- | --- | --- |

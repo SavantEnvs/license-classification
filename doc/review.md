@@ -1,9 +1,11 @@
 # Review: from a first scan to a determined license
 
-This walk-through takes the small fixture project in `tests/fixtures/tiny-project` from its first scan to a
-determined license. It shows what the scan cannot decide, how a reader records what the files say, and how two
-rulesets reach different conclusions from the same evidence. Every command and output below is real; the commands
-run in an empty directory next to a clone of this repository, with the reference ruleset's data already fetched.
+This page has two walk-throughs. The first takes the small fixture project in `tests/fixtures/tiny-project` from
+its first scan to a determined license. It shows what the scan cannot decide, how a reader records what the files
+say, and how two rulesets reach different conclusions from the same evidence. The second finishes the zlib example of
+the [README](../README.md#readings-and-review), where a sentence that only mentions a license changes the result.
+Every command and output below is real; the commands run in an empty directory next to a clone of this repository,
+with the reference ruleset's data already fetched.
 
 ## The fixture
 
@@ -246,3 +248,67 @@ defaults that answered it:
 Both determinations cite the same evidence digest, and each names its own ruleset by digest. Another owner could
 answer the same question differently, or leave it open, without anyone scanning the project again. Running either
 `determine` command a second time, on this machine or in the image, writes the same bytes.
+
+## zlib: a mention that reads as a license
+
+The README stops with zlib 1.3.1 determined as strong copyleft under `my-ruleset.json`, the reference ruleset with two
+defaults that classify `LicenseRef-scancode-warranty-disclaimer`. The evidence already holds the reading `r1`, which
+records `contrib/` as `optional`. That result is wrong: zlib is under the zlib license, which is permissive.
+
+The determination's list of licenses shows where each license comes from; this prints each license, its class, and
+up to three of its files:
+
+```console
+$ jq -c '.licenses[] | [.subject.license, .class, .paths[:3]]' zlib.mine.json
+["GPL-1.0-or-later","strong",["FAQ"]]
+["LicenseRef-scancode-warranty-disclaimer","permissive",["inffast.c"]]
+["Zlib","permissive",["LICENSE","README","adler32.c"]]
+```
+
+ScanCode found `GPL-1.0-or-later` in `FAQ`, where the text asks "Is zlib under the GNU license?" and answers no. The
+file is at the root of the tree, where no location rule matches, so it has the `project` role and counts. The
+reference ruleset classifies the GPL, so the match raises no open item, and `review` does not list it either. Nothing
+but a reader can catch it. A second reading, given on standard input, records `FAQ` as documentation:
+
+```console
+$ license-classification review zlib.evidence.json --add-reading=- <<'EOF'
+{"id": "r2", "kind": "role", "path": "FAQ", "role": "docs",
+ "statement": "FAQ answers questions about zlib; its answer to 'Is zlib under the GNU license?' is no.",
+ "files": ["FAQ"], "reader": {"kind": "person", "id": "jane@example.com"}, "date": "2026-12-08", "supersedes": []}
+EOF
+zlib.evidence.json: added reading r2
+```
+
+Under `my-ruleset.json`, zlib is now determined as permissive:
+
+```console
+$ license-classification determine --ruleset=my-ruleset.json --output=zlib.mine.json zlib.evidence.json
+$ jq -c .status,.concluded zlib.mine.json
+"determined"
+{"class":"permissive","expression":"LicenseRef-scancode-warranty-disclaimer AND Zlib"}
+```
+
+The expression keeps `LicenseRef-scancode-warranty-disclaimer`, because the concluded expression names every license
+found in the counted files. A default classifies a license; it does not remove it, and neither can a reading. The
+match is the phrase "use at your own risk" in a compiler message in `inffast.c`. The determination's entry for it
+cites the defaults that answered it:
+
+```json
+{
+  "copyleft": {
+    "answer": "none",
+    "decided_by": {"default": "warranty-disclaimer-copyleft", "kind": "default", "reference": "Example policy, section 2"}
+  },
+  "open-source": {
+    "answer": "yes",
+    "decided_by": {"default": "warranty-disclaimer-open-source", "kind": "default", "reference": "Example policy, section 2"}
+  }
+}
+```
+
+Under the reference ruleset, which has no defaults, zlib stays undetermined, with that one question open for the
+ruleset's owner.
+
+Readings are appended and never edited. If the reader later finds `r1` wrong, a new reading with its own id lists
+`"supersedes": ["r1"]`, and from then on only the new reading applies; [evidence.md](evidence.md#the-readings) gives
+the rules.

@@ -1,85 +1,27 @@
 # license-classification
 
-license-classification is for anyone who must state the license of a source tree they distribute or take in, and
-who wants that statement to be auditable and reproducible under a license policy of their own choosing. A typical
-user publishes or ingests many repositories and needs to say, for each one, which licenses its code carries and
-whether the result is permissive, copyleft, or not open source at all.
+license-classification states the license of a source tree at one commit in a form that others can audit and
+reproduce, for people who publish or take in source code. It scans the tree's files, including third-party code
+copied into it but not the packages the project depends on, with existing license scanners. It then answers questions
+about each license found, such as "Is it open source?", from the published data of authorities such as the Open
+Source Initiative (OSI) and the Blue Oak Council. The result is an SPDX license expression, such as
+`Apache-2.0 AND BSD-3-Clause`, and a class, such as `permissive`, `strong` copyleft, or `non-open-source`, with the
+authority and data version, or the ruleset owner's default, behind every answer. It is not legal advice.
 
-The tool scans the files of a source tree at one commit, records what it finds, and then applies a policy file that
-asks published authorities, such as the Open Source Initiative (OSI) and the Blue Oak Council, about each license
-found. The result is the tree's license as an SPDX expression, such as `MIT` or `Apache-2.0 AND BSD-3-Clause`, and a
-class, such as `permissive`. Every answer names the authority and the version of its data that gave it. Anything the
-tool cannot settle is not guessed: it is reported as an open question for a person to answer.
+One idea organizes the tool. The **evidence** holds what was found in the tree, plus the statements that people who
+read its files recorded about it. A **ruleset** holds the policy. A **determination** is the ruleset applied to the
+evidence, and the same pair always gives the same determination. A tree is scanned once and can be classified under
+any number of rulesets.
 
-The tool looks only at the files of the tree, including third-party code copied into it, and not at the packages the
-project depends on. Its output is not legal advice.
-
-**Status: pre-release.** The current version is 0.1.0, and nothing has been released yet: there is no package on
-PyPI, no published container image, and no tagged GitHub Action. Until the first release, install it from the branch
-named below. The project is developed in the open by SavantEnvs; issues and pull requests go to its GitHub repository.
-
-## Terms
-
-The tool relies on two existing license scanners. [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit)
-detects license texts, notices, and SPDX tags in every file. [licensee](https://github.com/licensee/licensee), the
-detector GitHub uses, identifies a project's license files and serves as a second opinion when it is installed.
-
-A **snapshot** is a source tree at one commit. Its **evidence** is a JSON file that records each license-relevant file
-of the snapshot, what the scanners found in it, and its role.
-
-A **role** says what part the code covered by a file plays. Only some roles count toward the result: a GPL test
-helper does not make a library copyleft, but a GPL library compiled into it does. The scan infers each file's role
-from its location; for example, `vendor/` or a git submodule gives `vendored`, and `tests/` gives `test`. The roles
-are:
-
-- `project`: the project's own code.
-- `vendored`: third-party code compiled or linked into the program.
-- `build`: tools and scripts used only to build, generate, or package.
-- `test`: tests, test data, and fuzzing corpora.
-- `docs`: documentation.
-- `example`: examples.
-- `optional`: components the program does not need.
-- `assets`: fonts, images, sounds, and other data files.
-- `unclear`: code whose role the location does not decide, such as a `contrib/` directory, or a directory inside the
-  project's code with its own license file, which may be a bundled copy of another project.
-
-A **ruleset** is the policy: one JSON file with a name and a version. It lists its **sources**, the published license
-data it consults, each pinned to a version and to the digest of every file, such as version 3.29.0 of the SPDX License
-List. Its **authorities** are the **questions** it asks about each license, each one with its allowed **answers**, the
-sources that may answer it in order, and how each source's values translate into answers. The ruleset also says which
-roles are counted and how answers combine into a class. Its **defaults** are answers that the ruleset's owner, the
-person or organization maintaining it, gives where no source has one.
-
-The **reference ruleset** ships with the tool as a reproducible baseline and a starting point for your own; it is not
-a recommendation. It asks three questions: `open-source` (`yes` or `no`); for an open-source license, `copyleft`
-(`maximal`, `network`, `strong`, `weak`, `none`, or `public-domain`); and for any other license, `kind` (such as
-`source-available` or `non-commercial`). It counts the roles `project`, `vendored`, and `assets`. From most to least
-restrictive, its classes are:
-
-- `non-open-source`: the license is not open source.
-- `maximal`: copyleft that requires sharing in more situations than network copyleft, such as the Parity Public
-  License.
-- `network`: copyleft that also applies when the program is used over a network, such as the AGPL.
-- `strong`: copyleft that covers the whole program the code is part of, such as the GPL.
-- `weak`: copyleft that covers only the licensed files or library, such as the LGPL or the MPL.
-- `permissive`: no copyleft, as with MIT, or public domain.
-
-Applying a ruleset to evidence gives a **determination**. It is `determined` when nothing is left open, and it
-then gives the **concluded** license: the expression and class of the counted files. Otherwise it is `undetermined`
-and lists the **open items**. Each open item is a question, such as "What is the role of the code that
-src/minizip/LICENSE covers?", with the paths it concerns. The terms follow SPDX 3.0, where the license a project
-states about itself is its **declared** license.
-
-Some open items need a person to read the files, for example to say whether a directory is a bundled copy of another
-project. What a reader establishes is recorded in the evidence as a **reading**, with the files it rests on, the
-reader, and a date. A role reading sets the role of a path. A declared reading states the license of the snapshot or
-of a file where the scanners missed it or could not read the file; it can add to what they found but never remove a
-license they detected. A note records a remark and has no effect. Other open items ask about a license that no source
-classifies. Only the ruleset's owner can answer those, with a default.
+**Status:** pre-release (version 0.1.0, nothing published yet). The source and the issue tracker are on GitHub at
+[SavantEnvs/license-classification](https://github.com/SavantEnvs/license-classification)
+([issues](https://github.com/SavantEnvs/license-classification/issues)).
 
 ## Installation
 
-The tool needs Python 3.11 or later. The `scan` extra installs ScanCode Toolkit:
+The tool needs Python 3.11 or later. Until the first release, install it from the development branch,
+`initial-implementation`. The `scan` extra installs [ScanCode Toolkit](https://github.com/aboutcode-org/scancode-toolkit),
+the scanner that reads every file:
 
 ```console
 $ pip install 'license-classification[scan] @ git+https://github.com/SavantEnvs/license-classification@initial-implementation'
@@ -87,27 +29,16 @@ $ license-classification --version
 license-classification 0.1.0
 ```
 
-licensee is optional and is used when it is on the `PATH` (`gem install licensee -v 10.1.0`). Without it, the scan
-runs ScanCode alone and records that only ScanCode ran. A container image with both scanners and the reference
-ruleset's data can be built from a clone with `docker build -t license-classification .`; [doc/cli.md](doc/cli.md)
-shows how to run it.
-
-## Commands
-
-- `fetch RULESET` downloads the data of a ruleset's sources into the local cache and checks each file's digest.
-- `scan TREE --commit=SHA` writes the evidence of a source tree.
-- `determine EVIDENCE --ruleset=RULESET` applies a ruleset to evidence and writes the determination.
-- `validate RULESET` checks that a ruleset is well formed and consistent with its sources' data.
-- `review EVIDENCE [--ruleset=RULESET]` lists what needs a reader; with `--add-reading=FILE`, it appends a reading to
-  the evidence instead.
-
-[doc/cli.md](doc/cli.md) gives every option and exit status.
+[licensee](https://github.com/licensee/licensee), the detector GitHub uses, is an optional second scanner, used when
+it is on the `PATH` (`gem install licensee -v 10.1.0`, the version the container image pins). In a clone,
+`docker build -t license-classification .` builds an image with both scanners and the reference ruleset's data; see
+[doc/cli.md](doc/cli.md#the-image).
 
 ## A first run
 
-This example classifies [cJSON](https://github.com/DaveGamble/cJSON) with the reference ruleset. A ruleset is always
-given as a file path, so the first command finds the path of the reference ruleset inside the installed package. The
-second downloads its sources' data, once:
+This example classifies [cJSON](https://github.com/DaveGamble/cJSON) with the **reference ruleset**, which ships with
+the tool. A ruleset is always given as a file path, so the first command finds it in the installed package. `fetch`
+then downloads, once, the data that it consults:
 
 ```console
 $ RULESET=$(python -c 'import importlib.resources as r; print(r.files("license_classification") / "rulesets/reference.json")')
@@ -116,21 +47,22 @@ blue-oak-copyleft: downloaded https://web.archive.org/web/20260611041939id_/http
 ...
 ```
 
-`fetch` prints one line per data file; the Blue Oak Council's data comes from a pinned Internet Archive capture,
-because its own URL serves changing content. Next, clone the project, scan the checkout, and apply
-the ruleset:
+Next, clone the project, scan the checkout, and apply the ruleset:
 
 ```console
 $ git clone --quiet https://github.com/DaveGamble/cJSON
 $ git -C cJSON checkout --quiet 6d9f2443ab071f86e5d9b43025a40929ec41c46c
 $ license-classification scan --commit="$(git -C cJSON rev-parse HEAD)" --output=cjson.evidence.json cJSON
 ...
-cjson.evidence.json: 63 files, 65 findings
+licensee is not on PATH, so only ScanCode Toolkit scanned the tree
+cjson.evidence.json: 63 files, 63 findings
 $ license-classification determine --ruleset="$RULESET" --output=cjson.determination.json cjson.evidence.json
+$ jq -r .status cjson.determination.json
+determined
 ```
 
-ScanCode prints its progress before the last line. Without licensee, the scan says so and records 63 findings. This
-is the determination, trimmed to the members that state the result:
+ScanCode prints its progress first. A finding is one scanner's output for one file. The determination, trimmed to
+the members that state the result:
 
 ```json
 {
@@ -156,26 +88,117 @@ is the determination, trimmed to the members that state the result:
 }
 ```
 
-For each answer, `decided_by` names the source that gave it, the version of its data, and the `value` the source
-gives for the license. `map_key` is the entry of the ruleset's translation table that matched that value, where `*`
-matches any value. So MIT is open source because the SPDX License List 3.29.0 marks it as OSI-approved, and it has no
-copyleft because version 16 of the Blue Oak Council's list of permissive licenses includes it, rated `Silver`.
+- `status` is `determined` because `open_items`, the questions left open, is empty.
+- `concluded` is the result: the license expression of the counted files and its class.
+- `licenses` has one entry per license found, with its `answers` to the ruleset's questions and the `class` they give.
+- `decided_by` names the `source` of an answer (one authority's data), the data's `version`, the `value` the source
+  gives the license, and `map_key`, the ruleset's translation entry that matched the value (`*` matches any).
 
-`determine` exits with status 0 whether or not the license is determined; a nonzero status means that the command
-failed. A script reads the `status` member instead:
+So MIT is open source because the SPDX License List 3.29.0 records it as OSI-approved, and has no copyleft because
+version 16 of the Blue Oak Council's list of permissive licenses rates it `Silver`.
+
+## How it works
+
+### Evidence and roles
+
+`scan` writes the evidence: the repository, commit, and git tree id of the snapshot; each license-relevant file with
+its role; each scanner's findings; and the versions of the scanners and of license-classification itself, recorded
+as the `producer`. What `scan` writes depends only on the snapshot and those versions, never on a ruleset.
+
+A **role** says what part the code covered by a file plays: a GPL test helper does not make a library copyleft, but
+a compiled-in GPL library does. The roles are `project`, `vendored` (third-party code compiled or linked in),
+`build`, `test`, `docs`, `example`, `optional` (not needed by the program), `assets` (fonts, images, and other data),
+and `unclear`. The scan assigns them by location: `vendor/` or a git submodule gives `vendored`, and `tests/` gives
+`test`. A `contrib/` directory, or a directory inside the project's code with its own license file, is `unclear`,
+since it may be a bundled copy of another project. A file that no rule matches is `project`.
+[doc/evidence.md](doc/evidence.md#roles) lists every rule.
+
+### Rulesets and their sources
+
+A **ruleset** is one JSON file with a name and a version. Its `sources` are the published data of authorities, each
+pinned to a version and to the SHA-256 digest of every file, which `fetch` checks. The reference ruleset has seven:
+
+| Source | Authority and data | What it answers |
+| --- | --- | --- |
+| `spdx` | OSI, via the SPDX License List 3.29.0 | open source, if OSI-approved |
+| `fsf-api` | Free Software Foundation, via [spdx/fsf-api](https://github.com/spdx/fsf-api) | open source or not |
+| `fedora` | Fedora License Data 1.76 | open source or not |
+| `blue-oak-copyleft` | Blue Oak Council copyleft guide, version 11 | copyleft family |
+| `blue-oak-permissive` | Blue Oak Council license list, version 16 | no copyleft, if listed |
+| `osadl` | OSADL license checklist, copyleft data of 2026-10-22 | copyleft strength |
+| `scancode` | ScanCode LicenseDB 33.0.0 | open source, copyleft, kind |
+
+### Questions and answers
+
+A ruleset asks **questions** about each license, each with a fixed set of **answers**. The reference ruleset asks
+`open-source` (`yes`, `no`); for an open-source license, `copyleft` (`maximal`, `network`, `strong`, `weak`, `none`,
+`public-domain`); and otherwise `kind` (such as `non-commercial`), which is recorded but does not affect the class.
+
+For each question, the ruleset gives the ordered list of sources that answer it, with a table translating each
+source's values into answers; in the file this object is named `authorities`. The first source with a translated value
+for the license decides. A source with no entry does not apply, and the next is asked: the first-applicable rule of
+XACML 3.0, a standard for evaluating ordered policies.
+
+### Classes
+
+The answers give each license a **class**. The reference ruleset's classes, most restrictive first:
+
+- `non-open-source`: the `open-source` answer is `no`, from the FSF list, Fedora, or ScanCode.
+- `maximal`, `network`, `strong`, and `weak`: the copyleft families of the Blue Oak Council's
+  [copyleft guide](https://blueoakcouncil.org/copyleft), which defines them. OSADL and ScanCode map to `strong` and
+  `weak`.
+- `permissive`: the `copyleft` answer is `none` or `public-domain`, from the Blue Oak Council's
+  [license list](https://blueoakcouncil.org/list), OSADL, or ScanCode.
+
+### How licenses combine
+
+The ruleset says which roles count; the reference ruleset counts `project`, `vendored`, and `assets`. The licenses
+of counted files are joined with `AND` and take the most restrictive class, since all of them apply. A choice such as
+`MIT OR GPL-2.0-only` takes the least restrictive class, since the recipient may pick either.
+[doc/ruleset.md](doc/ruleset.md#combination) has an example and covers exceptions (`WITH`).
+
+### Defaults and the ruleset's owner
+
+A ruleset's **owner** is whoever writes or copies it. The reference ruleset is a reproducible baseline, not a
+recommendation, and has no defaults. A **default** is the owner's answer to a question about one license where no
+source answers; `validate` rejects one where a source does. An owner who disagrees with an authority changes the
+order of the sources or the translation of their values, in plain view.
+
+To make your own ruleset, copy the reference ruleset, give it a new name and version, add defaults, and validate it.
+These defaults answer for a match that ScanCode makes on the phrase "use at your own risk":
 
 ```console
-$ jq -r .status cjson.determination.json
-determined
+$ cat defaults.json
+[
+  {"id": "warranty-disclaimer-open-source", "applies_to": {"license": "LicenseRef-scancode-warranty-disclaimer"},
+   "question": "open-source", "answer": "yes",
+   "reason": "A warranty disclaimer grants and restricts nothing.", "reference": "Example policy, section 2"},
+  {"id": "warranty-disclaimer-copyleft", "applies_to": {"license": "LicenseRef-scancode-warranty-disclaimer"},
+   "question": "copyleft", "answer": "none",
+   "reason": "A warranty disclaimer grants and restricts nothing.", "reference": "Example policy, section 2"}
+]
+$ jq --slurpfile d defaults.json '.name = "example" | .version = "1.0.0" | .defaults = $d[0]' "$RULESET" > my-ruleset.json
+$ license-classification validate my-ruleset.json
+my-ruleset.json: valid
 ```
 
-The data cache is in the user's cache directory, `~/.cache/license-classification` on Linux, or wherever
-`--cache-dir` or `LICENSE_CLASSIFICATION_CACHE_DIR` points. Only `fetch` uses the network: once it has run, `scan`,
-`determine`, `validate`, and `review` work offline.
+A determination names its ruleset by name, version, and digest, and cites any default it used.
 
-## Settling open items
+### Determinations and open items
 
-[zlib](https://github.com/madler/zlib) 1.3.1 is not determined at first:
+A determination is `determined` when nothing is left open. Otherwise it is `undetermined`, its `concluded` members
+are null, and it lists its **open items**, each a question with the paths it concerns. These are left open: the role of
+a file the scan left `unclear`; in a counted file, a question about a license that no source or default answers, a
+text that matches no published license, or a file a scanner could not read; and a tree with no license in its
+counted roles. `determine` exits with status 0 either way; nonzero means the command failed.
+
+### Readings and review
+
+Some open items need a person to read the files. A reader's statement is recorded in the evidence as a **reading**,
+with the files it rests on, the reader, and a date. A role reading sets the role of a path. A declared reading states
+a license that the scanners missed or could not read. Readings are appended, never edited.
+
+[zlib](https://github.com/madler/zlib) 1.3.1 is undetermined under the reference ruleset:
 
 ```console
 $ git clone --quiet https://github.com/madler/zlib
@@ -183,13 +206,13 @@ $ git -C zlib checkout --quiet v1.3.1
 $ license-classification scan --commit="$(git -C zlib rev-parse HEAD)" --output=zlib.evidence.json zlib
 ...
 $ license-classification determine --ruleset="$RULESET" --output=zlib.determination.json zlib.evidence.json
-$ jq '.open_items | length' zlib.determination.json
+$ jq -r '.status, (.open_items | length)' zlib.determination.json
+undetermined
 44
 ```
 
-`review --ruleset="$RULESET" zlib.evidence.json` lists them. Forty-three ask for the role of files under `contrib/`,
-which the scan leaves `unclear`. zlib's README says that this directory holds unsupported third-party contributions,
-so a reader records it as `optional`, in `contrib.json`:
+Forty-three items ask the role of files under `contrib/`. zlib's README says that it holds unsupported third-party
+contributions, so a reader records it as `optional`, in `contrib.json`:
 
 ```json
 {
@@ -205,150 +228,98 @@ so a reader records it as `optional`, in `contrib.json`:
 }
 ```
 
+`review` appends the reading and then lists what is still open, and who can settle it:
+
 ```console
 $ license-classification review zlib.evidence.json --add-reading=contrib.json
 zlib.evidence.json: added reading r1
+$ license-classification review --ruleset="$RULESET" zlib.evidence.json
+Evidence of https://github.com/madler/zlib at 51b7f2abdade71cd9bb0e7a373ef2610ec6f9daf
+
+Paths whose role the scan left unclear: 0
+Files a tool could not read: 0
+Texts that match no published license: 0
+Files in which the tools found different licenses: 0
+Declared readings that do not apply: 0
+
+Open items under the ruleset reference 1.0.0 that a reading can settle: 0
+Open items only the ruleset's owner can settle: 1
+  A reading cannot settle these: they ask how to classify a license that no authority of the ruleset classifies, or what applies where no license was found. The ruleset's owner answers them with entries under defaults in the ruleset.
+  Is LicenseRef-scancode-warranty-disclaimer an open-source license?
+    found in: inffast.c
 ```
 
-Readings are appended and never edited; a later reading replaces an earlier one by listing its id under `supersedes`.
-The determination's list of licenses also shows that ScanCode found `GPL-1.0-or-later` in `FAQ`, where the text asks "Is
-zlib under the GNU license?" and answers no. That match raises no question, because the reference ruleset classifies the
-GPL, but it would make the result strong copyleft. A second reading, given on standard input, records `FAQ` as
-documentation:
+Under the reference ruleset, zlib stays undetermined. Under `my-ruleset.json`, whose defaults answer that item, it is
+determined, but wrongly, since zlib's license is permissive:
 
 ```console
-$ license-classification review zlib.evidence.json --add-reading=- <<'EOF'
-{"id": "r2", "kind": "role", "path": "FAQ", "role": "docs",
- "statement": "FAQ answers questions about zlib; its answer to 'Is zlib under the GNU license?' is no.",
- "files": ["FAQ"], "reader": {"kind": "person", "id": "jane@example.com"}, "date": "2026-12-08", "supersedes": []}
-EOF
-zlib.evidence.json: added reading r2
+$ license-classification determine --ruleset=my-ruleset.json --output=zlib.mine.json zlib.evidence.json
+$ jq -c .concluded zlib.mine.json
+{"class":"strong","expression":"GPL-1.0-or-later AND LicenseRef-scancode-warranty-disclaimer AND Zlib"}
 ```
 
-When `determine` runs again, one item is left. In `inffast.c`, ScanCode reads the phrase "use at your own risk" as
-`LicenseRef-scancode-warranty-disclaimer`, which no source of the reference ruleset classifies, and `review` lists it
-under "Open items only the ruleset's owner can settle". An owner who decides that such a match is harmless adds
-defaults for it to their own ruleset, and under that ruleset zlib is determined as
-`LicenseRef-scancode-warranty-disclaimer AND Zlib`, permissive. [doc/review.md](doc/review.md) walks through a whole
-review, including a ruleset with defaults.
+The GPL comes from a sentence in zlib's `FAQ`, as the first limitation below explains.
+[doc/review.md](doc/review.md) continues the example to a permissive result, and walks through another project.
 
-## How licenses combine
+## Commands
 
-A file's license may itself be a choice. A file tagged `SPDX-License-Identifier: MIT OR GPL-2.0-only` keeps its `OR`
-in the concluded expression, and its class is the least restrictive of the choices, here `permissive`, since the
-recipient may pick MIT. The licenses of different files are joined with `AND`, and their class is the most
-restrictive among them, since all of them apply. A tree with that file and an Apache-2.0 file concludes
-`Apache-2.0 AND (GPL-2.0-only OR MIT)`, permissive. The determination also lists each license separately, with its
-own answers, class, and files.
+- `fetch RULESET` downloads the data of a ruleset's sources into the cache and checks each file's digest.
+- `scan TREE --commit=SHA` writes the evidence of a clean git checkout.
+- `determine EVIDENCE --ruleset=RULESET` applies a ruleset to evidence and writes the determination.
+- `validate RULESET` checks that a ruleset is well formed and consistent with its sources' data.
+- `review EVIDENCE [--ruleset=RULESET]` lists what needs a reader; with `--add-reading=FILE`, it appends a reading.
 
-## How it works
-
-The tool separates facts from policy. The evidence holds the facts about one snapshot, and the ruleset holds the
-policy: whom to ask and how to rank the answers. So several organizations can classify the same evidence under their
-own rulesets without scanning again, and the same evidence and ruleset always give the same determination.
-
-For each question, the ruleset's sources are asked in the order it gives, and the first source that has an entry for the
-license decides. A source with no entry does not apply, and the next one is asked. This is the first-applicable rule of
-XACML 3.0, a standard for evaluating ordered policies. A default may answer only where no source does, and `validate`
-rejects a default for a question that a source already answers about the same license, so an owner who disagrees with an
-authority must change the order of the sources or the translation of their values, where every reader of the ruleset
-sees it.
-
-[doc/specification.md](doc/specification.md) defines the computation precisely, and this package is its reference
-implementation. [doc/evidence.md](doc/evidence.md), [doc/ruleset.md](doc/ruleset.md), and
-[doc/determination.md](doc/determination.md) describe each format field by field.
+Only `fetch` uses the network. [doc/cli.md](doc/cli.md) gives every option, the cache location, and exit statuses.
 
 ## Using it in GitHub Actions
 
-The repository is also a GitHub Action that runs `scan`, `fetch`, and `determine` in the image. It becomes usable with
-the first release, when the tag `v0.1.0` and the image are published. This workflow fails unless the concluded
-license is determined and permissive:
-
-```yaml
-name: Licenses
-on: [push, pull_request]
-permissions:
-  contents: read
-jobs:
-  licenses:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          path: source
-          persist-credentials: false
-      - run: |
-          docker run --rm --entrypoint cat ghcr.io/savantenvs/license-classification:0.1.0 \
-            /usr/share/license-classification/rulesets/reference.json > reference.json
-      - id: licenses
-        uses: SavantEnvs/license-classification@v0.1.0
-        with:
-          path: source
-          ruleset: reference.json
-      - env:
-          STATUS: ${{ steps.licenses.outputs.status }}
-          CLASS: ${{ steps.licenses.outputs.class }}
-        run: test "$STATUS" = determined && test "$CLASS" = permissive
-```
-
-The repository is checked out into `source` so that the ruleset and the output files land beside it, since the scan
-refuses a checkout with untracked files. An undetermined license does not fail the action, so the last step checks the
-status. [doc/cli.md](doc/cli.md#the-github-action) lists all inputs and outputs.
+After the first release, the repository is a GitHub Action that runs `fetch`, `scan`, and `determine` in the
+container image and reports the status, expression, and class. It is not usable before then;
+[doc/cli.md](doc/cli.md#the-github-action) has a workflow and every input and output.
 
 ## Limitations
 
-- **Location does not decide every role.** The scan cannot tell a third-party file copied among the project's own
-  files from the project's code, and it leaves directories such as `contrib/` unclear. Only a reader can settle
-  these, with role readings.
-- **Detection is not exact.** A ScanCode match can be a few words, as in zlib's `FAQ` and `inffast.c` above, and a
-  single such match in a counted file changes the result. Before relying on a surprising class, look up which files
-  each license comes from in the determination, and the match behind it in the evidence.
-- **Large trees take time.** ScanCode reads every file. zlib took about 25 seconds on 20 cores, and the time grows
-  with the number and size of files. `scan --processes=N` sets the number of ScanCode processes.
-- **One snapshot at a time.** Readings belong to the evidence of one commit. A new commit needs a new scan, and its
-  readings must be recorded again.
+- **A mention of a license is detected as that license.** zlib's `FAQ` asks "Is zlib under the GNU license?" and
+  answers no, yet ScanCode detects `GPL-1.0-or-later` in it. The file is at the root, so it is `project` and counts,
+  and the GPL is classified, so no open item is raised: unless a reader records `FAQ` as `docs`, the match silently
+  changes the result. Before relying on a class, check which files each license comes from.
+- **Location does not see bundled files.** A third-party file among the project's own files, with no directory or
+  license file to mark it, is `project` until a role reading corrects it.
+- **The scanners can disagree.** The evidence records both scanners' findings, `determine` counts every license that
+  either found, and `review` lists the files where they differ.
+- **Detection is not exact.** A match can be a few words, and a license in a form neither scanner recognizes is
+  missed. The tool adds no detection of its own.
+- **Readings are trusted as recorded.** The tool records who made a reading and from which files, but checks neither
+  the statement nor the reader.
+- **Large trees take time.** ScanCode reads every file; zlib took about 25 seconds on 20 cores (`scan --processes=N`).
+- **One snapshot at a time.** A new commit needs a new scan, and its readings must be recorded again.
 
 ## Why a new tool?
 
-We needed licenses read from a tree's files rather than from package metadata, classified by published authorities
-in an order the user chooses, with the source of every answer recorded and open questions instead of guesses, from a
-command that runs in CI without a server.
-
-Existing tools cover parts of this. [ORT](https://oss-review-toolkit.org/) lets users define [license
-categories](https://oss-review-toolkit.org/ort/docs/configuration/license-classifications) but "does not enforce any
-semantics on categories", and its policy rules are a Kotlin program rather than checkable data.
-[Dependency-Track](https://docs.dependencytrack.org/usage/policy-compliance/) evaluates the licenses of SBOM components,
-not of a tree's files.
-[SonarQube](https://docs.sonarsource.com/sonarqube-server/2025.4/advanced-security/managing-license-profiles-and-policies)
-relies on the Blue Oak Council's categories alone. [Syft](https://oss.anchore.com/docs/guides/license/) and
-[Trivy](https://trivy.dev/latest/docs/scanner/license/) read licenses mainly from package metadata and apply a fixed
-classification. [FOSSology](https://fossology.github.io/) is a server application, and
-[ClearlyDefined](https://github.com/clearlydefined/clearlydefined/blob/master/docs/clearly.md) publishes license data
-without classifying it.
-
-license-classification reuses their work where it can: ScanCode Toolkit and licensee for detection, AboutCode's
-license-expression library for SPDX expressions, the declared and concluded terms of SPDX 3.0 and CycloneDX, the
-first-applicable rule of XACML 3.0, and the path-exclude reasons of ORT for its roles.
-[doc/prior-art.md](doc/prior-art.md) gives the full comparison, with sources.
+The requirement was licenses read from a tree's files rather than package metadata, classified by published
+authorities in an order the ruleset chooses, with the source of every answer recorded and unanswered questions left
+open, from a command that runs in CI without a server. ORT, Dependency-Track, SonarQube, Syft, Trivy, FOSSology, and
+ClearlyDefined each cover part of this. license-classification reuses their work: ScanCode Toolkit and licensee for
+detection, the SPDX expression grammar, SPDX 3.0's declared and concluded terms, XACML 3.0's first-applicable rule,
+and ORT's path-exclude reasons as roles. [doc/prior-art.md](doc/prior-art.md) gives the comparison, with sources.
 
 ## Data licenses
 
-The reference ruleset's data is published by its authors under their own terms: CC-BY-3.0 for the SPDX License List,
-MIT for the FSF's license data (spdx/fsf-api), CC0-1.0 for Fedora License Data and the Blue Oak Council's lists, and
-CC-BY-4.0 for the checklist data of the Open Source Automation Development Lab (OSADL) and for ScanCode LicenseDB.
-`fetch` downloads the data; the package does not include it. The required notices are in
-`license_classification/rulesets/reference.NOTICE`, and whoever redistributes the data must keep them with it.
+The reference ruleset's data is under its authors' terms: CC-BY-3.0 for the SPDX License List, MIT for spdx/fsf-api,
+CC0-1.0 for Fedora License Data and the Blue Oak Council's lists, and CC-BY-4.0 for OSADL's data and ScanCode
+LicenseDB. The package does not include the data; `fetch` downloads it, and the container image carries it. Whoever
+redistributes it must keep the notices in `license_classification/rulesets/reference.NOTICE`.
 
 ## Documentation
 
-- [doc/cli.md](doc/cli.md): the commands, exit statuses, the image, and the GitHub Action.
-- [doc/evidence.md](doc/evidence.md): the evidence format, the roles, and the readings.
+- [doc/cli.md](doc/cli.md): commands, exit statuses, the image, and the GitHub Action.
+- [doc/evidence.md](doc/evidence.md): the evidence format, roles, and readings.
 - [doc/ruleset.md](doc/ruleset.md): the ruleset format, validation, and the reference ruleset.
 - [doc/determination.md](doc/determination.md): the determination format.
-- [doc/review.md](doc/review.md): a walk-through from a first scan to a determined license.
-- [doc/specification.md](doc/specification.md): the precise specification of a determination.
-- [doc/prior-art.md](doc/prior-art.md): how existing tools compare, and what this one reuses.
-- [doc/releasing.md](doc/releasing.md): how maintainers cut a release.
+- [doc/review.md](doc/review.md): walk-throughs from a first scan to a determined license.
+- [doc/specification.md](doc/specification.md): the specification this package implements.
+- [doc/prior-art.md](doc/prior-art.md): existing tools, and what this one reuses.
+- [doc/releasing.md](doc/releasing.md): cutting a release.
 
 ## Development
 
