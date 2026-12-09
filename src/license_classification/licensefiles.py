@@ -119,10 +119,11 @@ class DeclaringFiles:
         self.manifests = Selection(config.manifests)
 
     def excluded(self, path: str) -> bool:
-        """Return whether the decisive pattern of the file itself in the declaring-file list is negated, which keeps
-        it from being a declaring file by any row."""
-        pattern = self.declaring.decisive(path, False)
-        return pattern is not None and pattern.startswith(patterns.NEGATION)
+        """Return whether the decisive pattern in the declaring-file list of the file itself, or of a directory on its
+        path, is negated, which keeps the file from being a declaring file by any row."""
+        decisive = [self.declaring.decisive(d, True) for d in patterns.directories(path)]
+        decisive.append(self.declaring.decisive(path, False))
+        return any(p is not None and p.startswith(patterns.NEGATION) for p in decisive)
 
     def declaration(self, path: str) -> evidence.Declaration | None:
         """Return the declaration of the first row other than a reference that makes a file a declaring file, or

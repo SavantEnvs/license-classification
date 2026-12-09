@@ -223,7 +223,7 @@ def test_license_directories_follow_from_the_patterns_alone() -> None:
 
 def test_the_reference_core_config_has_the_stated_digest() -> None:
     record = helpers.record(helpers.reference_config("core"))
-    assert record["sha256"] == "53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d"
+    assert record["sha256"] == "eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6"
     assert canonical.is_canonical(configs.reference("core").read_bytes())
 
 
@@ -268,7 +268,17 @@ DECLARING_TREE = [
     "src/package.json",
     "src/minizip/LICENSE",
     "readme/index.md",
+    "readme-assets/LICENSE",
     "third-party-licenses/zlib.txt",
+    "third-party-licenses/LICENSE",
+    "licenses-binary/LICENSE-bison.txt",
+    "3rdparty/LICENSE",
+    "NOTICES.txt",
+    "THIRD-PARTY-NOTICES",
+    "LICENSES/third_party/zlib.txt",
+    "LICENSES/3rdparty/COPYING",
+    "LICENSES/notices/x.txt",
+    "LICENSES/dependencies.txt",
 ]
 
 
@@ -305,6 +315,17 @@ def test_the_reference_core_config_selects_the_declaring_files_at_the_root() -> 
         "LICENSE-binary",
         "NOTICE-binary.txt",
         "DEPENDENCIES",
+        "NOTICES.txt",
+        "THIRD-PARTY-NOTICES",
+        "third-party-licenses/LICENSE",
+        "licenses-binary/LICENSE-bison.txt",
+        "3rdparty/LICENSE",
+        "LICENSES/third_party/zlib.txt",
+        "LICENSES/3rdparty/COPYING",
+        "LICENSES/notices/x.txt",
+        "LICENSES/dependencies.txt",
+        "readme/index.md",
+        "readme-assets/LICENSE",
     ],
 )
 def test_the_reference_core_config_excludes_the_listings_of_bundled_components(path: str) -> None:
@@ -318,12 +339,54 @@ def test_an_excluded_root_license_file_would_otherwise_declare() -> None:
     assert _declarations(core, ["LICENSE-THIRD-PARTY"]) == {"LICENSE-THIRD-PARTY": ("license_files", "licen[cs]e[-_.]?*")}
 
 
-def test_a_negated_pattern_of_a_directory_excludes_no_file() -> None:
+def test_an_excluded_directory_takes_every_file_under_it() -> None:
     tested = licensefiles.DeclaringFiles(REFERENCE)
+    assert tested.declaring.decisive("third-party-licenses", True) == "!*third[-_.]party*"
+    assert tested.declaring.decisive("third-party-licenses/LICENSE", False) is None
+    assert tested.excluded("third-party-licenses/LICENSE")
+    assert tested.excluded("LICENSES/third_party/deep/er/MIT.txt")
+    root_licenses = licensefiles.CoreConfig(REFERENCE.license_files, ("!*third[-_.]party*",), ())
+    assert _declarations(root_licenses, ["LICENSES/third_party/zlib.txt"]) == {}
+    without = licensefiles.CoreConfig(REFERENCE.license_files, (), ())
+    assert _declarations(without, ["LICENSES/third_party/zlib.txt"]) == {
+        "LICENSES/third_party/zlib.txt": ("license_files", "licenses/")
+    }
+
+
+@pytest.mark.parametrize("directory", ["LICENSES", "licenses", "Licences", "license", "LICENCE"])
+def test_a_root_license_directory_of_any_case_stays_declaring_beside_the_exclusions(directory: str) -> None:
+    tested = licensefiles.DeclaringFiles(REFERENCE)
+    assert not tested.excluded(f"{directory}/MIT.txt")
+    assert _declarations(REFERENCE, [f"{directory}/MIT.txt", f"{directory}/third-party/zlib.txt"]) == {
+        f"{directory}/MIT.txt": ("license_files", f"{directory.lower()}/")
+    }
+
+
+def test_a_directory_named_like_a_readme_declares_nothing() -> None:
+    tested = licensefiles.DeclaringFiles(REFERENCE)
+    assert tested.declaring.decisive("readme", True) == "!/readme/"
+    assert not tested.declaring.selects_file("readme/index.md")
     assert tested.declaring.decisive("NOTICE", False) is None
     assert not tested.excluded("NOTICE")
-    assert tested.declaring.decisive("readme", True) == "!*/"
-    assert not tested.declaring.selects_file("readme/index.md")
+
+
+def _git_excluded(root: Path, paths: Sequence[str]) -> set[str]:
+    """Return the files that git decides, or decides a directory on whose path, by a negated pattern."""
+    reported = _git_decisive(root, [*paths, *_directories(paths)])
+
+    def negated(path: str) -> bool:
+        return (reported[path] or "").startswith("!")
+
+    return {p for p in paths if negated(p) or any(negated(d) for d in patterns.directories(p))}
+
+
+@needs_git
+def test_the_excluded_files_are_those_git_decides_by_a_negated_pattern(tmp_path: Path) -> None:
+    _git_tree(tmp_path, REFERENCE.declaring_files, DECLARING_TREE)
+    tested = licensefiles.DeclaringFiles(REFERENCE)
+    excluded = {p for p in DECLARING_TREE if tested.excluded(p)}
+    assert excluded == _git_excluded(tmp_path, DECLARING_TREE)
+    assert "LICENSES/MIT.txt" not in excluded and "third-party-licenses/zlib.txt" in excluded
 
 
 def test_the_first_row_that_makes_a_file_declaring_names_its_declaration() -> None:

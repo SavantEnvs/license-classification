@@ -540,9 +540,11 @@ def test_a_name_is_looked_up_beside_the_naming_file_and_then_at_the_root() -> No
     assert scan.named_files(output, declared, ["docs/terms.txt", "docs/gpl", "Gpl"]) == {}
 
 
-@pytest.mark.parametrize("name", ["../TERMS", "/etc/passwd", ".", "LICENSE-THIRD-PARTY", "missing"])
+@pytest.mark.parametrize(
+    "name", ["../TERMS", "/etc/passwd", ".", "LICENSE-THIRD-PARTY", "third-party-licenses/ffmpeg.txt", "missing"]
+)
 def test_a_name_outside_the_tree_or_of_an_excluded_or_missing_file_declares_nothing(name: str) -> None:
-    paths = ["LICENSE", "LICENSE-THIRD-PARTY", "TERMS"]
+    paths = ["LICENSE", "LICENSE-THIRD-PARTY", "TERMS", "third-party-licenses/ffmpeg.txt"]
     found = _named([_see("LICENSE", "see.RULE")], {"see.RULE": [name]}, paths)
     assert set(found) == {"LICENSE"}
 

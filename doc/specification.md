@@ -1578,7 +1578,7 @@ extension `e` of source code and data that only mentions a license in its name, 
 `cpp`, `cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`, `java`, `rb`, `php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`,
 `sh`, `pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`, `xml`, `o`, `a`, and `so`. These come last so that they
 override every name they overlap. Its `declaring_files` and `manifests` are given in section 10.3. Its digest is
-`53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d`.
+`eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6`.
 
 So `LICENSE`, `COPYING.LESSER`, `LICENSE-MIT.txt`, `NOTICE`, `UNLICENSE`, `EULA.txt`, and `LICENSES/Apache-2.0.txt`
 name license files, the last because `licenses/` makes `LICENSES` a license directory. `license.py` and
@@ -1654,9 +1654,12 @@ file when one of the rows below makes it one, and its declaration records the fi
 | `manifests` | is selected by `manifests`, such as the root `Cargo.toml` | only the license that the manifest's own license field states |
 | `reference` | is named by a declaring file, as described below | the license detections of every tool |
 
-No file is a declaring file, by any row, when its own decisive pattern in `declaring_files` is negated: a negated
-pattern there **excludes** the files whose names it matches. Only the file's own name is tested, not the directories on
-its path, so the `!*/` of the reference core config excludes no file. The `pattern` of a declaration is the file's
+No file is a declaring file, by any row, when its own decisive pattern in `declaring_files` is negated, or when the
+decisive pattern of a directory on its path is: a negated pattern there **excludes** the files whose names it matches,
+and every file under a directory whose name it matches. So `!*third[-_.]party*` excludes `LICENSE-THIRD-PARTY`, every
+file under `third-party-licenses/`, and `LICENSES/third_party/zlib.txt`, which would otherwise be a license file of the
+root. A negated pattern that should exclude only directories ends with `/`, and one that should exclude only files is
+not available, since a pattern without a trailing `/` matches both. The `pattern` of a declaration is the file's
 selecting pattern in that list (section 10.2). A file that a list selects is a declaring file whether or not a tool
 finds anything in it, so the evidence lists a README that names no license. The license detections of a file never
 include what ScanCode reports as license clues, which the scan records for no file, and in a README only the matches
@@ -1696,11 +1699,10 @@ project declares no license, and its determination is undetermined, unless a cor
 declaring file.
 
 **What is not a declaration.** Every other file is a discovered file, which only a deep scan reads. Among them are the
-license files that belong to a directory, such as `vendor/zlib/LICENSE`; the files of a directory that lists the
-licenses a project bundles, such as `third-party-licenses/`, which the reference core config does not make a license
-directory; and the root files that the reference core config excludes because their names say that they list bundled
-components, such as `LICENSE-THIRD-PARTY` and `THIRD_PARTY_LICENSES.md`. Names cannot tell everything apart. A mixed
-file, such as a `NOTICE`, a `LICENSE` with the notices of bundled files appended, or a README with a table of
+license files that belong to a directory, such as `vendor/zlib/LICENSE`, and the files and directories that the
+reference core config excludes because their names say that they list bundled components, such as
+`LICENSE-THIRD-PARTY`, `THIRD_PARTY_LICENSES.md`, `NOTICES.txt`, and every file under `third-party-licenses/`,
+`licenses-binary/`, or `3rdparty/`. Names cannot tell everything apart. A mixed file, such as a `NOTICE`, a `LICENSE` with the notices of bundled files appended, or a README with a table of
 components, holds both the project's license and bundled ones; it stays a declaring file, and all its licenses count. A
 root `licenses/` directory that holds bundled components' licenses cannot be told by its name from the
 [REUSE](https://reuse.software/spec/) `LICENSES/` directory, which holds the project's own licenses, since patterns
@@ -1717,12 +1719,18 @@ discovered file when a tool found a license or a license-like text in it, when i
 could not read it; it gives the file a role (section 10.5); and it records the file's findings, the **discovered
 findings**. The findings of a declaring file are the same in both kinds of scan.
 
-**The reference core config.** Its `declaring_files` holds `/readme`, `/readme[-_.]?*`, and `!*/`, so the root's README
-files, with any extension, are declaring files, and a directory named like one is not; then the exclusions
-`!*third[-_.]party*`, `!*thirdparty*`, `!*3rd[-_.]party*`, `!*3rdparty*`, `!*[-_.]binary`, `!*[-_.]binary[-_.]?*`, and
-`!*dependencies*`, for the names of files that list the components a project bundles or the dependencies of a binary
-distribution, such as `LICENSE-THIRD-PARTY`, `3rdparty-licenses.txt`, `LICENSE-binary`, and `NOTICE-binary`. Its
-`manifests` holds `/package.json`, `/bower.json`, `/composer.json`, `/cargo.toml`, `/pyproject.toml`, `/setup.py`,
+**The reference core config.** Its `declaring_files` holds `/readme` and `/readme[-_.]?*`, so the root's README
+files, with any extension, are declaring files; then `!/readme/` and `!/readme[-_.]?*/`, so a root directory named
+like one is not, nor is any file in it; then the exclusions `!*third[-_.]party*`, `!*thirdparty*`, `!*3rd[-_.]party*`,
+`!*3rdparty*`, `!*[-_.]binary`, `!*[-_.]binary[-_.]?*`, `!*dependencies*`, and the four forms of the word `notices`,
+`!notices`, `!notices[-_.]?*`, `!?*[-_.]notices`, and `!?*[-_.]notices[-_.]?*`. They match the names of files and
+directories that list the components a project bundles or the dependencies of a binary distribution, such as
+`LICENSE-THIRD-PARTY`, `3rdparty-licenses.txt`, `LICENSE-binary`, `NOTICE-binary`, `NOTICES.txt`,
+`third-party-licenses/`, `licenses-binary/`, and `3rdparty/`. None of them matches `licenses`, `licences`, `license`,
+or `licence`, so a root `LICENSES/` directory, as REUSE lays it out, stays a license directory of the project, though a
+directory inside it that one of them matches, such as `LICENSES/third_party/`, is excluded. The singular `notice` is
+not excluded: a root `NOTICE` is where the Apache License asks a project to keep its own notices, so it is a mixed
+file, as described above. Its `manifests` holds `/package.json`, `/bower.json`, `/composer.json`, `/cargo.toml`, `/pyproject.toml`, `/setup.py`,
 `/setup.cfg`, `/pkg-info`, `/pom.xml`, `/*.gemspec`, `/*.podspec`, `/*.podspec.json`, `/*.nuspec`, `/description`,
 `/meta.json`, `/meta.yml`, `/dist.ini`, `/opam`, `/*.opam`, `/haxelib.json`, `/conanfile.py`, and `!*/`: the root
 manifests of package managers that ScanCode parses and that state a license of their own. A manifest of any other name

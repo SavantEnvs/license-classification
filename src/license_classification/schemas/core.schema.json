@@ -5,7 +5,7 @@
   "description": "The configuration of license-classification's own core: which files of a tree are license files, which declare the project's license, and which of ScanCode Toolkit's rule labels make a match in a README a declaration.",
   "properties": {
     "declaring_files": {
-      "description": "Patterns and negated patterns, read in order as the lines of a .gitignore file at the root of the tree: the files, other than license files, that declare the project's license as a whole, such as its README. A file whose own last matching pattern is negated declares nothing, by any member.",
+      "description": "Patterns and negated patterns, read in order as the lines of a .gitignore file at the root of the tree: the files, other than license files, that declare the project's license as a whole, such as its README. A file declares nothing, by any member, when the last pattern that matches it, or the last that matches a directory on its path, is negated.",
       "items": {
         "description": "A pattern in the format of a .gitignore file, in lowercase, matched without regard to case.",
         "minLength": 1,

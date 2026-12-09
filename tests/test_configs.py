@@ -123,7 +123,7 @@ def test_validate_with_options_checks_only_those_files(tmp_path: Path, capsys: p
 def test_the_reference_configs_ship_in_canonical_form_with_their_digests() -> None:
     digests = {
         "ruleset": "c737706995f5895469803a01baef504bb4221a5c97cc64b1a82be4adc0b573c6",
-        "core": "53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d",
+        "core": "eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6",
         "roles": "f5b1340d645159702700433e1a3ca590143698ee9b6e4fa5fb9f923b4c69ace0",
         "scancode": "75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a",
         "licensee": "3243a3cc235ccb93956e6d432c985add3d2a4d38395a7bbb931165d15091ef09",

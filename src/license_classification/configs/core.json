@@ -2,14 +2,19 @@
   "declaring_files": [
     "/readme",
     "/readme[-_.]?*",
-    "!*/",
+    "!/readme/",
+    "!/readme[-_.]?*/",
     "!*third[-_.]party*",
     "!*thirdparty*",
     "!*3rd[-_.]party*",
     "!*3rdparty*",
     "!*[-_.]binary",
     "!*[-_.]binary[-_.]?*",
-    "!*dependencies*"
+    "!*dependencies*",
+    "!notices",
+    "!notices[-_.]?*",
+    "!?*[-_.]notices",
+    "!?*[-_.]notices[-_.]?*"
   ],
   "declaring_labels": [
     "text",

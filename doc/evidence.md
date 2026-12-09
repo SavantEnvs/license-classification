@@ -60,13 +60,13 @@ which are license files, described under [The configs](#the-configs).
 "producer": {
   "config": {
     "content": {
-      "declaring_files": ["/readme", "/readme[-_.]?*", "!*/", "!*third[-_.]party*", "..."],
+      "declaring_files": ["/readme", "/readme[-_.]?*", "!/readme/", "!/readme[-_.]?*/", "!*third[-_.]party*", "..."],
       "declaring_labels": ["text", "notice", "tag"],
       "license_files": ["licen[cs]e", "...", "!*/", "licenses/", "...", "!*.c", "..."],
       "manifests": ["/package.json", "...", "!*/"],
       "schema_version": 1
     },
-    "sha256": "53e64f84fc109850b61d84eb9747af66bb0e90beeac350fbcc98c37bc804a43d"
+    "sha256": "eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6"
   },
   "name": "license-classification",
   "version": "0.1.0"
@@ -174,9 +174,10 @@ concludes the license from them alone:
   manifest's own license field is read;
 - every file that one of these names, as in "see the file GNU_GPL-2.0", when ScanCode recognizes the reference.
 
-A file or directory that lists the licenses of the components a project bundles is not a declaration: neither a
-directory such as `third-party-licenses/`, nor a root file whose name says so, such as `LICENSE-THIRD-PARTY` or
-`LICENSE-binary`, which the reference core config excludes with negated patterns. A file that mixes the project's
+A file or directory that lists the licenses of the components a project bundles is not a declaration when its name
+says so: the reference core config excludes, with negated patterns, files such as `LICENSE-THIRD-PARTY`,
+`LICENSE-binary`, and `NOTICES.txt`, and every file under a directory such as `third-party-licenses/`,
+`licenses-binary/`, or `3rdparty/`, even inside the root `LICENSES/` directory. A file that mixes the project's
 license with bundled ones, such as a `NOTICE` or a README with a table of components, cannot be told apart by its name,
 so it stays a declaring file and all its licenses count. Nor can a root `licenses/` directory of bundled components be
 told from REUSE's `LICENSES/`, which holds the project's own licenses, so both declare.
