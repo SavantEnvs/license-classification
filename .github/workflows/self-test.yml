@@ -36,7 +36,7 @@ jobs:
         with:
           path: subject
           ruleset: subject/src/license_classification/configs/ruleset.json
-          roles: subject/examples/roles/conventional.json
+          core: subject/src/license_classification/configs/core.json
           evidence: configured/license-evidence.json
           determination: configured/license-determination.json
           image: license-classification:self-test
@@ -52,7 +52,9 @@ jobs:
           test -s "$DETERMINATION"
           case "$STATUS" in determined | undetermined) ;; *) exit 1 ;; esac
           echo "status=$STATUS expression=$EXPRESSION class=$CLASS"
-          test "$(jq -r .roles_file.content.name configured/license-evidence.json)" = conventional
+          test "$(jq -r .deep configured/license-evidence.json)" = false
+          test "$(jq -r .producer.config.sha256 configured/license-evidence.json)" = \
+            ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202
           for name in ruleset core roles scancode licensee; do
             docker run --rm --network none --entrypoint cat license-classification:self-test \
               "/etc/xdg/license-classification/$name.json" \

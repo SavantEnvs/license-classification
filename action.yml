@@ -25,13 +25,8 @@ inputs:
     default: ''
   core:
     description: >-
-      The path of the core config for the scan, which decides which files are license files, relative to the
-      workspace, or empty for the image's reference core config.
-    default: ''
-  roles:
-    description: >-
-      The path of the roles file for the scan, relative to the workspace, or empty for the image's reference roles
-      file, which makes every file project.
+      The path of the core config for the scan, which decides which files declare the project's license and which are
+      license files, relative to the workspace, or empty for the image's reference core config.
     default: ''
   scancode:
     description: The path of ScanCode Toolkit's config, relative to the workspace, or empty for the image's reference one.
@@ -77,7 +72,6 @@ runs:
         INPUT_REPOSITORY: ${{ inputs.repository }}
         INPUT_RULESET: ${{ inputs.ruleset }}
         INPUT_CORE: ${{ inputs.core }}
-        INPUT_ROLES: ${{ inputs.roles }}
         INPUT_SCANCODE: ${{ inputs.scancode }}
         INPUT_LICENSEE: ${{ inputs.licensee }}
         INPUT_EVIDENCE: ${{ inputs.evidence }}

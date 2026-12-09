@@ -24,14 +24,21 @@ RUN uv sync --frozen --no-dev --extra scan --no-install-project
 COPY LICENSE README.md ./
 COPY src ./src
 RUN uv sync --frozen --no-dev --extra scan --no-editable
-ENV PATH=/opt/license-classification/bin:$PATH
+# The package-index cache that ScanCode ships inside its installation fails to load, so ScanCode builds its own in
+# the directory this variable names.
+ENV PATH=/opt/license-classification/bin:$PATH \
+    SCANCODE_PACKAGE_INDEX_CACHE=/var/cache/license-classification/scancode-package-index
 COPY src/license_classification/configs/*.json /etc/xdg/license-classification/
-# ScanCode builds its license index on first use; building it here keeps every scan from paying for it.
+# ScanCode builds its license index and its package index on first use; building them here keeps every scan from
+# paying for them.
 RUN license-classification --cache-dir=/usr/share/license-classification/sources fetch \
     && license-classification validate \
     && mkdir /tmp/warm && echo 'SPDX-License-Identifier: MIT' > /tmp/warm/a.c \
-    && scancode --license --quiet --json /tmp/warm.json /tmp/warm \
-    && rm -rf /tmp/warm /tmp/warm.json
+    && echo '{"name": "warm", "version": "1.0.0", "license": "MIT"}' > /tmp/warm/package.json \
+    && scancode --license --package --quiet --json /tmp/warm.json /tmp/warm \
+    && rm -rf /tmp/warm /tmp/warm.json \
+    && test -n "$(ls -A "$SCANCODE_PACKAGE_INDEX_CACHE")" \
+    && chmod -R a+rwX /var/cache/license-classification
 
 FROM ${PYTHON_IMAGE} AS ruby-build
 RUN apt-get update \
@@ -53,11 +60,15 @@ RUN apt-get update \
 COPY --from=python-build /opt/license-classification /opt/license-classification
 COPY --from=python-build /usr/share/license-classification /usr/share/license-classification
 COPY --from=python-build /etc/xdg/license-classification /etc/xdg/license-classification
+# The action runs the image as the runner's uid, and every user can write the package-index cache, which ScanCode
+# rebuilds there when it cannot load it.
+COPY --from=python-build /var/cache/license-classification /var/cache/license-classification
 COPY --from=ruby-build /opt/licensee /opt/licensee
 # HOME points at a directory every uid can write, because the action runs the image as the runner's uid, which
 # has no home directory here, and ScanCode creates its cache under HOME.
 ENV PATH=/opt/license-classification/bin:/opt/licensee/bin:$PATH \
-    HOME=/tmp
+    HOME=/tmp \
+    SCANCODE_PACKAGE_INDEX_CACHE=/var/cache/license-classification/scancode-package-index
 # The reference ruleset's source data is licensed under terms, such as CC-BY-3.0, that require their notices to
 # travel with the data.
 COPY src/license_classification/configs/ruleset.NOTICE /usr/share/doc/license-classification/reference.NOTICE

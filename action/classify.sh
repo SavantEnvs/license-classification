@@ -41,7 +41,6 @@ config_option() {
 
 scan_options=()
 config_option scan_options core "$INPUT_CORE"
-config_option scan_options roles "$INPUT_ROLES"
 config_option scan_options scancode "$INPUT_SCANCODE"
 config_option scan_options licensee "$INPUT_LICENSEE"
 ruleset_options=()
