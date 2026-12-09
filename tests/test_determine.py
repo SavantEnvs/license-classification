@@ -234,17 +234,14 @@ class Case:
     check: Callable[[dict[str, Any]], None] | None = None
 
 
-def _first_applicable_with_dissent(result: dict[str, Any]) -> None:
+def _first_applicable(result: dict[str, Any]) -> None:
     answer = subject(result, "Foo")["answers"]["open-source"]
-    assert answer["answer"] == "yes"
-    assert answer["decided_by"] == by_source("spdx", "osi-approved")
-    assert answer["dissent"] == [{"source": "fsf", "version": "fsf-1", "value": "nonfree", "answer": "no"}]
+    assert answer == {"answer": "yes", "decided_by": by_source("spdx", "osi-approved")}
 
 
 def _unmapped_falls_through(result: dict[str, Any]) -> None:
     answer = subject(result, "Foo")["answers"]["open-source"]
     assert answer["decided_by"] == by_source("fsf", "libre")
-    assert answer["dissent"] == [{"source": "scancode", "version": "scancode-1", "value": "Public Domain", "answer": None}]
 
 
 def _not_asked(result: dict[str, Any]) -> None:
@@ -279,7 +276,6 @@ def _open_question(result: dict[str, Any]) -> None:
     assert subject(result, "LicenseRef-scancode-custom")["answers"]["open-source"] == {
         "answer": None,
         "decided_by": None,
-        "dissent": [],
     }
 
 
@@ -312,11 +308,11 @@ def _text_question(result: dict[str, Any]) -> None:
 
 
 CASES: dict[str, Case] = {
-    "first-applicable with dissent": Case(
+    "first-applicable, where a later source that disagrees has no effect": Case(
         files={"LICENSE": ("project", ["Foo"])},
         entries={("spdx", "Foo"): "osi-approved", ("fsf", "Foo"): "nonfree", ("scancode", "Foo"): "Permissive"},
         concluded=("permissive", "Foo"),
-        check=_first_applicable_with_dissent,
+        check=_first_applicable,
     ),
     "unmapped value falls through to the next source": Case(
         files={"LICENSE": ("project", ["Foo"])},
@@ -631,12 +627,11 @@ def test_exception_walks(walks: list[str], classpath: Answers, gcc: Answers) -> 
     assert _answers(result, GCC_RUNTIME) == gcc
 
 
-def test_dissent_comes_from_the_walk_that_answers() -> None:
+def test_the_answering_walk_records_the_source_that_decided() -> None:
     entries = {**WALK_ENTRIES, ("spdx", GPL_CLASSPATH): "listed", ("fsf", GPL_CLASSPATH): "libre"}
     result = run(evidence({"LICENSE": ("project", [GPL_CLASSPATH])}), ruleset(), entries)
     answer = subject(result, GPL_CLASSPATH)["answers"]["open-source"]
-    assert (answer["answer"], answer["walk"], answer["decided_by"]) == ("yes", "pair", by_source("fsf", "libre"))
-    assert answer["dissent"] == [{"source": "scancode", "version": "scancode-1", "value": "Copyleft Limited", "answer": None}]
+    assert answer == {"answer": "yes", "walk": "pair", "decided_by": by_source("fsf", "libre")}
 
 
 ON_PAIR = default({"license": GPL_CLASSPATH}, "open-source", "no", id="on-pair")

@@ -219,6 +219,7 @@ DETERMINATION_INVALID: dict[str, Mutation] = {
     ),
     "determined without a class": _set("concluded/class", None),
     "undetermined with no open items": _set("status", "undetermined"),
+    "answer with dissent": _set("licenses/0/answers/copyleft/dissent", []),
     "answer without its decider": _set("licenses/0/answers/copyleft/decided_by", None),
     "open answer with a decider": _set("licenses/0/answers/copyleft/answer", None),
     "open answer with a walk": lambda d: d["licenses"][0]["answers"]["copyleft"].update(
@@ -258,7 +259,7 @@ def test_undetermined_example_is_valid() -> None:
     document = helpers.determination()
     document["status"] = "undetermined"
     document["concluded"] = {"class": None, "expression": None}
-    document["licenses"][0]["answers"]["copyleft"] = {"answer": None, "decided_by": None, "dissent": []}
+    document["licenses"][0]["answers"]["copyleft"] = {"answer": None, "decided_by": None}
     document["open_items"] = [
         {
             "kind": "text",

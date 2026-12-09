@@ -90,9 +90,9 @@ maps every value. A value that the map does not list gives no answer.
 
 The walk is the first-applicable algorithm of XACML 3.0. For each license, the sources are consulted in order. A
 source that has no entry for the license is not applicable, and the walk moves on. A source whose value the map does
-not list gives no answer, and the walk also moves on. The first source whose value the map lists decides the answer.
-Every later source that has an entry is still consulted, and each one whose answer differs from the decided one,
-including one whose value is unmapped, is recorded as dissent. Dissent never changes the answer.
+not list gives no answer, and the walk also moves on. The first source whose value the map lists decides the answer,
+and the later sources are not consulted. To compare what different orders give, determine the same evidence under
+rulesets that differ in the order.
 
 When no source answers, a default for the license and question answers instead. When no default answers either, the
 question stays open, and the determination asks it, phrased with the `prompt`.

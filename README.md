@@ -286,10 +286,10 @@ answers where no authority answers. This is the reference ruleset's question abo
 
 A determination records the ruleset by name, version, and SHA-256 digest, and the evidence by digest and snapshot, so
 it says exactly which inputs produced it. For each license found in the counted roles, it records the answer to each
-question, the source and source version that decided it, the source's own value and the mapping entry used, and the
-dissent of later sources. It lists the paths in each role, with where each path's role came from. Finally, it gives
-the status, the concluded license, and the open items. The example, the determination of cJSON, is trimmed: it leaves
-out the required members `schema_version`, `evidence`, and `roles`.
+question, the source and source version that decided it, and the source's own value and the mapping entry used. It
+lists the paths in each role, with where each path's role came from. Finally, it gives the status, the concluded
+license, and the open items. The example, the determination of cJSON, is trimmed: it leaves out the required members
+`schema_version`, `evidence`, and `roles`.
 
 ```json
 {
@@ -299,13 +299,11 @@ out the required members `schema_version`, `evidence`, and `roles`.
       "answers": {
         "copyleft": {
           "answer": "none",
-          "decided_by": {"kind": "source", "map_key": "*", "source": "blue-oak-permissive", "value": "Silver", "version": "16"},
-          "dissent": []
+          "decided_by": {"kind": "source", "map_key": "*", "source": "blue-oak-permissive", "value": "Silver", "version": "16"}
         },
         "open-source": {
           "answer": "yes",
-          "decided_by": {"kind": "source", "map_key": "osi-approved", "source": "spdx", "value": "osi-approved", "version": "3.29.0"},
-          "dissent": []
+          "decided_by": {"kind": "source", "map_key": "osi-approved", "source": "spdx", "value": "osi-approved", "version": "3.29.0"}
         }
       },
       "class": "permissive",
@@ -321,8 +319,8 @@ out the required members `schema_version`, `evidence`, and `roles`.
 
 The terms follow SPDX 3.0. The license a project states about itself is its **declared** license, which a reader
 records in the evidence. The license a ruleset concludes for the snapshot is its **concluded** license.
-[doc/determination.md](doc/determination.md) describes every field, with an example that shows dissent, a license
-exception, and an `OR` expression.
+[doc/determination.md](doc/determination.md) describes every field, with an example that shows a source passed over, a
+license exception, and an `OR` expression.
 
 ## Roles
 
@@ -440,9 +438,9 @@ recommendation, and it is not legal advice. Customers bring their own rulesets, 
 translate from their contracts, and those rulesets are not kept in this repository.
 
 It asks up to three questions of each license. For each question, the sources answer in the order listed. The first
-source that has an entry for the license, with a value the ruleset maps, decides, and the later sources are recorded
-as dissent. A source with no entry for a license does not apply to it, so the walk moves on to the next source. A
-value the ruleset does not map is not an answer either, so the walk moves on in that case too.
+source that has an entry for the license, with a value the ruleset maps, decides, and the later sources are not
+consulted. A source with no entry for a license does not apply to it, so the walk moves on to the next source. A value
+the ruleset does not map is not an answer either, so the walk moves on in that case too.
 
 **Is the license open source?** The answers are `yes` and `no`.
 

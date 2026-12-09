@@ -33,7 +33,7 @@
         },
         "combining": {
           "const": "first-applicable",
-          "description": "first-applicable: the first source in the order whose value is mapped decides, and later sources are only recorded as dissent. A source with no entry for the license is not-applicable and the walk moves on, as it does for a value the map does not list. Combining algorithms are named after XACML's where one fits."
+          "description": "first-applicable: the first source in the order whose value is mapped decides, and later sources are not consulted. A source with no entry for the license is not-applicable and the walk moves on, as it does for a value the map does not list. Combining algorithms are named after XACML's where one fits."
         },
         "order": {
           "description": "The sources in the order they are consulted.",

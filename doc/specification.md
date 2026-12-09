@@ -579,16 +579,9 @@ A(q, ℓ)  =  FA(order(q), λt. src(t, ℓ))
 
 and `version` is the version of the source `src(t)` in the ruleset. In words: the steps are taken in order, a step
 whose source has no entry for `ℓ` or whose value is unmapped is skipped, and the first step that maps its value decides.
-
-When `A(q, ℓ)` is decided by the step `tⱼ` with answer `a`, the **dissent** is the sequence of the later steps, in
-order, whose sources have an entry for `ℓ` and whose answer differs from `a`, including those whose value is unmapped,
-whose answer is then `⊥`:
-
-```
-dissent(q, ℓ)  =  ⟨ (src(tᵢ), version, v, a') | i > j, L_src(tᵢ)(ℓ) = v ≠ ⊥, a' = m_tᵢ(v) or ⊥, a' ≠ a ⟩
-```
-
-Dissent never changes the answer. A source that appears in two steps of one order is consulted at each.
+Later steps are neither consulted nor recorded. To see the answer that another order gives, compute the determination
+under a ruleset with that order (section 8.3). A source may appear in more than one step of an order, and each of its
+steps is taken in turn.
 
 ### 6.7 Walks and defaults
 
@@ -625,8 +618,7 @@ ans(q, x)  =  (A(q, σ₁) ▷ D(q, σ₁)) ▷ (A(q, σ₂) ▷ D(q, σ₂)) �
 
 where `A(q, σ)` for a license or pair subject `σ` means `A(q, ℓ)` for its license `ℓ`. A walk **answers** when its
 authority walk or its default is not `⊥`; otherwise it is not applicable, and the next walk runs. The **answering walk**
-is the label `wᵢ` of the first walk that answers. The dissent recorded with the answer is `dissent(q, ℓᵢ)` of that walk
-when its authorities decided, and `⟨⟩` when its default did. Sources of other walks are never dissent.
+is the label `wᵢ` of the first walk that answers.
 
 For the reference ruleset, `walks = ⟨pair, base⟩`, so a question about `X WITH Y` is answered by the sources' entries
 for the pair, then a default on the pair, then the entries for `X`, then a default on `X`:
@@ -801,14 +793,12 @@ A **subject result** for a subject `x` is an object with these members:
 - `answers`: an object with a member for each question `q` that is asked for `x` (section 6.8), whose value is an
   answer record.
 
-An **answer record** is `{"answer": null, "decided_by": null, "dissent": []}` when `ans(q, x) = ⊥`. Otherwise it has:
+An **answer record** is `{"answer": null, "decided_by": null}` when `ans(q, x) = ⊥`. Otherwise it has:
 
 - `answer`: the answer;
 - `decided_by`: for a source, `{"kind": "source", "source", "version", "value", "map_key"}`, with the step's source
   name, the source's version, the value it gave, and the map key used, which is the value itself or `*`; for a
   default, `{"kind": "default", "default", "reference"}`, with the default's id and reference;
-- `dissent`: the dissent of section 6.7, each element `{"source", "version", "value", "answer"}`, where `answer` is
-  null for an unmapped value;
 - `walk`: the label of the answering walk, `pair` or `base`, only when `x` is a pair. The member is absent for a
   plain license, for a text, and for an open answer.
 
@@ -828,7 +818,6 @@ gives:
 | --- | --- |
 | `licenses` | by (kind, name), so licenses before texts, then by code point |
 | `paths` of a subject result and of an open item | by code point |
-| `dissent` | the order of the steps in the question's `order` |
 | `open_items` | by (kind, subject, topic, question), by code point |
 
 ### 7.3 The canonical form
@@ -992,10 +981,9 @@ The source values for `MIT` are: `spdx` `osi-approved`, `fsf-api` `libre`, `fedo
 `MIT` is a plain license, so its chain is `⟨(–, license MIT)⟩`, and each question is `A(q, MIT) ▷ D(q, license MIT)`.
 
 - `open-source` has no gate. The first step, `spdx`, maps `osi-approved` to `yes`, which decides. The later sources
-  map `libre`, `allowed`, and `Permissive` to `yes` as well, so the dissent is empty. The state is `val(yes)`.
+  are not consulted. The state is `val(yes)`.
 - `copyleft` has the gate `open-source ∈ {yes}`, which holds. `blue-oak-copyleft` has no entry, and
-  `blue-oak-permissive` maps `Silver` by its wildcard to `none`, so the map key is `*`. `osadl` maps `No` to `none`,
-  and `scancode` maps `Permissive` to `none`, so there is no dissent.
+  `blue-oak-permissive` maps `Silver` by its wildcard to `none`, so the map key is `*`, and it decides.
 - `kind` has the gate `open-source ∈ {no}`, which fails, so its state is `skip`, and it is not listed.
 
 The class rules are tried in order. `non-open-source` fails on `open-source`, the four copyleft rules fail on
@@ -1006,13 +994,11 @@ The tool gives:
 "answers": {
   "copyleft": {
     "answer": "none",
-    "decided_by": {"kind": "source", "map_key": "*", "source": "blue-oak-permissive", "value": "Silver", "version": "16"},
-    "dissent": []
+    "decided_by": {"kind": "source", "map_key": "*", "source": "blue-oak-permissive", "value": "Silver", "version": "16"}
   },
   "open-source": {
     "answer": "yes",
-    "decided_by": {"kind": "source", "map_key": "osi-approved", "source": "spdx", "value": "osi-approved", "version": "3.29.0"},
-    "dissent": []
+    "decided_by": {"kind": "source", "map_key": "osi-approved", "source": "spdx", "value": "osi-approved", "version": "3.29.0"}
   }
 },
 "class": "permissive"
@@ -1023,29 +1009,23 @@ The tool gives:
 The copyleft values for `EPL-1.0` are: `blue-oak-copyleft` `weak`, `blue-oak-permissive` ⊥, `osadl` `Yes`, and
 `scancode` `Copyleft Limited`. Its `open-source` answer is `yes`, from `spdx`.
 
-Under the reference ruleset, `blue-oak-copyleft` is the first step, and it maps `weak` to `weak`. `osadl` maps `Yes` to
-`strong`, which differs, so it is dissent. `scancode` maps `Copyleft Limited` to `weak`, which agrees. The class is
-`weak`:
+Under the reference ruleset, `blue-oak-copyleft` is the first step, and it maps `weak` to `weak`, which decides. The
+class is `weak`:
 
 ```json
 "copyleft": {
   "answer": "weak",
-  "decided_by": {"kind": "source", "map_key": "weak", "source": "blue-oak-copyleft", "value": "weak", "version": "11"},
-  "dissent": [{"answer": "strong", "source": "osadl", "value": "Yes", "version": "2026-10-22T15:26:00+0000"}]
+  "decided_by": {"kind": "source", "map_key": "weak", "source": "blue-oak-copyleft", "value": "weak", "version": "11"}
 }
 ```
 
 A second ruleset, `osadl-first`, is the reference ruleset with `osadl` moved to the front of the copyleft order. Now
-`osadl` decides `strong`, and both `blue-oak-copyleft` and `scancode` dissent with `weak`. The class is `strong`:
+`osadl` maps `Yes` to `strong`, which decides. The class is `strong`:
 
 ```json
 "copyleft": {
   "answer": "strong",
-  "decided_by": {"kind": "source", "map_key": "Yes", "source": "osadl", "value": "Yes", "version": "2026-10-22T15:26:00+0000"},
-  "dissent": [
-    {"answer": "weak", "source": "blue-oak-copyleft", "value": "weak", "version": "11"},
-    {"answer": "weak", "source": "scancode", "value": "Copyleft Limited", "version": "33.0.0"}
-  ]
+  "decided_by": {"kind": "source", "map_key": "Yes", "source": "osadl", "value": "Yes", "version": "2026-10-22T15:26:00+0000"}
 }
 ```
 
@@ -1080,8 +1060,7 @@ The reference ruleset has `walks = ⟨pair, base⟩`, so the chain is `⟨(pair,
 - `open-source`: in the pair walk, `spdx` and `fsf-api` have no entry, and `fedora` maps `allowed` to `yes`. The pair
   walk answers, so the base walk does not run.
 - `copyleft`: in the pair walk, `blue-oak-copyleft` and `blue-oak-permissive` have no entry, and `osadl` maps
-  `Yes (restricted)` to `weak`. The base walk, where `blue-oak-copyleft` would give `strong`, does not run, and its
-  sources are not dissent.
+  `Yes (restricted)` to `weak`. The base walk, where `blue-oak-copyleft` would give `strong`, does not run.
 
 The class is `weak`, and both answers record `"walk": "pair"`:
 
@@ -1089,7 +1068,6 @@ The class is `weak`, and both answers record `"walk": "pair"`:
 "copyleft": {
   "answer": "weak",
   "decided_by": {"kind": "source", "map_key": "Yes (restricted)", "source": "osadl", "value": "Yes (restricted)", "version": "2026-10-22T15:26:00+0000"},
-  "dissent": [],
   "walk": "pair"
 }
 ```
@@ -1101,14 +1079,13 @@ For the pair `Q = GPL-2.0-or-later WITH Classpath-exception-2.0`, only `fedora` 
 
 Under the reference ruleset, `open-source` is answered `yes` by `fedora` in the pair walk. For `copyleft`, no step of
 the copyleft order has an entry for `Q`, since `fedora` is not in that order, and the reference ruleset has no default,
-so the pair walk is not applicable. The base walk asks about `GPL-2.0-or-later`: `blue-oak-copyleft` decides `strong`,
-and `osadl` and `scancode` agree. The class is `strong`:
+so the pair walk is not applicable. The base walk asks about `GPL-2.0-or-later`, and `blue-oak-copyleft` decides
+`strong`. The class is `strong`:
 
 ```json
 "copyleft": {
   "answer": "strong",
   "decided_by": {"kind": "source", "map_key": "strong", "source": "blue-oak-copyleft", "value": "strong", "version": "11"},
-  "dissent": [],
   "walk": "base"
 }
 ```
@@ -1135,7 +1112,6 @@ second is the default, so the answer is `weak`, decided by the default in the pa
 "copyleft": {
   "answer": "weak",
   "decided_by": {"default": "classpath-weak", "kind": "default", "reference": "example"},
-  "dissent": [],
   "walk": "pair"
 }
 ```

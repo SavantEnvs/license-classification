@@ -93,40 +93,19 @@ def decision_from_json(data: Mapping[str, Any]) -> Decision:
 
 
 @dataclass(frozen=True)
-class Dissent:
-    """A later source whose answer differs from the decided one; its answer is None when its value is unmapped."""
-
-    source: str
-    version: str
-    value: str
-    answer: str | None
-
-    def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {"source": self.source, "version": self.version, "value": self.value, "answer": self.answer}
-
-    @classmethod
-    def from_json(cls, data: Mapping[str, Any]) -> "Dissent":
-        """Build from a schema-valid JSON form."""
-        return cls(source=data["source"], version=data["version"], value=data["value"], answer=data["answer"])
-
-
-@dataclass(frozen=True)
 class Answer:
     """The answer to one question for one subject; answer and decided_by are both None when it is open. For a license
     with an exception, walk names the walk that produced the answer: 'pair' or 'base'."""
 
     answer: str | None
     decided_by: Decision | None
-    dissent: tuple[Dissent, ...]
     walk: Walk | None = None
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, with dissent in the authority's order."""
+        """Return the JSON form."""
         data: dict[str, Any] = {
             "answer": self.answer,
             "decided_by": None if self.decided_by is None else self.decided_by.to_json(),
-            "dissent": [d.to_json() for d in self.dissent],
         }
         if self.walk is not None:
             data["walk"] = self.walk
@@ -139,7 +118,6 @@ class Answer:
         return cls(
             answer=data["answer"],
             decided_by=None if decided_by is None else decision_from_json(decided_by),
-            dissent=tuple(Dissent.from_json(d) for d in data["dissent"]),
             walk=data.get("walk"),
         )
 

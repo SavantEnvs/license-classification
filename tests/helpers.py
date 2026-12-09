@@ -206,7 +206,6 @@ def determination() -> dict[str, Any]:
                             "value": "osi-approved",
                             "map_key": "osi-approved",
                         },
-                        "dissent": [],
                     },
                     "copyleft": {
                         "answer": "none",
@@ -217,7 +216,6 @@ def determination() -> dict[str, Any]:
                             "value": "Permissive",
                             "map_key": "Permissive",
                         },
-                        "dissent": [],
                     },
                 },
                 "class": "permissive",

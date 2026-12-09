@@ -31,11 +31,9 @@ Each answer records:
 - `answer`, the answer, or `null` when the question is open;
 - `decided_by`, which is either a source, with its name, its `version`, the `value` it gives, and the `map_key` that
   mapped that value (the value itself, or `*`), or a default, with its id and `reference`;
-- `dissent`, each later source in the authority's order whose answer differs from the decided one, with its version,
-  its value, and its answer, which is `null` when the ruleset does not map that value.
 - `walk`, only for a license with an exception, `X WITH Y`, and only when the question is answered: `pair` when the
   answer came from asking about `X WITH Y` itself, or from a default on it, and `base` when it came from asking about
-  `X`, or from a default on `X`. Dissent comes only from the sources of that walk.
+  `X`, or from a default on `X`.
 
 A question that its `ask_when` condition rules out is not listed. A question that is listed with a `null` answer but
 named by no open item did not affect the class.
@@ -45,7 +43,7 @@ under the reference ruleset, which asks the sources about a license together wit
 base license only when no source answers for the pair. The first shows such a pair. Fedora allows `GPL-2.0-only WITH
 Classpath-exception-2.0` and OSADL lists it as `Yes (restricted)`, so both questions are answered by the `pair` walk,
 and the pair is weak copyleft. The Blue Oak Council lists `GPL-2.0-only` as strong copyleft, but the `base` walk that
-would ask it is never taken, so it appears neither as the answer nor as dissent:
+would ask it is never taken, so it does not appear:
 
 ```json
 {
@@ -53,13 +51,11 @@ would ask it is never taken, so it appears neither as the answer nor as dissent:
     "copyleft": {
       "answer": "weak",
       "decided_by": {"kind": "source", "map_key": "Yes (restricted)", "source": "osadl", "value": "Yes (restricted)", "version": "2026-10-22T15:26:00+0000"},
-      "dissent": [],
       "walk": "pair"
     },
     "open-source": {
       "answer": "yes",
       "decided_by": {"kind": "source", "map_key": "allowed", "source": "fedora", "value": "allowed", "version": "1.76"},
-      "dissent": [],
       "walk": "pair"
     }
   },
@@ -79,13 +75,11 @@ open-source question is still answered by the `pair` walk:
     "copyleft": {
       "answer": "strong",
       "decided_by": {"kind": "source", "map_key": "strong", "source": "blue-oak-copyleft", "value": "strong", "version": "11"},
-      "dissent": [],
       "walk": "base"
     },
     "open-source": {
       "answer": "yes",
       "decided_by": {"kind": "source", "map_key": "allowed", "source": "fedora", "value": "allowed", "version": "1.76"},
-      "dissent": [],
       "walk": "pair"
     }
   },
@@ -95,22 +89,19 @@ open-source question is still answered by the `pair` walk:
 }
 ```
 
-The next example shows the order moving past a source, and dissent. The SPDX License List lists `CC0-1.0` but does not
-mark it as OSI-approved, which the reference ruleset does not map, so the FSF decides. Fedora allows CC0-1.0 only for
-content, which the ruleset does not map either, so Fedora appears as dissent with a `null` answer:
+The next example shows the order moving past a source. The SPDX License List lists `CC0-1.0` but does not mark it as
+OSI-approved, which the reference ruleset does not map, so the walk moves on, and the FSF decides:
 
 ```json
 {
   "answers": {
     "copyleft": {
       "answer": "none",
-      "decided_by": {"kind": "source", "map_key": "*", "source": "blue-oak-permissive", "value": "Bronze", "version": "16"},
-      "dissent": [{"answer": "public-domain", "source": "scancode", "value": "Public Domain", "version": "33.0.0"}]
+      "decided_by": {"kind": "source", "map_key": "*", "source": "blue-oak-permissive", "value": "Bronze", "version": "16"}
     },
     "open-source": {
       "answer": "yes",
-      "decided_by": {"kind": "source", "map_key": "libre", "source": "fsf-api", "value": "libre", "version": "21306f84f7f9e6d1ffbb5934b0d3807015112adf"},
-      "dissent": [{"answer": null, "source": "fedora", "value": "allowed-content", "version": "1.76"}]
+      "decided_by": {"kind": "source", "map_key": "libre", "source": "fsf-api", "value": "libre", "version": "21306f84f7f9e6d1ffbb5934b0d3807015112adf"}
     }
   },
   "class": "permissive",
@@ -126,13 +117,11 @@ A license that is not open source is asked what kind of license it is instead of
   "answers": {
     "kind": {
       "answer": "non-commercial",
-      "decided_by": {"kind": "source", "map_key": "Non-Commercial", "source": "scancode", "value": "Non-Commercial", "version": "33.0.0"},
-      "dissent": []
+      "decided_by": {"kind": "source", "map_key": "Non-Commercial", "source": "scancode", "value": "Non-Commercial", "version": "33.0.0"}
     },
     "open-source": {
       "answer": "no",
-      "decided_by": {"kind": "source", "map_key": "non-free", "source": "fsf-api", "value": "non-free", "version": "21306f84f7f9e6d1ffbb5934b0d3807015112adf"},
-      "dissent": []
+      "decided_by": {"kind": "source", "map_key": "non-free", "source": "fsf-api", "value": "non-free", "version": "21306f84f7f9e6d1ffbb5934b0d3807015112adf"}
     }
   },
   "class": "non-open-source",

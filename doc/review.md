@@ -227,13 +227,11 @@ defaults that answered it:
   "answers": {
     "kind": {
       "answer": "unstated",
-      "decided_by": {"default": "harbor-terms-kind", "kind": "default", "reference": "Acme open-source policy, section 4.2"},
-      "dissent": []
+      "decided_by": {"default": "harbor-terms-kind", "kind": "default", "reference": "Acme open-source policy, section 4.2"}
     },
     "open-source": {
       "answer": "no",
-      "decided_by": {"default": "harbor-terms-open-source", "kind": "default", "reference": "Acme open-source policy, section 4.2"},
-      "dissent": []
+      "decided_by": {"default": "harbor-terms-open-source", "kind": "default", "reference": "Acme open-source policy, section 4.2"}
     }
   },
   "class": "non-open-source",

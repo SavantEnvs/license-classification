@@ -229,41 +229,32 @@ class _Classifier:
         if gate is not None:
             return gate
         decided: _Decided | None = None
-        dissent: tuple[dt.Dissent, ...] = ()
         for walk in self.subject.walks:
             if walk.asked is not None:
-                decided, dissent = self._authorities(authority, walk.walk, walk.asked)
+                decided = self._authorities(authority, walk.walk, walk.asked)
             if decided is None:
                 decided = self._default(question, walk)
             if decided is not None:
                 break
         if decided is None:
-            self.answers[question] = dt.Answer(None, None, ())
+            self.answers[question] = dt.Answer(None, None)
             prompt = authority.prompt.replace("{subject}", self.subject.description)
             key = self.items.add(dt.OpenItem(self.subject.kind, self.subject.name, question, self.paths, prompt))
             return _Unknown(frozenset({key}))
-        self.answers[question] = dt.Answer(decided[0], decided[1], dissent, decided[2])
+        self.answers[question] = dt.Answer(decided[0], decided[1], decided[2])
         return _Known(decided[0])
 
-    def _authorities(
-        self, authority: rs.Authority, walk: rs.Walk | None, asked: str
-    ) -> tuple[_Decided | None, tuple[dt.Dissent, ...]]:
-        """Return the first-applicable answer of an authority's sources about a license, and the dissent from it."""
-        decided: _Decided | None = None
-        dissent: list[dt.Dissent] = []
+    def _authorities(self, authority: rs.Authority, walk: rs.Walk | None, asked: str) -> _Decided | None:
+        """Return the first-applicable answer of an authority's sources about a license."""
         for step in authority.order:
             value = self.index.lookup(step.source, asked)
             if value is None:
                 continue
-            version = self.ruleset.sources[step.source].version
             mapped = step.answer(value)
-            answer = None if mapped is None else mapped[1]
-            if decided is None:
-                if mapped is not None:
-                    decided = (mapped[1], dt.SourceDecision(step.source, version, value, mapped[0]), walk)
-            elif answer != decided[0]:
-                dissent.append(dt.Dissent(step.source, version, value, answer))
-        return decided, tuple(dissent)
+            if mapped is not None:
+                version = self.ruleset.sources[step.source].version
+                return (mapped[1], dt.SourceDecision(step.source, version, value, mapped[0]), walk)
+        return None
 
     def _default(self, question: str, walk: _Walk) -> _Decided | None:
         for default in self.ruleset.defaults:
