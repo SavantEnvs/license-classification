@@ -940,14 +940,25 @@ readable and its only detection is `Classpath-exception-2.0`, it raises the no-l
 The paths of the no-license item are those of every counted file, whether or not it has a detection. In both examples
 above they are the path of the one counted file, and when no file is counted they are the empty set.
 
-No default settles a no-license item, and a reading settles it only when a counted file is unread, through a
-declared reading of that file. Otherwise it is settled by a new scan: of a snapshot that declares a license, or under
-a core config that makes the file that does declare it a declaring file (section 10.3).
+No default settles a no-license item. A reading settles it by leaving a counted file with a license or a text after
+dropping, and readings can do so exactly when some declaring file is unread or has a counted detection (section 6.3).
+A declared reading of a counted file does it when the reading applies and its expression names a license that is not a
+bare exception. A role reading does it when it gives a role whose
+treatment is `count` to a declaring file that has such a license or text. A declaring file whose role is not counted
+and whose only detections are bare exceptions needs both kinds of reading. In the first example above, a declared
+reading with the expression `MIT` that cites the unread file applies, so it settles both the file item and the
+no-license item. In the second, a declared reading that cites the file with the expression `Classpath-exception-2.0
+AND MIT` applies, since it names the detected exception, and the project concludes `MIT`.
+
+When every declaring file is readable and has no counted detection, no declared reading has a candidate to apply
+(section 6.3) and no role reading adds a license, so only a new scan settles the item: a scan of a snapshot that
+declares a license, or one under a core config that makes the file that does declare it a declaring file (section
+10.3).
 
 ### 6.12 Open items
 
 An open item is a question that a reading or a default can answer; a role item is answered only by a role reading,
-and a no-license item mostly by a new scan (section 6.11).
+and a no-license item only by a reading or by a new scan (section 6.11).
 Its **key** is the triple (kind, subject, topic), and it carries a set of paths and a question in words. These are the
 five kinds of item:
 

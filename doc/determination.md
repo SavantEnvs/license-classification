@@ -215,11 +215,15 @@ The items arise in these ways:
   reading raises such an item.
 - A counted declaring file that a tool could not read, with the kind `file`, which a declared reading citing the file
   settles.
-- A project that declares no license, with the subject `NONE` and the topic `license`: no counted declaring file has a
-  counted detection, as when a README only mentions a license. A license found elsewhere in the tree does not fill the
-  gap. Neither a default nor, unless a declaring file was unread, a reading can settle it, so `review` lists it among
-  the items only a new scan can settle: a scan of a snapshot that declares a license, or one under a core config that
-  makes the file that declares it a declaring file.
+- A project that declares no license, with the subject `NONE` and the topic `license`: the counted declaring files
+  hold no license and no unknown text once the exceptions found on their own are left out. This happens when no
+  declaring file is counted, when no counted declaring file has a counted detection, as when a README only mentions a
+  license, or when every license detected in them is an exception on its own, such as `Classpath-exception-2.0`. A
+  license found elsewhere in the tree does not fill the gap. No default settles it. A reading can, when some declaring
+  file is unread or has a counted detection: a declared reading that cites a counted file and names every license
+  detected there and a license besides an exception, or a role reading that makes a declaring file with a license
+  count. When every declaring file is readable and has no counted detection, only a new scan settles it: a scan of a
+  snapshot that declares a license, or one under a core config that makes the file that declares it a declaring file.
 
-`review` lists the open items of the determination under the configured ruleset, split into those a reading can
-settle, those only the ruleset's owner can settle, and those only a new scan can settle.
+`review` lists the open items of the determination under the configured ruleset in three groups: those a reading can
+settle, those only the ruleset's owner can settle, and the item of a project that declares no license.
