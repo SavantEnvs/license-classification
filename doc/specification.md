@@ -1,7 +1,8 @@
 # Specification of a determination
 
-This document specifies how a determination is computed from license evidence and a ruleset, how a scan gives files
-their roles, and where each component of the tool finds its configuration. It is normative. The Python package in
+This document specifies how a determination is computed from license evidence and a ruleset, how a scan decides
+which files are license files and gives files their roles, and where each component of the tool finds its
+configuration. It is normative. The Python package in
 `src/license_classification/` is its reference implementation, and an independent implementation that follows this
 document produces the same determination, byte for byte.
 
@@ -20,7 +21,7 @@ document does not repeat what each field means. It states what an implementation
 7. [Output](#7-output)
 8. [Properties](#8-properties)
 9. [Worked examples](#9-worked-examples)
-10. [Roles from locations](#10-roles-from-locations)
+10. [License files and roles](#10-license-files-and-roles)
 11. [Configuration](#11-configuration)
 12. [Appendix: the reference ruleset](#appendix-the-reference-ruleset)
 
@@ -35,7 +36,8 @@ This document specifies five things:
 - the **validity** of an evidence document and of a ruleset, which decides whether a determination is computed at all;
 - the **determination function** `Det(E, R)`, which maps valid evidence `E` and a valid ruleset `R` to a determination;
 - the **canonical form**, which turns a determination into bytes, and the **digests** that identify the inputs;
-- the **roles file** and the **role assignment** by which `scan` gives each file a role from its location (section 10);
+- the **license-file test**, by which `scan` decides which files are license files, the **roles file**, and the
+  **role assignment** by which `scan` gives each file a role from its location (section 10);
 - the **configuration** of each component: which file each component reads, where it is found, and how the file used
   is recorded (section 11).
 
@@ -58,9 +60,10 @@ An implementation conforms to this specification when all of the following hold:
 2. It computes no determination when the data of a ruleset's source is missing, does not match its pinned digest, or
    gives a value outside the source's vocabulary (section 4).
 3. For every valid `E` and `R` whose source data is available, the bytes it writes are `canon(Det(E, R))`, as defined in
-   sections 6 and 7, where the location of the ruleset file is the one section 11.2 resolves.
-4. Its `scan` gives every file the role that section 10 gives it under the roles file in use, and it records the
-   configuration files it read in the evidence, as section 11.4 says.
+   sections 6 and 7.
+4. Its `scan` takes as license files exactly the files that section 10.2 calls license files under the core config in
+   use, gives every file the role that section 10 gives it under the roles file in use, and records the configuration
+   files it read in the evidence, as section 11.4 says.
 5. It resolves every configuration file and the source data as section 11 says, and it computes no evidence and no
    determination under a configuration file that is not valid.
 
@@ -78,8 +81,9 @@ status 2, and it exits with status 0 after writing a determination, whether that
 So a ruleset with an ill-typed default on an exception identifier exits with status 2 when its source data is missing,
 and with status 1 when the data is available.
 
-A ruleset file that cannot be read fails at the first of these steps. A roles file or a scanner's configuration file
-(section 11) that cannot be read or is not valid makes `scan` exit with status 1 before it runs any tool.
+A ruleset file that cannot be read fails at the first of these steps. A core config, a roles file, or a scanner's
+configuration file (section 11) that cannot be read or is not valid makes `scan` exit with status 1 before it runs any
+tool.
 
 Where this document and the reference implementation disagree, the disagreement is a defect in one of them, and it is
 resolved by changing one of them.
@@ -221,10 +225,12 @@ evidence document `E` has:
   file of the tree under its own path, never a symbolic link, and it records an error when a tool failed on that one
   file, such as ScanCode on a malformed PDF; an error of the scan as a whole writes no evidence
   ([evidence.md](evidence.md#the-files));
-- a producer `E.producer`, with a name and a version: the program that wrote the evidence by running the scanning
-  tools and turning their output into files and findings. `scan` records itself, `license-classification`, with the
-  version of its package. The producer has no effect on section 6. It records which code wrote the evidence, so that
-  evidence written before a change to the scanner can be found and scanned again;
+- a producer `E.producer`, with a name, a version, and the **config record** of its core config (section 11.4): the
+  program that wrote the evidence by running the scanning tools and turning their output into files and findings.
+  `scan` records itself, `license-classification`, with the version of its package and the core config that decided
+  which files are license files (section 10.2). The producer has no effect on section 6. It records which code wrote
+  the evidence, and with which core config, so that evidence written before a change to either can be found and
+  scanned again;
 - a nonempty set of tools `E.tools`, the scanning tools that ran, each with a name, a version, and the **config record**
   of the configuration file it ran with (section 11.4). A tool that is not in `E.tools` did not run, so the absence of
   its findings says nothing about the files;
@@ -251,9 +257,10 @@ These schema rules are easy to miss:
   of another kind: a note with a `path`, or a role reading with a `scope`, is invalid.
 - `producer` and `tools` are required, and `tools` has at least one item: every file of the evidence is one that a
   scanning tool found license-relevant, so evidence that no tool produced has nothing to record.
-- `roles_file` is required, and so is the `config` of every tool. A config record has exactly the members `path`,
-  `origin`, `sha256`, and `content` (section 11.4). The `content` of `roles_file` conforms to `roles.schema.json`;
-  the `content` of a tool's config is any JSON object, because each scanning tool defines its own configuration.
+- `roles_file` is required, and so are the `config` of the producer and the `config` of every tool. A config record
+  has exactly the members `sha256` and `content` (section 11.4). The `content` of the producer's config conforms to
+  `core.schema.json` and the `content` of `roles_file` to `roles.schema.json`; the `content` of a tool's config is any
+  JSON object, because each scanning tool defines its own configuration.
 - A file's `errors`, when present, has at least one item, so a file that no tool failed to read leaves the member
   out.
 - A detection's `license_flags`, when present, has at least one item and no flag twice.
@@ -277,8 +284,9 @@ The conditions that the schema cannot express are these:
 6. No two readings have the same id, and every id that a reading supersedes is the id of an earlier reading whose date
    is not later than its own. In particular, a reading that supersedes itself makes the evidence invalid, since a
    reading is not earlier than itself.
-7. The `sha256` of every config record is `sha256(canon(content))` (section 7.4), and the `content` of `roles_file`
-   is a valid roles file (section 10.2).
+7. The `sha256` of every config record is `sha256(canon(content))` (section 7.4), the `content` of the producer's
+   config is a valid core config (section 10.2), and the `content` of `roles_file` is a valid roles file (section
+   10.3).
 
 Nothing else about readings is a condition of validity. Evidence is valid when a reading cites a path that no file
 has, when a reading's path or scope covers no file, or when two readings supersede the same reading. `review
@@ -329,9 +337,10 @@ The reference ruleset counts `project`, `vendored`, and `assets`, ignores `test`
 `optional`, and gives `unclear` the treatment `undetermined`. What that means for a project depends on the roles file
 used by the scan. Under the reference roles file, which has no rules, every file is `project`, so the concluded
 license covers every license found anywhere in the tree, its class is the most restrictive among them, and no role
-ever leaves the determination undetermined. Under the conventional roles file, tests and build scripts drop out of
-the concluded license, and a directory inside the project's code that holds its own license file makes its files
-`unclear`, so the determination stays undetermined until someone records role readings for them.
+ever leaves the determination undetermined. Under the example roles file `examples/roles/conventional.json` of the
+repository, tests and build scripts drop out of the concluded license, and a directory inside the project's code that
+holds its own license file makes its files `unclear`, so the determination stays undetermined until someone records
+role readings for them.
 
 The `license` string has an exact form, which the ruleset schema checks: one name over `A–Z a–z 0–9 . + -`,
 optionally followed by ` WITH ` and a second such name, where `WITH` is in capitals with exactly one space on each
@@ -638,7 +647,7 @@ on a readable file in which no tool detected anything.
 ### 6.4 Counted files, roles, and unreadable files
 
 Only the files whose roles the ruleset counts contribute licenses. A file is **counted** when the treatment of its
-effective role is `count`, and it is **held** when that treatment is `undetermined`:
+effective role is `count`. `U` is the set of files whose effective role has the treatment `undetermined`:
 
 ```
 C  =  { f ∈ E.files | R.treat(role(f)) = count }
@@ -648,11 +657,12 @@ U  =  { f ∈ E.files | R.treat(role(f)) = undetermined }
 Two kinds of open item arise here. Their fields are listed in section 6.12.
 
 - For each counted file `f` that is unread and has `decl(f) = ⊥`, a **file item** asks for its license.
-- For each held file `f ∈ U`, a **role item** asks for its role.
+- For each file `f ∈ U`, a file whose role's treatment is `undetermined`, a **role item** asks for its role.
 
 A treatment applies to a role whatever the role's name suggests: a ruleset that counts `unclear` counts a file whose
 role is `unclear` like any other, and a ruleset that gives `test` the treatment `undetermined` raises a role item for
-every test file. A file that is not counted has no effect beyond its role item, if it is held, and its entry under
+every test file. A file that is not counted has no effect beyond its role item, if its role's treatment is
+`undetermined`, and its entry under
 `roles` (section 7.1), even when it is unread.
 
 ### 6.5 Subjects
@@ -932,7 +942,7 @@ how each is computed.
 | Member | Value |
 | --- | --- |
 | `schema_version` | `1` |
-| `ruleset` | `{name, version, sha256, path, origin}`: the ruleset's name and version, the digest `H(R)` of section 7.4, and the `path` and `origin` of the ruleset file as section 11.2 resolved it |
+| `ruleset` | `{name, version, sha256}`: the ruleset's name and version, and the digest `H(R)` of section 7.4 |
 | `evidence` | `{sha256, snapshot}`: the digest `H(E)` of section 7.4, and `E.snap` with `repository`, `commit`, and `tree` |
 | `licenses` | one subject result for each subject of `Subj_L ∪ Subj_T` |
 | `roles` | an object with a member for every one of the nine roles, whether or not a file has it |
@@ -963,10 +973,9 @@ is the settlement `set(f)`: `{"kind": "scan", "reason"}` or `{"kind": "reading",
 
 An **open item** is `{"kind", "subject", "topic", "paths", "question"}`, as in section 6.12.
 
-The `path` and `origin` of the `ruleset` member record where the ruleset was found, so that a ruleset taken from a
-default location is never invisible. They are the only members that depend on anything other than `E` and `R`: the
-same evidence under the same ruleset gives determinations that differ in these two members alone when the ruleset
-file was found at different places. In this document, `Det(E, R)` includes them, as recorded.
+The `ruleset` member identifies the ruleset by its content, through its digest, and not by where its file was found.
+A ruleset taken from a default location is therefore visible in the determination by its name, version, and digest,
+and the `config` command (section 11.5) shows on a given machine which file that is.
 
 ### 7.2 Orders
 
@@ -1031,16 +1040,13 @@ bytes `b`, in lowercase hexadecimal.
 ruleset keeps its order, so reordering the elements of any array changes the digest, while reordering object members
 or changing whitespace does not. Section 8.2 says which array orders also change the determination itself.
 
-**The evidence digest** is the digest of the evidence with three of its arrays sorted and the locations of its config
-records removed: `H(E) = sha256(canon(E'))`, where `E'` is `E` with `files` sorted by `path`, `findings` sorted by
-(`path`, `tool.name`), and `tools` sorted by `name`, all in code-point order, and with the members `path` and `origin`
-removed from `roles_file` and from the `config` of every tool. Every other array, including `readings`, `detections`,
-`errors`, `license_flags`, and the arrays inside a config's `content`, keeps its recorded order. The producer, the
-versions of the tools, and the contents of the config records are part of `E'`, so two versions of the producer that
-write the same files and findings for a snapshot still write evidence with different digests, and so do two scans
-with different roles files. Where a config file was found is not part of `E'`: a scan in the image, which finds the
-reference configs under `/etc/xdg`, and a scan on a host, which finds the same files inside the package, give the
-same digest.
+**The evidence digest** is the digest of the evidence with three of its arrays sorted: `H(E) = sha256(canon(E'))`, where
+`E'` is `E` with `files` sorted by `path`, `findings` sorted by (`path`, `tool.name`), and `tools` sorted by `name`, all
+in code-point order. Every other array, including `readings`, `detections`, `errors`, `license_flags`, and the arrays
+inside a config's `content`, keeps its recorded order. The producer, the versions of the tools, and the contents of
+the config records are part of `E`, so two versions of the producer that write the same files and findings for a
+snapshot still write evidence with different digests, and so do two scans with different roles files or core
+configs.
 
 **The digest of a config record** is `sha256(canon(content))`, the same function as `H(R)`, so it identifies the
 configuration whatever the whitespace and member order of the file it was read from.
@@ -1054,9 +1060,9 @@ not hold.
 
 ### 8.1 Determinism
 
-`canon(Det(E, R))` is a function of the canonical bytes of `E` and of `R` and of the recorded location of the ruleset
-file (section 7.1), and of nothing else: no clock, locale, file system order, or hash seed enters it, and the
-environment enters only through the location at which section 11.2 finds the ruleset.
+`canon(Det(E, R))` is a function of the canonical bytes of `E` and of `R`, and of nothing else: no clock, locale,
+environment variable, file system order, or hash seed enters it, and neither does the location at which section 11.2
+found the ruleset.
 
 *Argument.* The source data enters only through the lookup functions `Lₛ`, which section 4 defines from bytes pinned by
 digests inside `R`. Every selection in section 6 is either a first-applicable fold over a sequence of `R` or a `max`
@@ -1077,7 +1083,7 @@ and the list of answers within one condition of a gate or of a class rule. Reord
 Other reorderings change the semantics: the order of readings (a tie-break in 6.2 and 6.3), the steps of an authority,
 the sequence of class rules itself, the ranking, and the walks.
 
-The rules of a roles file are in neither group. Their order decides which rule gives a file its role (section 10.3),
+The rules of a roles file are in neither group. Their order decides which rule gives a file its role (section 10.4),
 so reordering them can change the roles that a new scan writes, but it changes neither the digest nor the
 determination of evidence already written, whose roles are recorded in its files.
 
@@ -1373,39 +1379,135 @@ removes the exception, so the file contributes `GPL-2.0-only`, whose class is st
 "concluded": {"class": "strong", "expression": "Apache-2.0 AND EPL-1.0 AND GPL-2.0-only AND MIT"}
 ```
 
-## 10. Roles from locations
+## 10. License files and roles
 
-This section specifies how `scan` gives each file a role from its location, under the rules of a **roles file**. The
-roles file is the configuration of the role assignment, and section 11 says where it is found. The roles it assigns
-are recorded in the files of the evidence, where role readings can replace them (section 6.2). The ruleset takes no
-part in the assignment; it only decides, by the role treatments of section 3.4, what each role does to the
-determination.
+This section specifies two things that `scan` decides from the paths of a tree: which files are **license files**,
+under the **core config**, and which role each file has, under a **roles file**. Both files write their rules in one
+pattern language (section 10.1), and section 11 says where each file is found. The roles that the scan assigns are
+recorded in the files of the evidence, where role readings can replace them (section 6.2). The ruleset takes no part
+in either decision; it only decides, by the role treatments of section 3.4, what each role does to the determination.
 
-### 10.1 License files
+### 10.1 Patterns
 
-The role assignment and the choice of the files that the evidence lists both use one fixed test of whether a path
-names a license file. It is part of the scan, not of the roles file. Let `n` be the last component of the path in
-lowercase, by the `lower` of section 4.2, and `d` the component before it in lowercase, or the empty string for a file
-at the root. The path names a **license file** when `n` has no extension from the list below and either `d` is one of
-`licenses`, `licences`, `license`, and `licence`, or `n` as a whole matches this regular expression:
+A **pattern** is a pattern in the format of a [`.gitignore` file](https://git-scm.com/docs/gitignore#_pattern_format),
+matched against the paths of the tree as the patterns of a `.gitignore` file at the root of the tree are. These rules
+of that format are the ones that matter here:
 
-```
-(?:[a-z0-9.+]+[-_.])?(?:un)?(?:licen[cs]e|licen[cs]es|licensing|copying|copyright|copyrights|notice|patents)(?:[-_.][a-z0-9.+_-]+)?
-```
+- `/` separates the components of a path. A pattern with a `/` at its start or in its middle is anchored at the root
+  of the tree: `/scripts/` matches only a directory `scripts` at the root, and `doc/man` matches only `doc/man`. A
+  pattern with no `/`, or with only a trailing one, matches at any depth: `vendor/` matches `vendor` and `src/vendor`.
+- A trailing `/` makes the pattern match only directories.
+- `*` matches any sequence of characters other than `/`, the empty one included, `?` matches any one character other
+  than `/`, and `[…]` matches one character of a set or a range, as in `licen[cs]e`.
+- `**` crosses directory levels: `**/x` matches `x` at any depth, `x/**` matches everything inside `x`, and `a/**/b`
+  matches `a/b`, `a/x/b`, and `a/x/y/b`.
+- `\` makes the next character literal.
 
-The extension of `n` is the text after its last `.`, when `n` contains one. The extensions that exclude a file are
-those of source code and data that only mention a license in their names, such as `license.py`: `c`, `h`, `cc`, `cpp`,
-`cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`, `java`, `rb`, `php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`, `sh`,
-`pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`, `xml`, `o`, `a`, and `so`. So `LICENSE`, `COPYING.LESSER`,
-`LICENSE-MIT.txt`, `NOTICE`, and `LICENSES/Apache-2.0.txt` name license files, and `license.py` and `src/licenses.c`
-do not.
+A pattern **matches a path** when it matches the path itself or any directory on it. So a pattern that matches a
+directory matches every file under that directory, just as a directory that a `.gitignore` file excludes takes every
+file in it along. For example, `vendor/` matches `src/vendor/zlib/inflate.c`, `*.png` matches `img/logo.png`, and
+`notice` matches the file `NOTICE` as well as every file under a directory named `notice`. Writing `vendor/**` instead
+of `vendor/` therefore makes no difference.
 
-A license file **belongs** to a directory: to the directory that holds it, or, when that directory is named
-`licenses`, `licences`, `license`, or `licence` in any case, to the parent of that directory. A license file that
+Matching ignores case, as git does when its option `core.ignoreCase` is set: the path is lowercased with the `lower` of
+section 4.2 before it is matched, so `license` matches `LICENSE`, `License`, and `license`. Projects spell the same
+names in every case, such as `LICENSE`, `Copying.txt`, `Tests/`, and `ThirdParty/`, and a list that matched by case
+would have to spell every name in each of them, or as `[Ll][Ii][Cc]…`.
+
+A pattern is **valid** when it is nonempty, equals its own lowercase, does not start with `!` or `#`, and does not end
+with a space that is not escaped. A pattern with a capital letter could never match a lowercased path. The other
+three forms mean something else in a `.gitignore` file: a leading `!` negates a pattern, which neither file here
+allows, as a `.gitattributes` file does not; a leading `#` starts a comment; and trailing spaces are dropped. A pattern
+for a name that starts with `!` or `#` writes it as `\!` or `\#`.
+
+The reference implementation matches with the `gitwildmatch` patterns of the Python library
+[pathspec](https://pypi.org/project/pathspec/), which newer releases of pathspec also name `gitignore`, and it has no
+matcher of its own. An implementation MUST match a pattern as git's documentation of the `.gitignore` format says,
+and where that documentation leaves a case open, as pathspec does.
+
+### 10.2 License files and the core config
+
+Whether a file is a license file is decided by the **core config**, `core.json`, the configuration of the tool's own
+core as opposed to that of its scanners. A core config is a JSON object, strict as section 7.3 reads it, that
+conforms to `core.schema.json`. It has these members, all required, and no others:
+
+| Member | Value |
+| --- | --- |
+| `schema_version` | `1`. |
+| `license_files` | A list of patterns, possibly empty, without repetition. |
+| `not_license_files` | A list of patterns, possibly empty, without repetition. |
+
+A path names a **license file** when a pattern of `license_files` matches it and no pattern of `not_license_files`
+matches it. The order of the patterns in either list has no effect. A core config is **valid** when it conforms to the
+schema and every pattern in it is valid (section 10.1).
+
+The exceptions are a list of their own because the pattern language has no negation, and a name test needs
+exceptions: `license.go` and `notice.c` are code, not license texts. Since an exception always wins, a pattern added
+to `license_files` can never make a code file a license file, wherever it is added in the list.
+
+The test is used in three places:
+
+1. The evidence lists every license file of the tree, whether or not a tool found anything in it
+   ([evidence.md](evidence.md#the-files)).
+2. The text digest of an unknown detection in a license file is the digest of the whole file, and a license file in
+   which ScanCode detects nothing is recorded with one unknown detection of the whole file. In any other file, the
+   digest is that of the lines the matches span ([evidence.md](evidence.md#the-findings)).
+3. The roles rule `license-file` (section 10.3) asks whether a directory holds its own license file.
+
+The test does not decide which files licensee examines or how its reports are resolved: licensee chooses its files by
+its own rules, and `scan` resolves each report by licensee's layout, the root of the tree and its `LICENSES`
+directory ([evidence.md](evidence.md#symbolic-links-and-licensees-reports)). Nor does ScanCode's `is_legal` flag take
+part in it. ScanCode sets that flag for every file whose name starts or ends with one of its own words, so
+`license.go` has it, and its words are ScanCode's, change with ScanCode's version, and appear in no config that the
+evidence records. A second test inside one scanner would also mean that adding a name, as in the example below, took
+both a core config and a scanner's config. The reference core config includes ScanCode's words instead, in the same
+form as its other names.
+
+A license file **belongs** to a directory: to the directory that holds it, or, when the name of that directory in
+lowercase is `licenses`, `licences`, `license`, or `licence`, to the parent of that directory. A license file that
 belongs to the root of the tree, such as `LICENSE` or `LICENSES/MIT.txt`, belongs to no directory in the sense of
 section 10.3, since the root is not a directory on any file's path.
 
-### 10.2 The roles file
+**The reference core config.** Its `license_files` holds four patterns for each of fourteen words, in this order:
+`licen[cs]e`, `licen[cs]es`, `licen[cs]ing`, `unlicen[cs]e`, `copying`, `copyright`, `copyrights`, `copyleft`,
+`notice`, `patent`, `patents`, `legal`, `eula`, and `agreement`. For a word `w`, the four are `w` itself; `w[-_.]?*`,
+the word followed by a separator and more, as in `license-mit.txt` or `copying.lesser`; `?*[-_.]w`, the word after a
+prefix and a separator, as in `mit.license` or `foo.c.license`; and `?*[-_.]w[-_.]?*`, the word between both. Its
+`not_license_files` holds `*.e` for each extension `e` of source code and data that only mentions a license in its
+name, such as `license.py`: `c`, `h`, `cc`, `cpp`, `cxx`, `hpp`, `hh`, `py`, `go`, `rs`, `js`, `ts`, `java`, `rb`,
+`php`, `cs`, `m`, `mm`, `swift`, `kt`, `scala`, `sh`, `pl`, `pm`, `lua`, `json`, `yml`, `yaml`, `toml`, `xml`, `o`, `a`,
+and `so`. Its digest is `61f3103a91467000dd29f64c4a35223299785a3435bf08f5f80b35c1791d344f`.
+
+So `LICENSE`, `COPYING.LESSER`, `LICENSE-MIT.txt`, `NOTICE`, `UNLICENSE`, `EULA.txt`, and `LICENSES/Apache-2.0.txt`
+name license files, the last because `licen[cs]es` matches its directory, and `license.py`, `src/licenses.c`, and
+`README` do not.
+
+*Note.* The reference core config states its names as patterns, and three of their consequences are easy to miss.
+First, `*` and `?` match any character but `/`, so `LICENSE (old).txt` and `my-lib-license` are license files.
+Second, a directory whose name has the form of a license file name makes every file under it, at any depth, a license
+file, so `src/notice/readme.md` is one, and so is `LICENSES/old/MIT.txt`. Third, an extension of `not_license_files`
+also excludes every file under a directory with that extension, such as `vendor/json.c/LICENSE`. A project for which
+any of these goes wrong adds an exception to its own core config.
+
+*Example.* A project ships its copyright notice as `DROITS-D-AUTEUR.txt`. The reference core config already matches
+`LICENCE`, the French spelling, but not this name, so the evidence lists the file only when a tool finds something in
+it, and a text in it that ScanCode does not recognize is named by the digest of the matched lines rather than of the
+whole file. Its owner copies the reference core config, which `license-classification config` locates, adds one
+pattern, and scans with the copy:
+
+```console
+$ license-classification config | grep '^core:'
+core: /usr/lib/python3/site-packages/license_classification/configs/core.json (package)
+$ jq '.license_files += ["droits[-_.]d[-_.]auteur*"]' \
+    /usr/lib/python3/site-packages/license_classification/configs/core.json > core.json
+$ license-classification scan --core=core.json --commit="$(git -C project rev-parse HEAD)" project
+```
+
+No code changes. Installed as `~/.config/license-classification/core.json`, the copy applies to every scan of that
+user without the option, and in either case the evidence records it, so the result shows which names were taken as
+license files.
+
+### 10.3 The roles file
 
 A roles file is a JSON object, strict as section 7.3 reads it, that conforms to `roles.schema.json`. It has these
 members, all required, and no others:
@@ -1415,37 +1517,23 @@ members, all required, and no others:
 | `schema_version` | `1`. |
 | `name` | A lowercase name, with the same pattern as a ruleset's name, such as `conventional`. |
 | `version` | The roles file's own version, chosen by its author. |
-| `directories` | A sequence of directory rules, possibly empty. |
-| `files` | A sequence of file rules, possibly empty. |
+| `rules` | A sequence of rules, possibly empty. |
 
-A **directory rule** gives a role to every file under a directory that it matches. It has a `match`, which says what
-it tests, a `scope`, a `role`, which is one of the nine roles, and a `reason`, a nonempty string saying why such a
-directory has that role. The `match` is one of three:
+Every rule has a `role`, which is one of the nine roles, and a `reason`, a nonempty string saying why such files have
+that role. A rule is of one of three kinds. The **directories on the path** of a file at `d₁/d₂/…/dₖ/n`, with `k ≥ 0`
+directories, are `d₁`, `d₁/d₂`, and so on up to `d₁/…/dₖ`; the root of the tree is not one of them.
 
-| `match` | The rule matches a directory when | Extra member |
+| Rule | Its other member | It matches a file when |
 | --- | --- | --- |
-| `name` | the directory's name matches one of the rule's `patterns` | `patterns`, a nonempty list of patterns without repetition |
-| `submodule` | the directory is a git submodule: its path is the `path` of a submodule that the file `.gitmodules` at the root of the tree declares, with any leading and trailing `/` removed | none |
-| `license-file` | a license file belongs to the directory (section 10.1) | none |
+| a pattern rule | `pattern`, a pattern | the pattern matches the file's path (section 10.1) |
+| a submodule rule | `"kind": "submodule"` | a directory on the file's path is a git submodule: its path is the `path` of a submodule that the file `.gitmodules` at the root of the tree declares, with any leading and trailing `/` removed |
+| a license-file rule | `"kind": "license-file"` | a license file belongs to a directory on the file's path (section 10.2) |
 
-The `scope` is `anywhere`, for a rule that matches a directory at any depth, or `root`, for a rule that matches only
-a directory directly under the root of the tree. A name such as `scripts` is a candidate for `root`, because a nested
-directory of that name often holds code that the project ships.
+A pattern rule has no `kind`, and the other two have no `pattern`. A roles file is **valid** when it conforms to the
+schema and every pattern in it is valid. A roles file that is not valid makes the command that reads it exit with
+status 1 before it scans anything.
 
-A **file rule** gives a role to a file by its name. It has `patterns`, a nonempty list of patterns without repetition,
-a `role`, and a `reason`. File rules have no scope: they test the file's name wherever the file is.
-
-A **pattern** matches one component of a path, never a sequence of them. A component matches a pattern when the
-component in lowercase, by the `lower` of section 4.2, is in the language of the pattern, where `*` stands for any
-sequence of characters, the empty one included, `?` stands for exactly one character, and every other character stands
-for itself. A pattern is valid when it is nonempty, contains none of `/`, `[`, and `]`, and equals its own lowercase:
-a pattern with a capital letter could never match a lowercased component, and the brackets are reserved, so that a
-pattern means the same in every implementation of glob matching.
-
-A roles file is **valid** when it conforms to the schema and every pattern in it is valid. A roles file that is not
-valid makes the command that reads it exit with status 1 before it scans anything.
-
-For example, this roles file makes the code under any `vendor` directory vendored and every `CMakeLists.txt` a build
+For example, this roles file makes every file under a `vendor` directory vendored and every `CMakeLists.txt` a build
 file, and it gives every other file the role `project`:
 
 ```json
@@ -1453,76 +1541,95 @@ file, and it gives every other file the role `project`:
   "schema_version": 1,
   "name": "small",
   "version": "1.0.0",
-  "directories": [
-    {"match": "name", "patterns": ["vendor"], "scope": "anywhere", "role": "vendored", "reason": "a directory of third-party code"}
-  ],
-  "files": [
-    {"patterns": ["cmakelists.txt"], "role": "build", "reason": "a build-system file"}
+  "rules": [
+    {"pattern": "cmakelists.txt", "role": "build", "reason": "a build-system file"},
+    {"pattern": "vendor/", "role": "vendored", "reason": "a directory of third-party code"}
   ]
 }
 ```
 
-### 10.3 The assignment
+### 10.4 The assignment
 
 The scan assigns roles over the paths of every regular file of the tree, not only those that the evidence lists, since
-a license file elsewhere in a directory can decide the role of the files listed. For a file at the path
-`d₁/d₂/…/dₖ/n`, with `k ≥ 0` directories, the directories on its path are `Dᵢ = d₁/…/dᵢ` for `i = 1, …, k`, outermost
-first. A directory rule at index `j` of `directories` matches `Dᵢ` when its scope is `anywhere` or `i = 1`, and its
-test of section 10.2 holds for `Dᵢ`, where a `name` rule tests the component `dᵢ`.
+a license file elsewhere in a directory can decide the role of the files listed. A file gets the role of the **last**
+rule in `rules` that matches it, and the role `project` when no rule matches it. This is how a `.gitattributes` file
+chooses among its patterns.
 
-The file's role is decided in this order:
+Only the position of a rule decides. How deep the matched directory lies does not, and neither does whether a pattern
+matched the file itself or a directory on its path. Wherever two rules overlap, the later one wins: a directory
+pattern after a file pattern gives its role to every file under the directory, those of that name included, and a file
+pattern after a directory pattern gives its role to the files of that name under the directory, and leaves the other
+files under it to the directory pattern. A `.gitattributes` file differs in one
+respect: there, a pattern that matches a directory does not give its attributes to the files in it, and here it gives
+them its role, as in a `.gitignore` file.
 
-1. Among all pairs `(i, j)` such that rule `j` matches `Dᵢ`, take the one with the least `i`, and among those the least
-   `j`. The file gets the role of rule `j`. So the **outermost** matched directory decides, and where several rules
-   match that directory, the earliest rule wins. A rule that matches a deeper directory has no effect: in
-   `third_party/zlib/LICENSE`, a `name` rule for `third_party` decides, even if a `license-file` rule matches
-   `third_party/zlib`.
-2. When no directory rule matches any directory on the path, the file gets the role of the first file rule, in the
-   order of `files`, that has a pattern matching `n`.
-3. Otherwise the file gets the role `project`.
+For example, under these rules, in this order:
 
-A roles file with no rules therefore gives every file the role `project`. Because a rule's position decides between
-rules that match the same directory, the order of `directories` is part of the policy of a roles file: the conventional
-roles file lists its `submodule` rule first, so that a submodule named `tests` is vendored, and its `license-file`
-rule last, so that a directory named `vendor` with its own license is vendored rather than `unclear`.
+| Index | Rule | Role |
+| --- | --- | --- |
+| 1 | `*.png` | `assets` |
+| 2 | `license-file` | `unclear` |
+| 3 | `vendor/` | `vendored` |
+| 4 | `tests/` | `test` |
+| 5 | `*.md` | `docs` |
 
-### 10.4 Reasons
+the files of a tree that holds the license files `LICENSE`, `src/minizip/LICENSE`, and `vendor/zlib/LICENSE` get
+these roles:
+
+| File | Rules that match it | Role |
+| --- | --- | --- |
+| `src/main.c` | none | `project` |
+| `img/logo.png` | 1 | `assets` |
+| `tests/logo.png` | 1, 4 | `test` |
+| `src/minizip/unzip.c` | 2 | `unclear` |
+| `vendor/zlib/inflate.c` | 2, 3 | `vendored` |
+| `vendor/zlib/tests/infcover.c` | 2, 3, 4 | `test` |
+| `tests/vendor/helper.c` | 3, 4 | `test` |
+| `vendor/zlib/README.md` | 2, 3, 5 | `docs` |
+
+`LICENSE` makes nothing `unclear`, because it belongs to the root. Rule 1 comes first, so any directory rule after it
+overrides it for the files under that directory: `tests/logo.png` is a test file. A rule placed first is thus a
+fallback for files that no later rule matches.
+
+A roles file with no rules gives every file the role `project`. Because the order of `rules` decides between rules
+that overlap, it is part of the policy of a roles file.
+
+### 10.5 Reasons
 
 Each file of the evidence records why it has its role in `role_reason`. The reason has no effect on a determination,
 which copies it verbatim into the settlement of the file (section 6.2), so its wording is not part of conformance. An
-implementation SHOULD write the reason in these forms, where `D` is the decisive directory, `p` the first
-pattern of the rule, in its order, that matched, and `X` the first license file in code-point order that belongs to
-`D`, each between single quotes:
+implementation SHOULD write the reason in these forms, where `p` is the decisive rule's pattern, `D` the outermost
+directory on the file's path for which the decisive rule holds, and `X` the first license file in code-point order
+that belongs to `D`, each between single quotes:
 
 | Decided by | Reason |
 | --- | --- |
-| a `name` rule | `under D/, which matches 'p': ` · the rule's reason |
-| a `submodule` rule | `under D/, ` · the rule's reason |
-| a `license-file` rule | `under D/, which has its own license file 'X': ` · the rule's reason |
-| a file rule | `named 'n', which matches 'p': ` · the rule's reason, where `n` is the file's name as written |
+| a pattern rule that matches a directory on the path | `under D/, which matches 'p': ` · the rule's reason |
+| a pattern rule that matches only the file itself | `named 'n', which matches 'p': ` · the rule's reason, where `n` is the file's name as written |
+| a submodule rule | `under D/, ` · the rule's reason |
+| a license-file rule | `under D/, which has its own license file 'X': ` · the rule's reason |
 | no rule, at the root | `at the root of the tree` |
 | no rule, elsewhere | `under no directory whose location gives it another role` |
 
-For example, `under vendor/, which matches 'vendor': a directory of third-party code`.
+For example, `under vendor/, which matches 'vendor/': a directory of third-party code`.
 
-### 10.5 The reference and the conventional roles files
+### 10.6 The reference roles file
 
-Two roles files ship with the tool. The **reference roles file**, `roles.json` among the reference configs of section
-11.2, has no rules, so every file is `project`, and it is the one used when no other is configured:
+The **reference roles file**, `roles.json` among the reference configs of section 11.2, has no rules, so every file is
+`project`, and it is the one used when no other is configured:
 
 ```json
-{"schema_version": 1, "name": "reference", "version": "1.0.0", "directories": [], "files": []}
+{"schema_version": 1, "name": "reference", "version": "1.0.0", "rules": []}
 ```
 
-Its digest is `0b609c3eb24bf2f4fc47c9725c81f8dd2874fc4becaf8bd74f227948f502f863`. The digests of the reference
-`scancode.json` and `licensee.json` (section 11.1) are `75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a`
-and `3243a3cc235ccb93956e6d432c985add3d2a4d38395a7bbb931165d15091ef09`.
+Its digest is `f5b1340d645159702700433e1a3ca590143698ee9b6e4fa5fb9f923b4c69ace0`.
 
-The **conventional roles file**, `roles/conventional.json` in the package's configs and
-`/usr/share/license-classification/roles/conventional.json` in the image, holds rules for the directory and file names
-that projects conventionally use for vendored code, tests, documentation, examples, build tooling, and assets, and the
-`submodule` and `license-file` rules. [evidence.md](evidence.md#roles) lists its rules. It is not the default: it
-must be given with `--roles` or installed at one of the locations of section 11.2.
+No other roles file ships with the tool. Which directories a team treats as vendored, as tests, or as unclear is a
+convention of that team, and it changes as the team meets new projects. The repository holds an example,
+`examples/roles/conventional.json`, with rules for the names that projects conventionally give to vendored code,
+tests, documentation, examples, build tooling, and assets, and with a submodule rule and a license-file rule. A team
+copies it and keeps its own version; [examples/roles/README.md](../examples/roles/README.md) explains how, and
+[evidence.md](evidence.md#roles) lists its rules.
 
 ## 11. Configuration
 
@@ -1532,20 +1639,23 @@ invisible.
 
 ### 11.1 Components and their files
 
-Each component reads its own configuration file. A file that affects what is derived is recorded with the result:
-copied into the evidence, or, for the ruleset, identified in the determination.
+Each component reads its own configuration file. A file that affects what is derived is recorded with the result, by
+its content: copied into the evidence, or, for the ruleset, identified by its digest in the determination.
 
 | File | Component | Read by | Recorded in |
 | --- | --- | --- | --- |
 | `ruleset.json` | the ruleset, which turns evidence into a determination | `determine`, `review`, `validate`, `fetch` | the determination's `ruleset` member (section 7.1) |
-| `roles.json` | the role assignment of section 10 | `scan`, `validate` | the evidence's `roles_file` |
+| `core.json` | the core of the tool: the license-file test of section 10.2 | `scan`, `validate` | the `config` of the evidence's `producer` |
+| `roles.json` | the role assignment of section 10.4 | `scan`, `validate` | the evidence's `roles_file` |
 | `scancode.json` | ScanCode Toolkit | `scan`, `validate` | the `config` of the tool `scancode-toolkit` in the evidence |
 | `licensee.json` | licensee | `scan`, `validate` | the `config` of the tool `licensee` in the evidence |
 
-The ruleset remains the only configuration that `determine` reads. The scanner files are separate from the roles file
-and from each other, because each scanner is a replaceable component: another scanner would bring a file of its own,
-and a tool's config is recorded with that tool. Options that do not change results, such as `--processes`, the
-output file, and the cache directory, stay on the command line and are not recorded.
+The ruleset remains the only configuration that `determine` reads. The core config holds what the tool's own code
+decides that changes the evidence, which is the license-file test, and it is recorded with the producer, the program
+that wrote the evidence. The scanner files are separate from the core config, from the roles file, and from each
+other, because each scanner is a replaceable component: another scanner would bring a file of its own, and a tool's
+config is recorded with that tool. Options that do not change results, such as `--processes`, the output file, and
+the cache directory, stay on the command line and are not recorded.
 
 `scancode.json` holds the options of ScanCode Toolkit that change its results. It has exactly these members, all
 required, so that the recorded file states every option and no default inside the tool can change unseen:
@@ -1556,9 +1666,10 @@ required, so that the recorded file states every option and no default inside th
 | `license_score` | an integer from 0 to 100, the minimum score of a license match that ScanCode reports | `--license-score` |
 | `timeout` | a positive integer, the seconds ScanCode may spend on one file before it records an error for the file | `--timeout` |
 
-The reference `scancode.json` is `{"schema_version": 1, "license_score": 0, "timeout": 600}`. The options that select
-what ScanCode reports, `--license`, `--classify`, `--license-clarity-score`, `--license-references`, and `--summary`,
-are not configurable, because the scan reads their output.
+The reference `scancode.json` is `{"schema_version": 1, "license_score": 0, "timeout": 600}`, with the digest
+`75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a`. The options that select what ScanCode reports,
+`--license`, `--classify`, `--license-clarity-score`, `--license-references`, and `--summary`, are not configurable,
+because the scan reads their output.
 
 `licensee.json` holds licensee's options, with exactly these members, all required:
 
@@ -1567,21 +1678,23 @@ are not configurable, because the scan reads their output.
 | `schema_version` | `1` | |
 | `confidence` | an integer from 0 to 100, the least confidence at which licensee reports a match | `--confidence` |
 
-The reference `licensee.json` is `{"schema_version": 1, "confidence": 70}`.
+The reference `licensee.json` is `{"schema_version": 1, "confidence": 70}`, with the digest
+`3243a3cc235ccb93956e6d432c985add3d2a4d38395a7bbb931165d15091ef09`.
 
 Each file is strict JSON as section 7.3 reads it and conforms to its schema in `src/license_classification/schemas/`:
-`ruleset.schema.json`, `roles.schema.json`, `scancode.schema.json`, and `licensee.schema.json`. The ruleset is valid
-as section 5 says and the roles file as section 10.2 says; the scanner files are valid when they conform to their
-schemas.
+`ruleset.schema.json`, `core.schema.json`, `roles.schema.json`, `scancode.schema.json`, and `licensee.schema.json`.
+The ruleset is valid as section 5 says, the core config as section 10.2 says, and the roles file as section 10.3 says;
+the scanner files are valid when they conform to their schemas.
 
 ### 11.2 Where a configuration file is found
 
 Each configuration file is resolved from these locations in order, and the first location at which the file exists,
-after following symbolic links, is used:
+after following symbolic links, is used. The last column is the name by which the `config` command (section 11.5)
+shows the step that found a file:
 
-| Step | Location | `origin` |
+| Step | Location | Shown as |
 | --- | --- | --- |
-| 1 | the path given by the command-line option: `--ruleset`, `--roles`, `--scancode`, or `--licensee` | `option` |
+| 1 | the path given by the command-line option: `--ruleset`, `--core`, `--roles`, `--scancode`, or `--licensee` | `option` |
 | 2 | `$XDG_CONFIG_HOME/license-classification/<file>`, where `XDG_CONFIG_HOME` defaults to `~/.config` | `user` |
 | 3 | `<dir>/license-classification/<file>` for each `<dir>` of `$XDG_CONFIG_DIRS`, in order, which defaults to `/etc/xdg` | `system` |
 | 4 | `configs/<file>` inside the installed `license_classification` package, the **reference configs** | `package` |
@@ -1597,11 +1710,8 @@ someone installed with another one without telling them. For the same reason, a 
 no file is an error with status 1, not a reason to look further. A file at step 4 always exists in a correct
 installation.
 
-The **path** recorded for a file is absolute: the path as given, joined to the working directory when it is relative,
-without resolving symbolic links, for step 1, and the path at which the file was found for the other steps.
-
 A command resolves only the files it reads (section 11.1). `validate` reads the files named by its options, or, when
-it is given none, all four files as resolved here. `scan` resolves and validates `roles.json`,
+it is given none, all five files as resolved here. `scan` resolves and validates `core.json`, `roles.json`,
 `scancode.json`, and `licensee.json` before it runs any tool, including `licensee.json` when licensee is not on the
 `PATH`. `review` resolves the ruleset whenever it lists items, so it always lists the open items of the determination
 under the resolved ruleset; `review --add-reading` reads no configuration file.
@@ -1611,14 +1721,14 @@ under the resolved ruleset; `review --add-reading` reads no configuration file.
 The data files of a ruleset's sources are kept in one writable **cache** and may also be found in read-only **data
 directories**. The cache is the first of these that is given:
 
-| Location | `origin` |
+| Location | Shown as |
 | --- | --- |
 | the global option `--cache-dir` | `option` |
 | `$LICENSE_CLASSIFICATION_CACHE_DIR`, when set and not empty | `environment` |
 | `license-classification/sources` under the user cache directory of the platform, which on Linux is `$XDG_CACHE_HOME`, by default `~/.cache` | `cache` |
 
 The data directories are `<dir>/license-classification/sources` for each `<dir>` of `$XDG_DATA_DIRS`, in order, read
-as in section 11.2, with the default `/usr/local/share:/usr/share`. Their `origin` is `data`.
+as in section 11.2, with the default `/usr/local/share:/usr/share`. They are shown as `data`.
 
 Every one of these roots has the same layout. A data file of a source is kept at
 `<root>/<format>/<version>/<digest>-<name>`, where `<format>` is the source's format, `<version>` the source's version,
@@ -1638,18 +1748,16 @@ lies in a data directory, and a `fetch` in the image with the reference ruleset 
 
 ### 11.4 The record of a configuration
 
-A **config record** is the JSON object `{"path", "origin", "sha256", "content"}`: the path and the origin of the file
-as section 11.2 resolved it, the digest `sha256(canon(content))` of section 7.4, and `content`, the file's JSON value
-as read. The evidence holds the record of the roles file as `roles_file` and the record of each scanning tool's file
-as the tool's `config`; a tool that did not run is not in `tools` and has no record. For example:
+A **config record** is the JSON object `{"sha256", "content"}`: the digest `sha256(canon(content))` of section 7.4,
+and `content`, the file's JSON value as read. The evidence holds the record of the core config as the `config` of
+its `producer`, the record of the roles file as `roles_file`, and the record of each scanning tool's file as the
+tool's `config`; a tool that did not run is not in `tools` and has no record. For example:
 
 ```json
 "tools": [
   {
     "config": {
       "content": {"confidence": 70, "schema_version": 1},
-      "origin": "system",
-      "path": "/etc/xdg/license-classification/licensee.json",
       "sha256": "3243a3cc235ccb93956e6d432c985add3d2a4d38395a7bbb931165d15091ef09"
     },
     "name": "licensee",
@@ -1658,13 +1766,20 @@ as the tool's `config`; a tool that did not run is not in `tools` and has no rec
 ]
 ```
 
-The determination identifies the ruleset by its name, version, digest, path, and origin (section 7.1), without its
-content, which can be large and which the digest pins.
+A record identifies a configuration by its content alone. It names neither the path of the file nor the step of
+section 11.2 that found it, so the evidence depends on what the configuration says and not on where it was kept. A
+scan in the image, which finds the reference configs under `/etc/xdg/license-classification/`, and a scan on a host,
+which finds the same files inside the package, write byte-identical evidence, given the same snapshot and the same
+versions of license-classification and of the scanning tools.
+
+The determination identifies the ruleset by its name, version, and digest (section 7.1), without its content, which
+can be large and which the digest pins. So a determination depends only on the evidence and the ruleset (section 8.1).
+Where a configuration file was found on a given machine is what the `config` command shows.
 
 ### 11.5 The `config` command
 
 `license-classification config` prints where each configuration file and the source data are found, without reading
-their contents. It takes the options `--ruleset`, `--roles`, `--scancode`, and `--licensee`, and the global
+their contents. It takes the options `--ruleset`, `--core`, `--roles`, `--scancode`, and `--licensee`, and the global
 `--cache-dir`, so that it shows what another command given the same options would use. It writes one line per
 configuration file, in the order of section 11.1, and then one line per root of the source data, in the order in which
 they are searched. In the image, with `/work` as the working directory:
@@ -1672,6 +1787,7 @@ they are searched. In the image, with `/work` as the working directory:
 ```console
 $ license-classification config --roles=conventional.json
 ruleset: /etc/xdg/license-classification/ruleset.json (system)
+core: /etc/xdg/license-classification/core.json (system)
 roles: /work/conventional.json (option)
 scancode: /etc/xdg/license-classification/scancode.json (system)
 licensee: /etc/xdg/license-classification/licensee.json (system)
@@ -1680,10 +1796,12 @@ sources: /usr/local/share/license-classification/sources (data)
 sources: /usr/share/license-classification/sources (data)
 ```
 
-Each line is the file's name without `.json`, or `sources`, a colon and a space, the absolute path, and the origin in
-parentheses. When an option names no file, the line ends in `(option, not found)`, and the command exits with status
-1 after printing every line; otherwise it exits with status 0. It does not check whether a file is valid; `validate`
-does.
+Each line is the file's name without `.json`, or `sources`, a colon and a space, the absolute path, and, in
+parentheses, the step that found it, by the names of sections 11.2 and 11.3. The path of a file given with an option is
+the path as given, joined to the working directory when it is relative, without resolving symbolic links; the path of
+any other file is the path at which it was found. When an option names no file, the line ends in
+`(option, not found)`, and the command exits with status 1 after printing every line; otherwise it exits with status
+0. It does not check whether a file is valid; `validate` does.
 
 ## Appendix: the reference ruleset
 
