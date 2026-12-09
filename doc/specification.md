@@ -673,7 +673,7 @@ and `version` is the version of the source `src(t)` in the ruleset. In words: th
 whose source has no entry for `ℓ` or whose value is unmapped is skipped, and the first step that answers for `ℓ`, in
 the sense of section 5.5, decides. Later steps are neither consulted nor recorded. A source may appear in more than
 one step of an order when the steps' maps differ, and each of its steps is taken in turn; two identical steps make the
-ruleset invalid (section 5.1).
+ruleset invalid (section 5.1). When `order(q)` is empty, the chain has no steps and `A(q, ℓ) = ⊥` for every `ℓ`.
 
 ### 6.7 Walks and defaults
 
