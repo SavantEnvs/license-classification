@@ -7,7 +7,8 @@ give a license its class and how the classes of several licenses combine. And it
 its owner gives where no source answers. Its schema is `src/license_classification/schemas/ruleset.schema.json`.
 
 The reference ruleset, `src/license_classification/rulesets/reference.json`, is the example this document quotes.
-The README explains its choices.
+The README explains its choices. This document describes each field; [specification.md](specification.md) defines
+precisely how a ruleset is validated and applied.
 
 ## The top level
 

@@ -195,6 +195,9 @@ A usage error on the command line also exits with status 2, as is usual for Pyth
 
 Each document has a JSON Schema in `src/license_classification/schemas/`, and the tool checks every document it
 reads against its schema and for consistency. The examples below are trimmed from real output.
+[doc/specification.md](doc/specification.md) specifies how a determination is computed from the evidence and a
+ruleset, precisely enough for an independent implementation to produce byte-identical results; this package is its
+reference implementation.
 
 ### The evidence
 

@@ -3,7 +3,8 @@
 A determination is the result of applying one ruleset to one license evidence document. `determine` computes it; it
 is never edited, and it can always be computed again. The same evidence and the same ruleset always give a
 byte-identical determination, because both inputs are identified by digest and the output is written in canonical
-form. Its schema is `src/license_classification/schemas/determination.schema.json`.
+form. Its schema is `src/license_classification/schemas/determination.schema.json`. This document explains each
+field; [specification.md](specification.md) defines how each is computed and the canonical form of the bytes.
 
 ## The top level
 

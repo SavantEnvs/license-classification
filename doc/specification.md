@@ -1,0 +1,1198 @@
+# Specification of a determination
+
+This document specifies how a determination is computed from license evidence and a ruleset. It is normative. The
+Python package in `src/license_classification/` is its reference implementation, and an independent implementation
+that follows this document produces the same determination, byte for byte.
+
+The field-by-field references remain [evidence.md](evidence.md), [ruleset.md](ruleset.md), and
+[determination.md](determination.md), together with the JSON Schemas in `src/license_classification/schemas/`. This
+document does not repeat what each field means. It states what an implementation computes from the fields.
+
+## Contents
+
+1. [Scope and conformance](#1-scope-and-conformance)
+2. [Notation](#2-notation)
+3. [Domains](#3-domains)
+4. [Source data](#4-source-data)
+5. [Validity of a ruleset](#5-validity-of-a-ruleset)
+6. [Semantics](#6-semantics)
+7. [Output](#7-output)
+8. [Properties](#8-properties)
+9. [Worked examples](#9-worked-examples)
+10. [Appendix: the reference ruleset](#appendix-the-reference-ruleset)
+
+## 1. Scope and conformance
+
+### 1.1 What is specified
+
+This document specifies three things:
+
+- the **validity** of an evidence document and of a ruleset, which decides whether a determination is computed at all;
+- the **determination function** `Det(E, R)`, which maps valid evidence `E` and a valid ruleset `R` to a determination;
+- the **canonical form**, which turns a determination into bytes, and the **digests** that identify the inputs.
+
+It does not specify how evidence is produced (`scan`), how readings are recorded (`review`), how source data is
+downloaded (`fetch`), where the source cache lives, the wording of error messages, or the command line. Section 1.3
+says which observable behavior of the command line conforms.
+
+### 1.2 Normative language
+
+The key words MUST, MUST NOT, SHOULD, SHOULD NOT, and MAY are to be interpreted as described in RFC 2119 and RFC 8174
+when, and only when, they appear in all capitals. Text marked as a note, an example, or a proof is informative.
+
+### 1.3 Conformance
+
+An implementation conforms to this specification when all of the following hold:
+
+1. It accepts exactly the evidence documents that section 3.3 calls valid and exactly the rulesets that section 5 calls
+   valid, and it computes no determination for an input that is not valid.
+2. It computes no determination when the data of a ruleset's source is missing, does not match its pinned digest, or
+   gives a value outside the source's vocabulary (section 4).
+3. For every valid `E` and `R` whose source data is available, the bytes it writes are `canon(Det(E, R))`, as defined in
+   sections 6 and 7.
+
+The reference implementation reports an invalid input with exit status 1 and unavailable source data with exit
+status 2, and it exits with status 0 after writing a determination, whether that determination is `determined` or
+`undetermined`. An implementation SHOULD do the same.
+
+Where this document and the reference implementation disagree, the disagreement is a defect in one of them, and it is
+resolved by changing one of them.
+
+## 2. Notation
+
+The notation is small and used consistently. Each symbol is explained in words where it first matters; this section
+collects them.
+
+**Strings.** A string is a finite sequence of Unicode scalar values. Strings are compared by **code-point order**,
+written `<`: lexicographic order on the sequences of code points, where a proper prefix comes first. Code-point order
+equals the byte order of the UTF-8 encodings. It is not the order of UTF-16 code units, which differs for characters
+outside the Basic Multilingual Plane, and an implementation in a language whose native string comparison is UTF-16
+based MUST NOT use that comparison. Tuples are compared lexicographically, component by component. `|s|` is the
+number of code points of a string `s`.
+
+**Collections.** `{a, b}` is a set, and `⟨a, b⟩` is a sequence, in which order matters. `xs · ys` concatenates
+sequences. `sort(S)` is the sequence of the elements of a finite set `S` in ascending order, and `sortₖ(S)` orders it
+by the key function `k`.
+
+**Partial functions.** `f : A ⇀ B` is a partial function, defined on the subset `dom f` of `A`. Writing `f(a) = ⊥`
+means that `a ∉ dom f`.
+
+**Absence.** `⊥` (bottom) stands for "no answer" and for "not applicable". A value of type `T⊥` is either an element of
+`T` or `⊥`.
+
+**Or-else.** The operator `▷` (or-else) returns its left operand unless that is `⊥`:
+
+```
+a ▷ b  =  a   if a ≠ ⊥
+          b   if a = ⊥
+```
+
+`▷` is associative and `⊥` is its identity, so a chain `a₁ ▷ a₂ ▷ … ▷ aₙ` needs no parentheses, and it evaluates to
+the first operand that is not `⊥`, or to `⊥` when there is none. Operands are evaluated in order, and an operand after
+the first non-`⊥` one has no effect on the result.
+
+**First-applicable.** For a sequence `xs = ⟨x₁, …, xₙ⟩` and a function `f` into `T⊥`, the first-applicable fold is
+
+```
+FA(xs, f)  =  f(x₁) ▷ f(x₂) ▷ … ▷ f(xₙ)
+```
+
+with `FA(⟨⟩, f) = ⊥`. This is the first-applicable combining algorithm of XACML 3.0, where `⊥` is XACML's
+NotApplicable.
+
+**Selection.** `max_k(S)` is the element of a nonempty finite set `S` with the greatest key `k(x)`. Every use in this
+document has keys that are unique within `S`, or states how ties are broken.
+
+## 3. Domains
+
+### 3.1 Paths and locations
+
+A **path** is a string naming a file relative to the root of the snapshot's tree, with `/` as the separator, as the
+schemas' `path` pattern constrains it: it is nonempty, it neither starts nor ends with `/`, and it has no empty, `.`,
+or `..` component. A **location** is a path or the string `.`, which stands for the whole snapshot.
+
+The predicate `covers(l, p)` says that a location covers a path. It holds when `l = .`, when `p = l`, or when `p`
+starts with the string `l · "/"`.
+
+### 3.2 License identifiers and expressions
+
+**Identifiers.** A license identifier is a nonempty string over the characters `A–Z a–z 0–9 . + -`. It is an SPDX
+short identifier, such as `MIT`, or a `LicenseRef-scancode-<key>` name, which ScanCode uses for a license that SPDX does
+not list. Identifiers are compared as strings, so `MIT` and `mit` are two identifiers. (Section 4.2 says how a source
+looks them up regardless of case.) The evidence schema allows no other `LicenseRef-`, no `DocumentRef-`, and no
+`AdditionRef-` names.
+
+**Expressions.** An expression is a string in this grammar, in which the keywords `AND`, `OR`, and `WITH` are matched
+regardless of case, tokens are separated by one or more spaces, and parentheses need no spaces around them:
+
+```
+expression  ::=  disjunct ( OR disjunct )*
+disjunct    ::=  term ( AND term )*
+term        ::=  id WITH id  |  id  |  "(" expression ")"
+```
+
+`AND` binds more tightly than `OR`, so `a OR b AND c` is `a OR (b AND c)`. An identifier that equals a keyword
+regardless of case is not an identifier. `WITH` takes exactly one identifier on each side: `a WITH (b)` and
+`a WITH b WITH c` are not expressions.
+
+**Licenses and pairs.** A **license** is `X`, a single identifier, or `X WITH Y`, an identifier `X` modified by an
+exception `Y`, written with the keyword in capitals and one space on each side. The second kind is a **pair**. For a
+pair, `base(X WITH Y) = X` is the license the exception modifies; for a plain license, `base(X) = X`. The exception `Y`
+is a clause added to a license, not a license, and it is never a subject of classification in this specification.
+
+**Trees.** An expression denotes a tree. A tree is either a leaf `lic(ℓ)`, for a license `ℓ`, or an operation
+`op(o, ⟨n₁, …, nₖ⟩)` with an operator `o ∈ {AND, OR}` and `k ≥ 2` operand trees. Two trees are equal when they are
+structurally equal, with leaves compared as strings.
+
+**Rendering.** `render(n)` gives the string of a tree:
+
+```
+render(lic(ℓ))              =  ℓ
+render(op(o, ⟨n₁ … nₖ⟩))   =  r(n₁) · " o " · r(n₂) · … · " o " · r(nₖ)
+    where r(nᵢ) = "(" · render(nᵢ) · ")"  if nᵢ is an operation, and render(nᵢ) otherwise
+```
+
+**Normal form.** `combine(o, ns)` joins trees with one operator, which is how every tree in this specification is
+built:
+
+```
+combine(o, ns)  =  the single element of F            if |F| = 1
+                   op(o, sort_render(F))              if |F| ≥ 2
+    where F = { m | n ∈ ns, n = op(o, ms), m ∈ ms }  ∪  { n | n ∈ ns, n is not an operation with operator o }
+```
+
+In words: operands that are themselves joined by the same operator are flattened into their operands, duplicates are
+removed, and the remaining operands are sorted by their rendering, in code-point order. The sort key is `render(n)`
+without the parentheses that `render` adds around a nested operation. The function is undefined on an empty `ns`.
+
+`parse(e)` is the tree of an expression `e` in normal form: a term `X WITH Y` or `X` is a leaf, a parenthesized
+expression is its inner tree, and a sequence of terms joined by one operator is `combine` of their trees. For example,
+`parse("mit or Apache-2.0")` is `op(OR, ⟨lic(Apache-2.0), lic(mit)⟩)`, which renders as `Apache-2.0 OR mit`, and
+`parse("((A OR B) AND C) OR (C AND (B OR A))")` renders as `(A OR B) AND C`, because both disjuncts have the same normal
+form.
+
+`leaves(n)` is the set of licenses at the leaves of a tree.
+
+**Texts.** An unknown text is a text that looks like a license but matches no published license. It is named by the
+SHA-256 digest of the text, a string of 64 lowercase hexadecimal digits. In a concluded expression, the text with
+digest `t` is written as the identifier `LicenseRef-sha256-t`, which the evidence schema keeps out of the evidence, so
+it never collides with a detected license.
+
+### 3.3 Evidence
+
+The evidence records the facts about one snapshot. [evidence.md](evidence.md) describes its fields. Abstractly, an
+evidence document `E` has:
+
+- a snapshot `E.snap`, with a `repository`, a `commit`, and a `tree`;
+- a set of files `E.files`; each file `f` has a path `f.path`, unique within the evidence, a role `f.role` with its
+  reason `f.reason`, and a possibly empty set of errors `f.errors`, each naming the tool that could not read the file;
+- a set of findings; each finding names a path, a tool, and a sequence of detections, and each detection is either a
+  license detection with an expression or an unknown detection with a text digest;
+- a sequence of readings `E.readings = ⟨r₀, …, rₘ₋₁⟩`, in recorded order. The **position** `pos(r)` of a reading is
+  its index in this sequence. Each reading has an `id`, a `date`, a set `files` of cited paths, and a set
+  `supersedes` of reading ids; a role reading has a location `path` and a `role`, and a declared reading has a
+  location `scope` and an expression `expression`.
+
+The roles are `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`.
+
+**Validity.** An evidence document is valid when it is strict JSON as section 7.3 reads it, conforms to
+`license-evidence.schema.json`, and satisfies these conditions, which the schema cannot express:
+
+1. No two files have the same path.
+2. When `tools` is present, no two tools have the same name, and the tool, by name and version, of every file error and
+   every finding is in `tools`.
+3. Every finding's path is the path of a file, and no two findings have the same path and tool name.
+4. The `license_flags` of every detection are in ScanCode's order: `is_license_text`, `is_license_notice`,
+   `is_license_reference`, `is_license_tag`, `is_license_intro`, `is_license_clue`.
+5. The expression of every license detection and of every declared reading is in the grammar of section 3.2.
+6. No two readings have the same id, and every id that a reading supersedes is the id of an earlier reading whose date
+   is not later than its own.
+
+### 3.4 Ruleset
+
+A ruleset is everything that turns evidence into a determination. [ruleset.md](ruleset.md) describes its fields.
+Abstractly, a ruleset `R` has:
+
+- **sources** `R.sources`, a finite map from names to sources. Each source `s` has a `format`, a `version`, a sequence
+  of pinned data `files`, and a `vocabulary`, the set of values it can give;
+- **authorities** `R.auth`, a finite map from question names to authorities. Each authority for a question `q` has the
+  answers `answers(q)`, a `prompt(q)` containing `{subject}`, a sequence of steps `order(q) = ⟨t₁, …, tₙ⟩`, and an
+  optional gate `ask_when(q)`, a finite map from question names to nonempty sets of answers. Each step `t` names a source
+  `src(t)` and has a map `map(t)`, a finite map from source values, or the wildcard `*`, to answers;
+- a **combination**, with a sequence of class rules `classes = ⟨c₁, …, cₖ⟩`, each with conditions `when(c)`, a finite
+  map from question names to sets of answers, and a class `class(c)`; a ranking `rank = ⟨k₀, …, kₙ₋₁⟩` of classes,
+  most restrictive first; the exception walks `walks`, a nonempty sequence without repetition over `{pair, base}`; the
+  algorithms `and` and `or`, each `most-restrictive` or `least-restrictive`; and the set of counted roles `counted`;
+- **defaults** `R.defaults`, a sequence of defaults. Each default `d` has an `id`, a subject `subj(d)`, a question
+  `q(d)`, an `answer(d)`, and a `reference(d)`.
+
+**Typed subjects.** The subject of a default has one of four types, read from `applies_to`:
+
+| Type | `applies_to` | Answers |
+| --- | --- | --- |
+| `license X` | `{"license": "X"}`, where `X` is a single identifier | a question of an authority |
+| `pair X WITH Y` | `{"license": "X WITH Y"}` | a question of an authority |
+| `text t` | `{"text_sha256": "t"}` | a question of an authority |
+| `path-role (repo, l)` | `{"repository": "repo", "path": "l"}` | the question `role` |
+
+Two subjects are equal when they have the same type and equal strings, compared exactly. Section 5.3 says which
+defaults are well typed.
+
+### 3.5 Determination
+
+A determination records the ruleset and the evidence it was computed from, the answers and class of each subject,
+the role of every file, the concluded license, the status, and the open items. Section 6 defines each part, and section
+7 defines its JSON form; [determination.md](determination.md) explains each field to a reader.
+
+## 4. Source data
+
+A source contributes one thing to a determination: a lookup function from licenses to values of its vocabulary. This
+section defines that function from the pinned data files.
+
+### 4.1 Pinning and integrity
+
+Each data file of a source is pinned by a URL and a SHA-256 digest. An implementation MUST obtain bytes whose SHA-256
+digest is the pinned one, and it MUST NOT compute a determination when it cannot. How it obtains them is not specified;
+the reference implementation reads a local cache that `fetch` fills, and `determine` never downloads. Because the
+digest pins the bytes, the lookup function of a source depends only on the ruleset.
+
+### 4.2 Lookup keys
+
+A source is looked up by a **key**, which makes the match insensitive to case and to runs of whitespace:
+
+```
+key(ℓ)  =  lower(join(" ", words(ℓ)))
+```
+
+where `words` splits a string at runs of Unicode whitespace and drops empty pieces, `join` joins them with one space,
+and `lower` is the full Unicode lowercase mapping (Python's `str.lower`). For example, `key("GPL-2.0-only WITH
+Classpath-exception-2.0")` is `gpl-2.0-only with classpath-exception-2.0`.
+
+### 4.3 Entries of each format
+
+The reader of a format turns the data files, in the order the ruleset lists them, into a set of **entries**, each a
+pair of a license string and a value. An entry is added under the key of its license. Unless a row below says
+otherwise, adding a second entry under a key that already has a different value is an error that makes the source
+data unavailable; adding the same value again has no effect. A file that is not of the layout its format describes,
+or that lacks a field the reader uses, also makes the data unavailable.
+
+| Format | Files | Entries |
+| --- | --- | --- |
+| `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is true, and `listed` otherwise. For each element of `exceptions`, its `licenseExceptionId` with `exception`. |
+| `fsf-api` | One JSON file, licenses-full.json. | For each member of `licenses`, taken in code-point order of their names: when its `tags` contain both `libre` and `non-free`, an error; when they contain `libre`, the value is `libre`; when they contain `non-free`, it is `non-free`; otherwise the member adds nothing. Each string of the member's `identifiers.spdx` gets that value. |
+| `fedora-license-data` | One gzipped tar archive. | For each regular file of the archive whose name has exactly three `/`-separated components, the second being `data` and the third ending in `.toml`, parsed as TOML: when `license.expression` contains the substring ` AND ` or ` OR `, nothing; otherwise `license.expression` with the statuses of `license.status` (a string or a list of strings), deduplicated, sorted in code-point order, and joined by `, `, as in `allowed-content, allowed-documentation`. An archive that adds no entry is an error. |
+| `blue-oak-copyleft` | One JSON file, copyleft.json. | For each member `kind` of `families`, each family in it, and each element of the family's `versions`, the element's `id` with `kind`. |
+| `blue-oak-list` | One JSON file, list.json. | For each element of `ratings` and each element of its `licenses`, the license's `id` with the rating's `name`. |
+| `osadl-copyleft` | One JSON file, copyleft.json. | For each member of `copyleft`, its name with its value. |
+| `scancode-licensedb` | One JSON file, index.json, an array. | The elements are taken in ascending order of the pair (`is_deprecated` is true, `license_key`), with false before true. For each, the names `LicenseRef-scancode-` · `license_key`, `spdx_license_key`, and each of `other_spdx_license_keys`, skipping names that are null or empty, get the element's `category`. Here a key that already has an entry keeps it, so the first element in this order wins, and no conflict is an error. |
+
+### 4.4 Vocabulary
+
+After reading, every value of a source's entries MUST be in the source's declared vocabulary. A value outside it makes
+the source data unavailable, because it means the data has a shape the ruleset was not written for.
+
+### 4.5 The lookup function
+
+For a source `s` with entries `Eₛ`, the lookup function `Lₛ` maps a license to the value of its entry:
+
+```
+Lₛ(ℓ)  =  v    if Eₛ has an entry (ℓ', v) with key(ℓ') = key(ℓ)
+          ⊥    otherwise
+```
+
+A source with `Lₛ(ℓ) = ⊥` has no entry for `ℓ`. It is not applicable to `ℓ`.
+
+## 5. Validity of a ruleset
+
+A ruleset is valid when it passes every check of this section. An implementation MUST compute no determination under
+an invalid ruleset. The checks of sections 5.1 to 5.4 need only the ruleset; the coverage rule of section 5.5 also
+needs the source data.
+
+### 5.1 Form
+
+The ruleset is strict JSON as section 7.3 reads it, and it conforms to `ruleset.schema.json`. Among other things, the
+schema fixes the names of questions, answers, and classes to lowercase words, forbids a question named `role`, requires
+every prompt to contain `{subject}`, restricts `combining` to `first-applicable`, and requires the subject of a default
+to be a single identifier, a pair, a text digest, or a repository with a path. A default on a path has the question
+`role` and a role as its answer, and every other default has a question other than `role`.
+
+### 5.2 References
+
+1. Every step names a source of `R.sources`.
+2. Every key of a step's map other than `*` is in the vocabulary of the step's source.
+3. Every answer of a step's map is in `answers(q)` of the step's question `q`.
+4. Every question named in an `ask_when` gate or in the conditions of a class rule is a question of `R.auth`, and every
+   answer listed there is in that question's answers.
+5. Every class that a class rule gives is in the ranking.
+
+### 5.3 Defaults
+
+1. No two defaults have the same id.
+2. No two defaults have the same subject and the same question.
+3. A default whose subject is not a path-role has a question of `R.auth` and an answer in that question's answers.
+4. **Typing.** A default must be one that some walk can consult (section 6.7). Its subject is well typed under these
+   rules, and a default whose subject is ill typed makes the ruleset invalid:
+
+   | Subject type | Well typed when |
+   | --- | --- |
+   | `license X` | `X` is not an exception identifier. A plain license can occur on its own in the evidence, so its defaults can always be consulted. |
+   | `pair X WITH Y` | `pair ∈ walks`. Without a `pair` walk, no walk asks about the pair, so its defaults could never be consulted. |
+   | `text t` | always |
+   | `path-role (repo, l)` | always |
+
+   An **exception identifier** is an identifier `Y` for which some source of the ruleset with the format
+   `spdx-license-list` has the value `exception`, that is, `Lₛ(Y) = exception`. An exception is a clause, not a
+   license, so a default keyed on it alone can never be consulted. This rule needs the source data.
+
+### 5.4 Gates
+
+The gates must not form a cycle. Let `q → g` mean that `g` is a question of `ask_when(q)`. The ruleset is invalid if
+some question reaches itself by one or more `→` steps. Because of this rule, the states of section 6.8 are defined by
+well-founded recursion.
+
+### 5.5 Coverage
+
+This is the essential property of a ruleset: a default answers only what no authority answers for its subject. A
+source **answers** a question `q` for a license `ℓ` through a step `t` of `order(q)` when it has an entry for `ℓ` and
+the step maps it:
+
+```
+answers(t, ℓ)  ⟺  L_src(t)(ℓ) = v ≠ ⊥  and  m_t(v) ≠ ⊥
+```
+
+where `m_t` is the map of the step, applied as section 6.6 defines. A default `d` whose subject is a license or a pair
+`ℓ` is invalid when some step of its question answers for that same `ℓ`:
+
+```
+invalid(d)  ⟺  ∃ t ∈ order(q(d)) : answers(t, ℓ)
+```
+
+The rule compares the default with the sources' entries for its own subject only. A default on `X WITH Y` is not
+invalid because a source answers for `X`, and a default on `X` is not invalid because a source answers for some pair
+`X WITH Y`. The rule ignores `ask_when`. No source can list an unknown text, so a default on a text is never invalid
+under this rule, and a default on a path-role answers a question that no authority asks.
+
+## 6. Semantics
+
+This section defines `Det(E, R)`. The computation runs in this order:
+
+1. the active readings (6.1);
+2. the effective role of every file (6.2);
+3. the contents of every file, after declared readings (6.3);
+4. the counted files, and the open items about roles and unreadable files (6.4);
+5. the subjects to classify (6.5);
+6. for each subject, the answer to each question (6.6, 6.7), gated by `ask_when` (6.8), and its class (6.9);
+7. the class of each expression (6.10), the concluded license (6.11), the open items (6.12), and the status (6.13).
+
+Throughout, `E` is a valid evidence document, `R` a valid ruleset, and `Lₛ` the lookup function of source `s` of `R`.
+
+### 6.1 Active readings
+
+A reading is active when no reading supersedes it. Every reading's `supersedes` counts, including that of a reading
+which is itself superseded:
+
+```
+Sup     =  ⋃ { r.supersedes | r ∈ E.readings }
+active  =  { r ∈ E.readings | r.id ∉ Sup }
+```
+
+Only active readings take effect. A note reading never takes effect.
+
+### 6.2 Effective roles
+
+The effective role of a file is the role the scan inferred, replaced by the most specific active role reading that
+covers it, and, when that leaves it `unclear`, by a default on its location.
+
+For a file `f`, let the covering role readings be
+
+```
+RR(f)  =  { r ∈ active | r is a role reading, covers(r.path, f.path) }
+```
+
+The role reading that applies is the one with the longest location, then the latest date, then the latest position:
+
+```
+rr(f)  =  max_k(RR(f))  with  k(r) = (|r.path|, r.date, pos(r)),    or ⊥ when RR(f) = ∅
+```
+
+The role after readings, with where it came from, is
+
+```
+role₁(f), set₁(f)  =  rr(f).role, reading(rr(f).id)    if rr(f) ≠ ⊥
+                      f.role, scan(f.reason)            otherwise
+```
+
+When `role₁(f) = unclear`, a default on the location may give the role. The candidate defaults are those on a
+path-role in the snapshot's repository whose location covers the file:
+
+```
+RD(f)  =  { d ∈ R.defaults | subj(d) = path-role(repo, l), repo = E.snap.repository, covers(l, f.path) }
+```
+
+compared by exact string equality of the repository. The default with the longest location applies. Two distinct
+locations of the same length cannot both cover one path, because the schema forbids the location `.` for a default,
+so the choice is unique:
+
+```
+role(f), set(f)  =  answer(d), default(d.id, reference(d))    if role₁(f) = unclear and RD(f) ≠ ∅,
+                                                              where d = max_{|l|}(RD(f))
+                    role₁(f), set₁(f)                         otherwise
+```
+
+`set(f)` is the **settlement** of the file's role. A default on a path never applies to a file whose role after
+readings is anything other than `unclear`.
+
+### 6.3 Contents after declared readings
+
+The contents of a file are the license trees and the text digests detected in it, by any tool, with a declared
+reading applied where the reading's conditions hold.
+
+The detected contents of a file `f` are
+
+```
+Lic₀(f)  =  { parse(x.expression) | x a license detection of a finding of f.path }
+Txt₀(f)  =  { x.text_sha256       | x an unknown detection of a finding of f.path }
+```
+
+Every finding and detection counts, whichever tool made it, and the order of detections has no effect. A file is
+**unread** when `f.errors ≠ ∅`.
+
+The declared readings that apply to a file are the active ones that cite it and whose scope covers it:
+
+```
+DR(f)  =  { r ∈ active | r is a declared reading, f.path ∈ r.files, covers(r.scope, f.path) }
+```
+
+When `DR(f) ≠ ∅` and the file has something to restate, that is, `Lic₀(f) ≠ ∅`, `Txt₀(f) ≠ ∅`, or `f` is unread, the
+**candidate** is the newest of them, by date and then by position:
+
+```
+dr(f)  =  max_k(DR(f))  with  k(r) = (r.date, pos(r))
+```
+
+The candidate applies when its expression names every license that a tool detected in the file:
+
+```
+applies(f)  ⟺  ⋃ { leaves(n) | n ∈ Lic₀(f) }  ⊆  leaves(parse(dr(f).expression))
+```
+
+When there is no candidate, `applies(f)` is false. Licenses are compared as strings, and a pair is one license, so `GPL-2.0-only` does not name `GPL-2.0-only WITH
+Classpath-exception-2.0`. When the candidate applies, it replaces both the licenses and the texts of the file:
+
+```
+Lic(f), Txt(f), decl(f)  =  { parse(dr(f).expression) }, ∅, dr(f).id    if applies(f)
+                            Lic₀(f), Txt₀(f), ⊥                         otherwise
+```
+
+When the candidate does not apply, no older declared reading is tried in its place. A declared reading has no effect
+on a readable file in which no tool detected anything.
+
+### 6.4 Counted files, roles, and unreadable files
+
+A file is **counted** when its effective role is one the ruleset counts:
+
+```
+C  =  { f ∈ E.files | role(f) ∈ R.counted }
+```
+
+Two kinds of open item arise here. Their fields are listed in section 6.12.
+
+- For each counted file `f` that is unread and has `decl(f) = ⊥`, a **file item** asks for its license.
+- For each file `f` with `role(f) = unclear` that is not counted, a **role item** asks for its role.
+
+When the ruleset counts `unclear`, a file whose role is `unclear` is counted like any other and raises no role item.
+A file that is not counted has no effect beyond its role item and its entry under `roles` (section 7.1), even when it is
+unread.
+
+### 6.5 Subjects
+
+The subjects are the licenses and the texts found in the counted files. Each comes with the set of counted paths it
+was found in:
+
+```
+paths(ℓ)  =  { f.path | f ∈ C, ℓ ∈ leaves(n) for some n ∈ Lic(f) }
+paths(t)  =  { f.path | f ∈ C, t ∈ Txt(f) }
+
+Subj_L  =  { ℓ | paths(ℓ) ≠ ∅ }        Subj_T  =  { t | paths(t) ≠ ∅ }
+```
+
+A subject's **kind** is `license` for an element of `Subj_L`, whether a plain license or a pair, and `text` for an
+element of `Subj_T`. Its **name** is the license or the digest. Its **description**, which stands in for `{subject}`
+in prompts, is the license itself for a license, and `the license text with SHA-256 t` for a text `t`.
+
+### 6.6 One step
+
+A step looks up one license in its source and maps the value it finds. The map of a step `t` applies to a value `v`
+as follows, giving the map key used and the answer:
+
+```
+m_t(v)  =  (v, map(t)[v])      if v ∈ dom map(t)
+           (*, map(t)[*])      if v ∉ dom map(t) and * ∈ dom map(t)
+           ⊥                   otherwise
+```
+
+When the first component does not matter, `m_t(v)` also stands for its answer alone. A source whose value the map
+does not list gives no answer.
+
+For a question `q` and a license `ℓ`, the **authority walk** is the first-applicable fold over the question's steps:
+
+```
+A(q, ℓ)  =  FA(order(q), λt. src(t, ℓ))
+    where src(t, ℓ) = source(src(t), version, v, key, a)   if L_src(t)(ℓ) = v ≠ ⊥ and m_t(v) = (key, a)
+                      ⊥                                     otherwise
+```
+
+and `version` is the version of the source `src(t)` in the ruleset. In words: the steps are taken in order, a step
+whose source has no entry for `ℓ` or whose value is unmapped is skipped, and the first step that maps its value decides.
+
+When `A(q, ℓ)` is decided by the step `tⱼ` with answer `a`, the **dissent** is the sequence of the later steps, in
+order, whose sources have an entry for `ℓ` and whose answer differs from `a`, including those whose value is unmapped,
+whose answer is then `⊥`:
+
+```
+dissent(q, ℓ)  =  ⟨ (src(tᵢ), version, v, a') | i > j, L_src(tᵢ)(ℓ) = v ≠ ⊥, a' = m_tᵢ(v) or ⊥, a' ≠ a ⟩
+```
+
+Dissent never changes the answer. A source that appears in two steps of one order is consulted at each.
+
+### 6.7 Walks and defaults
+
+A question about a subject is answered by a chain of walks, combined with or-else. Each walk asks the authorities
+about one license, its **walk subject**, and then consults the defaults keyed on that same subject.
+
+The chain of a subject is a sequence of pairs `(w, σ)` of a walk label and a typed subject:
+
+```
+chain(X)           =  ⟨ (–, license X) ⟩
+chain(X WITH Y)    =  ⟨ (w₁, σ(w₁)), …, (wₖ, σ(wₖ)) ⟩    for R.walks = ⟨w₁, …, wₖ⟩,
+                      where σ(pair) = pair X WITH Y and σ(base) = license X
+chain(t)           =  ⟨ (–, text t) ⟩
+```
+
+The label `–` marks a subject that is not a pair, whose answers record no walk. A walk on a license subject runs the
+authorities on that license, and a walk on a text has no authorities, since no published source can list a text. The
+default keyed on a typed subject `σ` for a question `q` is
+
+```
+D(q, σ)  =  default(d.id, reference(d)) with answer answer(d)    if d ∈ R.defaults, subj(d) = σ, q(d) = q
+            ⊥                                                     if there is no such d
+```
+
+and section 5.3 makes `d` unique. Subjects are matched exactly, so a default on `mit` does not answer for `MIT`,
+although a source looks both up under the same key.
+
+The answer to a question `q` for a subject `x` is
+
+```
+ans(q, x)  =  (A(q, σ₁) ▷ D(q, σ₁)) ▷ (A(q, σ₂) ▷ D(q, σ₂)) ▷ … ▷ (A(q, σₖ) ▷ D(q, σₖ))
+    for chain(x) = ⟨(w₁, σ₁), …, (wₖ, σₖ)⟩, with A(q, text t) = ⊥
+```
+
+where `A(q, σ)` for a license or pair subject `σ` means `A(q, ℓ)` for its license `ℓ`. A walk **answers** when its
+authority walk or its default is not `⊥`; otherwise it is not applicable, and the next walk runs. The **answering walk**
+is the label `wᵢ` of the first walk that answers. The dissent recorded with the answer is `dissent(q, ℓᵢ)` of that walk
+when its authorities decided, and `⟨⟩` when its default did. Sources of other walks are never dissent.
+
+For the reference ruleset, `walks = ⟨pair, base⟩`, so a question about `X WITH Y` is answered by the sources' entries
+for the pair, then a default on the pair, then the entries for `X`, then a default on `X`:
+
+```
+ans(q, X WITH Y)  =  A(q, X WITH Y) ▷ D(q, pair X WITH Y) ▷ A(q, X) ▷ D(q, license X)
+```
+
+The four possible values of `walks` give four policies: `⟨pair⟩` uses only the pair, `⟨base⟩` treats the exception as
+absent, `⟨pair, base⟩` prefers the pair, and `⟨base, pair⟩` prefers the base license.
+
+### 6.8 States and gates
+
+Each question of each subject has a state. The state is a value `val(a)` when the question is answered with `a`,
+`skip` when its gate rules the question out, and `open(B)` when it is open, where `B` is the set of keys of the open
+items that would settle it (section 6.12 defines keys). A state is **decided** when it is `val(a)` or `skip`.
+
+A gate condition `(g, G)` of `ask_when(q)` fails when the state of `g` is decided and is not a value in `G`:
+
+```
+fails(x, g, G)  ⟺  st(x, g) = skip  or  st(x, g) = val(a) with a ∉ G
+```
+
+The state of question `q` for subject `x` is defined by recursion on the gates, which section 5.4 makes well founded:
+
+```
+st(x, q)  =  skip                    if some (g, G) ∈ ask_when(q) fails
+             open(⋃ Bg)              else, if some (g, G) ∈ ask_when(q) has st(x, g) = open(Bg)
+                                     (the union over all such g)
+             val(a)                  else, if ans(q, x) ≠ ⊥ with answer a
+             open({(kind(x), name(x), q)})   otherwise
+```
+
+A question without `ask_when` takes the last two cases directly. In words: a question is ruled out when one of its
+gates is decided against it, even if another gate is open; it is open, blocked by its gates' open items, when no gate
+is decided against it but some gate is open; and otherwise it is asked. A question that is asked and gets no answer
+raises a **question item** with topic `q`. The result does not depend on the order in which gates or questions are
+evaluated.
+
+A question is **asked** for `x` when the first two cases do not apply. Only asked questions are recorded in the
+determination's `answers` (section 7.1).
+
+### 6.9 The class of a subject
+
+A subject's class is given by the first class rule whose conditions hold, where an open condition makes the class open
+rather than letting a later rule apply.
+
+For a rule `c`, a condition `(q, A)` of `when(c)` fails when `st(x, q)` is decided and is not a value in `A`, as for
+gates. The class is
+
+```
+cls(x)  =  val(class(cᵢ))      for the first rule cᵢ with no failing condition, if all its conditions are values
+           open(⋃ B)          for the first rule cᵢ with no failing condition, if some of its conditions are open(B)
+           open({(kind(x), name(x), class)})     if every rule has a failing condition
+```
+
+The last case raises a **class item**. A rule with no conditions always holds.
+
+### 6.10 The class of an expression
+
+Classes combine through the ranking, which is a total order from most to least restrictive. Let `ρ(k)` be the index of
+class `k` in `rank`. The two algorithms pick the class of smallest or of greatest index:
+
+```
+pick(most-restrictive, K)   =  the k ∈ K with the least ρ(k)
+pick(least-restrictive, K)  =  the k ∈ K with the greatest ρ(k)
+```
+
+Combination of states is strict: any open operand makes the result open, with the union of the operands' open items,
+even where the other operands would decide the result.
+
+```
+comb(α, ⟨s₁, …, sₙ⟩)  =  open(⋃ { B | sᵢ = open(B) })          if some sᵢ is open
+                         val(pick(α, { k | sᵢ = val(k) }))       otherwise
+```
+
+The class of a tree follows its structure, with `AND` combined by the ruleset's `and` algorithm and `OR` by its `or`
+algorithm:
+
+```
+cls(lic(ℓ))               =  cls(ℓ)
+cls(op(AND, ⟨n₁ … nₖ⟩))  =  comb(R.and, ⟨cls(n₁), …, cls(nₖ)⟩)
+cls(op(OR,  ⟨n₁ … nₖ⟩))  =  comb(R.or,  ⟨cls(n₁), …, cls(nₖ)⟩)
+```
+
+### 6.11 The concluded license
+
+The concluded license is the `AND` of everything found in the counted files: their license trees and, for each text,
+the identifier `LicenseRef-sha256-t`.
+
+```
+N   =  ⋃ { Lic(f) | f ∈ C }
+T   =  Subj_T
+expr  =  render(combine(AND, N ∪ { lic(LicenseRef-sha256-t) | t ∈ T }))    if N ∪ T ≠ ∅
+```
+
+The concluded class combines the classes of the trees and the texts with the `and` algorithm:
+
+```
+concl  =  comb(R.and, ⟨cls(n) | n ∈ N⟩ · ⟨cls(t) | t ∈ T⟩)    if N ∪ T ≠ ∅
+```
+
+When `N ∪ T = ∅`, nothing was found in the counted files, and a **no-license item** asks which license applies.
+
+### 6.12 Open items
+
+An open item is a question that a reading or a default can answer. Its **key** is the triple (kind, subject, topic),
+and it carries a set of paths and a question in words. These are the five kinds of item:
+
+| Item | Kind | Subject | Topic | Paths | Question |
+| --- | --- | --- | --- | --- | --- |
+| question item (6.8) | `license` or `text` | `name(x)` | `q` | `paths(x)` | `prompt(q)` with every `{subject}` replaced by the description of `x` |
+| class item (6.9) | `license` or `text` | `name(x)` | `class` | `paths(x)` | `No class rule of the ruleset matches the answers for ` · description · `; which class does it have?` |
+| role item (6.4) | `role` | `f.path` | `role` | `{f.path}` | `What is the role of the code that ` · `f.path` · ` covers?` |
+| file item (6.4) | `file` | `f.path` | `license` | `{f.path}` | `What license does ` · `f.path` · ` carry, since ` · tools · ` could not read it?` |
+| no-license item (6.11) | `license` | `NONE` | `license` | `{ f.path \| f ∈ C }` | `No license was found in the counted roles of the snapshot; which license applies to it?` |
+
+In the file item, `tools` is the set of names of the tools of `f.errors`, sorted in code-point order and joined by
+` and `.
+
+The **blockers** are the keys of the items that the determination depends on:
+
+```
+Blockers  =  { keys of role items }  ∪  { keys of file items }  ∪  B_concl  ∪  { key of the no-license item, if raised }
+    where B_concl = B if concl = open(B), and ∅ otherwise
+```
+
+The determination lists exactly the items whose keys are in `Blockers`. A question item or class item of a subject is
+therefore listed only when the concluded class depends on it, and an asked question whose answer is open but that no
+class rule reached appears in `answers` with a null answer and no item.
+
+This specification does not define a determination under a ruleset with an authority named `class` or `license`,
+whose question items could share a key with a class item or a no-license item. A ruleset SHOULD NOT name an authority
+so.
+
+### 6.13 Status
+
+The determination is **determined** when nothing it depends on is open, and **undetermined** otherwise:
+
+```
+status  =  determined      if Blockers = ∅
+           undetermined    otherwise
+```
+
+When the status is determined, `N ∪ T ≠ ∅` and `concl = val(k)`, and the concluded license is `(k, expr)`. When it is
+undetermined, the concluded class and expression are both null. An undetermined determination is a result, not an
+error.
+
+## 7. Output
+
+### 7.1 The determination document
+
+`Det(E, R)` is the JSON value below. The field meanings are in [determination.md](determination.md); this table says
+how each is computed.
+
+| Member | Value |
+| --- | --- |
+| `schema_version` | `1` |
+| `ruleset` | `{name, version, sha256}`: the ruleset's name and version, and the digest `H(R)` of section 7.4 |
+| `evidence` | `{sha256, snapshot}`: the digest `H(E)` of section 7.4, and `E.snap` with `repository`, `commit`, and `tree` |
+| `licenses` | one subject result for each subject of `Subj_L ∪ Subj_T` |
+| `roles` | an object with a member for every one of the nine roles, whether or not a file has it |
+| `concluded` | `{class, expression}`, as in section 6.13 |
+| `status` | `determined` or `undetermined` |
+| `open_items` | one object for each item whose key is in `Blockers` |
+
+A **subject result** for a subject `x` is an object with these members:
+
+- `subject`: `{"kind": "license", "license": ℓ}` or `{"kind": "text", "text_sha256": t}`;
+- `paths`: `paths(x)`;
+- `class`: `k` when `cls(x) = val(k)`, and null otherwise;
+- `answers`: an object with a member for each question `q` that is asked for `x` (section 6.8), whose value is an
+  answer record.
+
+An **answer record** is `{"answer": null, "decided_by": null, "dissent": []}` when `ans(q, x) = ⊥`. Otherwise it has:
+
+- `answer`: the answer;
+- `decided_by`: for a source, `{"kind": "source", "source", "version", "value", "map_key"}`, with the step's source
+  name, the source's version, the value it gave, and the map key used, which is the value itself or `*`; for a
+  default, `{"kind": "default", "default", "reference"}`, with the default's id and reference;
+- `dissent`: the dissent of section 6.7, each element `{"source", "version", "value", "answer"}`, where `answer` is
+  null for an unmapped value;
+- `walk`: the label of the answering walk, `pair` or `base`, only when `x` is a pair. The member is absent for a
+  plain license, for a text, and for an open answer.
+
+The member of `roles` for a role `ρ` is `{"counted": ρ ∈ R.counted, "settled_by": {…}}`, where `settled_by` has a
+member for each file `f` with `role(f) = ρ`, named by `f.path`, whose value is the settlement `set(f)`:
+`{"kind": "scan", "reason"}`, `{"kind": "reading", "reading"}` with the reading's id, or `{"kind": "default",
+"default", "reference"}`.
+
+An **open item** is `{"kind", "subject", "topic", "paths", "question"}`, as in section 6.12.
+
+### 7.2 Orders
+
+Object members carry no order of their own, since the canonical form sorts them. Every array has the order this table
+gives:
+
+| Array | Order |
+| --- | --- |
+| `licenses` | by (kind, name), so licenses before texts, then by code point |
+| `paths` of a subject result and of an open item | by code point |
+| `dissent` | the order of the steps in the question's `order` |
+| `open_items` | by (kind, subject, topic, question), by code point |
+
+### 7.3 The canonical form
+
+Every document is written, and every digest is computed, in one canonical form. `canon(v)` is the UTF-8 encoding,
+without a byte order mark, of the text that this grammar gives for a JSON value `v`, followed by one line feed (U+000A):
+
+- `null`, `true`, and `false` are written as such.
+- An integer is written in decimal, with a leading `-` when negative and no leading zeros. The canonical form has no
+  other numbers: a value with a fraction or an exponent has no canonical form.
+- A string is written between double quotes. `"` is written `\"` and `\` is written `\\`. U+0008, U+0009, U+000A,
+  U+000C, and U+000D are written `\b`, `\t`, `\n`, `\f`, and `\r`. Every other code point below U+0020 is written
+  `\u00XX` with two lowercase hexadecimal digits. Every other code point, including U+007F, U+2028, U+2029, and every
+  character outside the Basic Multilingual Plane, is written as itself, and `/` is not escaped.
+- An empty array is `[]` and an empty object is `{}`.
+- A nonempty array or object at indentation depth `d` is written as its opening bracket, then each element on its own
+  line, indented by `2(d + 1)` spaces and separated by `,` at the end of the line, then a line break and the closing
+  bracket indented by `2d` spaces. An object element is the member name as a string, then `: ` (a colon and one space),
+  then the value. Members are sorted by name in code-point order.
+
+For example, `canon({"b": [1, "é"], "a": {}})` is these bytes, shown as text with a final line feed:
+
+```
+{
+  "a": {},
+  "b": [
+    1,
+    "é"
+  ]
+}
+```
+
+An implementation reads evidence and rulesets as strict JSON: UTF-8 without a byte order mark, no member name twice in
+one object, and no number with a fraction or an exponent, no `NaN`, and no infinity. A string whose escapes denote a
+lone surrogate is not a Unicode string and has no canonical form, and the document MUST be rejected.
+
+### 7.4 Digests
+
+`sha256(b)` is the SHA-256 digest of bytes `b`, in lowercase hexadecimal.
+
+**The ruleset digest** is the digest of the ruleset's JSON value as read: `H(R) = sha256(canon(R))`. The arrays of a
+ruleset keep their order, so reordering a step, a vocabulary, a class rule, or a default changes the digest, while
+reordering object members or changing whitespace does not.
+
+**The evidence digest** is the digest of the evidence with three of its arrays sorted: `H(E) = sha256(canon(E'))`, where
+`E'` is `E` with `files` sorted by `path`, `findings` sorted by (`path`, `tool.name`), and `tools`, when present, sorted
+by `name`, all in code-point order. Every other array, including `readings`, `detections`, `errors`, and
+`license_flags`, keeps its recorded order.
+
+The determination itself carries no digest. Its bytes are `canon(Det(E, R))`.
+
+## 8. Properties
+
+This section states properties of the rules above, with short arguments. It also says which plausible properties do
+not hold.
+
+### 8.1 Determinism
+
+`canon(Det(E, R))` is a function of the canonical bytes of `E` and of `R`, and of nothing else: no clock, locale,
+environment variable, file system order, or hash seed enters it.
+
+*Argument.* The source data enters only through the lookup functions `Lₛ`, which section 4 defines from bytes pinned by
+digests inside `R`. Every selection in section 6 is either a first-applicable fold over a sequence of `R` or a `max`
+whose keys are unique (6.2, 6.3); every other construction is over sets; and section 7.2 fixes the order of every
+array. Section 7.3 fixes the bytes. ∎
+
+### 8.2 Independence from input order
+
+The determination does not change when the members of any object in `E` or `R` are reordered, when the whitespace of
+the input files changes, or when `files`, `findings`, or `tools` of `E` are reordered. Each of these leaves both the
+semantics and the digests unchanged.
+
+Some reorderings change only a digest. Reordering the detections of a finding, the readings' cited `files`, a ruleset's
+vocabulary, answers, defaults, counted roles, or the answer sets of gates and class rules has no effect on section 6,
+but it changes `H(E)` or `H(R)`, so the determination differs in `evidence.sha256` or `ruleset.sha256` alone.
+
+Some reorderings change the semantics: the order of readings (a tie-break in 6.2 and 6.3), the steps of an authority,
+the class rules, the ranking, and the walks.
+
+### 8.3 Reinterpretation
+
+The evidence holds nothing derived from a ruleset: its schema has no member that names a ruleset, a source, a
+question, or a class. So `E` can be determined under any number of rulesets `R₁, R₂, …` without scanning again, and
+the determinations `Det(E, Rᵢ)` share their `evidence` member. Example 9.2 determines one evidence document under two
+rulesets that differ only in the order of one authority.
+
+### 8.4 Defaults never contradict an authority on their own subject
+
+When a default `d` decides a question `q` for a walk subject `σ`, no step of `order(q)` answers for `σ`.
+
+*Argument.* By section 5.5, a valid ruleset has no step that answers `q` for the license of `σ`, and for a text there
+is no step to answer. ∎
+
+The property is about the default's own subject. It does not say that a default never decides where some authority
+would answer for the same pair. Under `walks = ⟨pair, base⟩`, a default on `X WITH Y` comes before the base walk, so
+it decides even when the sources answer for `X`. Example 9.5 shows this with a default that makes
+`GPL-2.0-or-later WITH Classpath-exception-2.0` weak although the Blue Oak Council lists `GPL-2.0-or-later` as strong.
+Likewise, under `⟨base, pair⟩`, a default on `X` decides before any source is asked about `X WITH Y`.
+
+### 8.5 Adding a default
+
+Let `R'` be a valid ruleset that is `R` with one more default `d` on a license, pair, or text subject `σ`. Call `σ`
+**last** when it is the subject of the last walk of every chain that contains it. A text is always last, and under
+`⟨pair, base⟩` a plain license is last, while a pair is not.
+
+*Refinement.* If `σ` is last, then every decided state of `Det(E, R)` is decided in `Det(E, R')` with the same value
+and the same record, and an open state may become decided. In particular, a determined determination stays determined
+with the same concluded class and expression.
+
+*Argument.* The default `d` enters only as the final operand `D(q, σ)` of the or-else chains in which `σ` occurs, and
+an or-else chain whose earlier operands give a value ignores its final operand. So every answer that was decided keeps
+its value and record. A state that is decided under `R` rests only on decided gates, which keep their values, so it
+stays decided. A class rule's failing conditions and holding conditions are decided states, so a decided class keeps
+its value. The roles and contents do not depend on defaults on licenses or texts. ∎
+
+The refinement does not hold in these cases:
+
+- **A default on a subject that is not last** can change an answer that was decided. In example 9.5, adding a default
+  on the pair changes the class of `GPL-2.0-or-later WITH Classpath-exception-2.0` from strong to weak.
+- **A default on a path-role** changes which files are counted, so it can add subjects and with them new open items.
+  It applies only to a file whose role is `unclear`. When the ruleset does not count `unclear`, such a file already
+  raised a role item, so the determination was undetermined, and a determined determination is unchanged. When the
+  ruleset counts `unclear`, a path-role default can move a counted file out of the counted roles and change a
+  determined result.
+- **The open items are not monotone.** Deciding a question can let a gated question be asked, which can raise a new
+  question item, so the set of listed items can grow while the determination becomes more complete.
+
+Readings are not monotone either. A role reading or a declared reading can change any part of a determination, by
+design: a reading corrects the evidence.
+
+### 8.6 The concluded class is the class of the concluded expression
+
+When the status is determined, `concl = cls(parse(expr))`.
+
+*Argument.* Both `pick` algorithms are a minimum or a maximum in a total order, so they are associative, commutative,
+and idempotent. Flattening, deduplication, and sorting, which `combine` performs, therefore leave the class unchanged,
+and the identifier `LicenseRef-sha256-t` stands for the text `t`, whose class is `cls(t)`. ∎
+
+### 8.7 Strictness
+
+An open class blocks the concluded license even where it could not change it. For example, under the reference
+ruleset `MIT OR L`, for a license `L` whose class is open, is undetermined, although `least-restrictive` would give
+`permissive` whatever the class of `L` turns out to be. Every license found in a counted file is classified before the
+determination is determined.
+
+## 9. Worked examples
+
+Each example below was computed by hand from the rules above and the source data pinned by the reference ruleset, and
+then confirmed with `license-classification determine`. Each evidence document has a single file, `LICENSE`, in the
+`project` role, with one ScanCode detection, except where the example says otherwise. Examples 9.2 and 9.5 also use
+two rulesets derived from the reference ruleset. The ranks `ρ` of the reference ranking are `non-open-source` 0,
+`maximal` 1, `network` 2, `strong` 3, `weak` 4, and `permissive` 5. Appendix A gives the reference ruleset in the
+notation of this document.
+
+### 9.1 MIT
+
+The source values for `MIT` are: `spdx` `osi-approved`, `fsf-api` `libre`, `fedora` `allowed`, `scancode`
+`Permissive`, `blue-oak-copyleft` ⊥, `blue-oak-permissive` `Silver`, and `osadl` `No`.
+
+`MIT` is a plain license, so its chain is `⟨(–, license MIT)⟩`, and each question is `A(q, MIT) ▷ D(q, license MIT)`.
+
+- `open-source` has no gate. The first step, `spdx`, maps `osi-approved` to `yes`, which decides. The later sources
+  map `libre`, `allowed`, and `Permissive` to `yes` as well, so the dissent is empty. The state is `val(yes)`.
+- `copyleft` has the gate `open-source ∈ {yes}`, which holds. `blue-oak-copyleft` has no entry, and
+  `blue-oak-permissive` maps `Silver` by its wildcard to `none`, so the map key is `*`. `osadl` maps `No` to `none`,
+  and `scancode` maps `Permissive` to `none`, so there is no dissent.
+- `kind` has the gate `open-source ∈ {no}`, which fails, so its state is `skip`, and it is not listed.
+
+The class rules are tried in order. `non-open-source` fails on `open-source`, the four copyleft rules fail on
+`copyleft = none`, and `permissive` holds. The concluded license is `(permissive, MIT)`, and the status is determined.
+The tool gives:
+
+```json
+"answers": {
+  "copyleft": {
+    "answer": "none",
+    "decided_by": {"kind": "source", "map_key": "*", "source": "blue-oak-permissive", "value": "Silver", "version": "16"},
+    "dissent": []
+  },
+  "open-source": {
+    "answer": "yes",
+    "decided_by": {"kind": "source", "map_key": "osi-approved", "source": "spdx", "value": "osi-approved", "version": "3.29.0"},
+    "dissent": []
+  }
+},
+"class": "permissive"
+```
+
+### 9.2 EPL-1.0 under two orders of one authority
+
+The copyleft values for `EPL-1.0` are: `blue-oak-copyleft` `weak`, `blue-oak-permissive` ⊥, `osadl` `Yes`, and
+`scancode` `Copyleft Limited`. Its `open-source` answer is `yes`, from `spdx`.
+
+Under the reference ruleset, `blue-oak-copyleft` is the first step, and it maps `weak` to `weak`. `osadl` maps `Yes` to
+`strong`, which differs, so it is dissent. `scancode` maps `Copyleft Limited` to `weak`, which agrees. The class is
+`weak`:
+
+```json
+"copyleft": {
+  "answer": "weak",
+  "decided_by": {"kind": "source", "map_key": "weak", "source": "blue-oak-copyleft", "value": "weak", "version": "11"},
+  "dissent": [{"answer": "strong", "source": "osadl", "value": "Yes", "version": "2026-10-22T15:26:00+0000"}]
+}
+```
+
+A second ruleset, `osadl-first`, is the reference ruleset with `osadl` moved to the front of the copyleft order. Now
+`osadl` decides `strong`, and both `blue-oak-copyleft` and `scancode` dissent with `weak`. The class is `strong`:
+
+```json
+"copyleft": {
+  "answer": "strong",
+  "decided_by": {"kind": "source", "map_key": "Yes", "source": "osadl", "value": "Yes", "version": "2026-10-22T15:26:00+0000"},
+  "dissent": [
+    {"answer": "weak", "source": "blue-oak-copyleft", "value": "weak", "version": "11"},
+    {"answer": "weak", "source": "scancode", "value": "Copyleft Limited", "version": "33.0.0"}
+  ]
+}
+```
+
+The two determinations share their `evidence` member, `72f9d647a34a99d72a5fd6e26134d461e026d494d07484d27b187cd21389b1ea`,
+and differ in their ruleset digests: this is reinterpretation (8.3).
+
+### 9.3 A conjunction and a disjunction
+
+Here the evidence has two counted files: `a.c` with the detection `MIT OR GPL-3.0-or-later`, and `b.c` with
+`LGPL-2.1-or-later`.
+
+The contents are `Lic(a.c) = {op(OR, ⟨lic(GPL-3.0-or-later), lic(MIT)⟩)}`, since `G` comes before `M`, and
+`Lic(b.c) = {lic(LGPL-2.1-or-later)}`. The subjects are `GPL-3.0-or-later` (strong, from `blue-oak-copyleft`),
+`LGPL-2.1-or-later` (weak, from `blue-oak-copyleft`), and `MIT` (permissive, as in 9.1).
+
+The `OR` uses `least-restrictive`: `pick` of `strong` (3) and `permissive` (5) is `permissive`. The concluded class
+uses `most-restrictive` over the two trees: `pick` of `permissive` (5) and `weak` (4) is `weak`. The concluded
+expression is `combine(AND, …)` of the two trees, sorted by their renderings `GPL-3.0-or-later OR MIT` and
+`LGPL-2.1-or-later`:
+
+```json
+"concluded": {"class": "weak", "expression": "(GPL-3.0-or-later OR MIT) AND LGPL-2.1-or-later"}
+```
+
+### 9.4 GPL-2.0-only WITH Classpath-exception-2.0
+
+For the pair `P = GPL-2.0-only WITH Classpath-exception-2.0`, only two sources have entries: `fedora` `allowed` and
+`osadl` `Yes (restricted)`. For the base license `GPL-2.0-only`, `blue-oak-copyleft` gives `strong`.
+
+The reference ruleset has `walks = ⟨pair, base⟩`, so the chain is `⟨(pair, pair P), (base, license GPL-2.0-only)⟩`.
+
+- `open-source`: in the pair walk, `spdx` and `fsf-api` have no entry, and `fedora` maps `allowed` to `yes`. The pair
+  walk answers, so the base walk does not run.
+- `copyleft`: in the pair walk, `blue-oak-copyleft` and `blue-oak-permissive` have no entry, and `osadl` maps
+  `Yes (restricted)` to `weak`. The base walk, where `blue-oak-copyleft` would give `strong`, does not run, and its
+  sources are not dissent.
+
+The class is `weak`, and both answers record `"walk": "pair"`:
+
+```json
+"copyleft": {
+  "answer": "weak",
+  "decided_by": {"kind": "source", "map_key": "Yes (restricted)", "source": "osadl", "value": "Yes (restricted)", "version": "2026-10-22T15:26:00+0000"},
+  "dissent": [],
+  "walk": "pair"
+}
+```
+
+### 9.5 GPL-2.0-or-later WITH Classpath-exception-2.0, with and without a default
+
+For the pair `Q = GPL-2.0-or-later WITH Classpath-exception-2.0`, only `fedora` has an entry, `allowed`. For
+`GPL-2.0-or-later`, `blue-oak-copyleft` gives `strong`, `osadl` `Yes`, and `scancode` `Copyleft`.
+
+Under the reference ruleset, `open-source` is answered `yes` by `fedora` in the pair walk. For `copyleft`, no step of
+the copyleft order has an entry for `Q`, since `fedora` is not in that order, and the reference ruleset has no default,
+so the pair walk is not applicable. The base walk asks about `GPL-2.0-or-later`: `blue-oak-copyleft` decides `strong`,
+and `osadl` and `scancode` agree. The class is `strong`:
+
+```json
+"copyleft": {
+  "answer": "strong",
+  "decided_by": {"kind": "source", "map_key": "strong", "source": "blue-oak-copyleft", "value": "strong", "version": "11"},
+  "dissent": [],
+  "walk": "base"
+}
+```
+
+A second ruleset, `classpath-weak`, adds this default:
+
+```json
+{
+  "id": "classpath-weak",
+  "applies_to": {"license": "GPL-2.0-or-later WITH Classpath-exception-2.0"},
+  "question": "copyleft",
+  "answer": "weak",
+  "reason": "The Classpath exception lets code linked with the library carry any license",
+  "reference": "example"
+}
+```
+
+The default is well typed, since its subject is a pair and the walks contain `pair` (5.3). It passes the coverage rule,
+since no step of the copyleft order answers for `Q` itself (5.5); that sources answer for `GPL-2.0-or-later` does not
+matter. Now the copyleft chain is `A(copyleft, Q) ▷ D(copyleft, pair Q) ▷ …`, whose first operand is `⊥` and whose
+second is the default, so the answer is `weak`, decided by the default in the pair walk, and the class is `weak`:
+
+```json
+"copyleft": {
+  "answer": "weak",
+  "decided_by": {"default": "classpath-weak", "kind": "default", "reference": "example"},
+  "dissent": [],
+  "walk": "pair"
+}
+```
+
+This is the case of section 8.5 in which adding a default changes a decided answer.
+
+### 9.6 An unknown text, and a declared reading
+
+Here the evidence has two counted files: `LICENSE` with `MIT`, and `src/odd.c` with one unknown detection, the text
+`t = 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0`.
+
+The chain of `t` is `⟨(–, text t)⟩`, so each question is `D(q, text t)` alone, and the reference ruleset has no
+defaults. `open-source` is asked and open, and it raises the question item `(text, t, open-source)`. The gates of
+`copyleft` and `kind` depend on `open-source`, which is open and not decided against them, so both are
+`open({(text, t, open-source)})`, and neither is listed in `answers`. The first class rule, `non-open-source`, has the
+open condition `open-source`, so the class is open with the same blocker. The concluded class is
+`comb(most-restrictive, ⟨val(permissive), open(…)⟩)`, which is open, and the determination is undetermined with one
+open item:
+
+```json
+{
+  "kind": "text",
+  "paths": ["src/odd.c"],
+  "question": "Is the license text with SHA-256 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0 an open-source license?",
+  "subject": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0",
+  "topic": "open-source"
+}
+```
+
+A reader then adds a declared reading with scope `.`, the expression `MIT`, and `src/odd.c` among its files. For
+`src/odd.c`, no license was detected, so the set of detected licenses is empty and is contained in `{MIT}`: the reading
+applies, and it replaces the text with `MIT` (6.3). The only subject is now `MIT`, found in `LICENSE` and `src/odd.c`,
+and the determination is determined with the concluded license `(permissive, MIT)`.
+
+## Appendix: the reference ruleset
+
+This appendix gives `src/license_classification/rulesets/reference.json`, version 1.0.0, in the notation of this
+document. Its digest is `9fae6ad35f9edcd5fc0d9324f02af805fd76d2be979bb86abaab7bd2ec349725`. Each map is written as
+`value ↦ answer`.
+
+**Sources.**
+
+| Name | Format | Version | Vocabulary |
+| --- | --- | --- | --- |
+| `spdx` | `spdx-license-list` | 3.29.0 | `osi-approved`, `listed`, `exception` |
+| `fsf-api` | `fsf-api` | 21306f84f7f9e6d1ffbb5934b0d3807015112adf | `libre`, `non-free` |
+| `fedora` | `fedora-license-data` | 1.76 | `allowed`, `not-allowed`, `allowed-content`, `allowed-documentation`, `allowed-fonts`, `allowed-firmware`, `allowed-content, allowed-documentation`, `allowed-content, allowed-documentation, allowed-fonts` |
+| `blue-oak-copyleft` | `blue-oak-copyleft` | 11 | `maximal`, `network`, `strong`, `weak` |
+| `blue-oak-permissive` | `blue-oak-list` | 16 | `Model`, `Gold`, `Silver`, `Bronze`, `Lead` |
+| `osadl` | `osadl-copyleft` | 2026-10-22T15:26:00+0000 | `Yes`, `Yes (restricted)`, `No`, `Questionable` |
+| `scancode` | `scancode-licensedb` | 33.0.0 | `Permissive`, `Copyleft`, `Copyleft Limited`, `Public Domain`, `Proprietary Free`, `Free Restricted`, `Source-available`, `Non-Commercial`, `Commercial`, `Patent License`, `CLA`, `Unstated License` |
+
+**Questions.**
+
+```
+open-source    answers {yes, no}, no gate
+  order  spdx      osi-approved ↦ yes
+         fsf-api   libre ↦ yes, non-free ↦ no
+         fedora    allowed ↦ yes, not-allowed ↦ no
+         scancode  Permissive ↦ yes, Copyleft ↦ yes, Copyleft Limited ↦ yes, Public Domain ↦ yes,
+                   Proprietary Free ↦ no, Free Restricted ↦ no, Source-available ↦ no,
+                   Non-Commercial ↦ no, Commercial ↦ no
+
+copyleft       answers {maximal, network, strong, weak, none, public-domain}, gate open-source ∈ {yes}
+  order  blue-oak-copyleft    maximal ↦ maximal, network ↦ network, strong ↦ strong, weak ↦ weak
+         blue-oak-permissive  * ↦ none
+         osadl                Yes ↦ strong, Yes (restricted) ↦ weak, No ↦ none
+         scancode             Copyleft ↦ strong, Copyleft Limited ↦ weak, Permissive ↦ none,
+                              Public Domain ↦ public-domain
+
+kind           answers {proprietary-free, free-restricted, source-available, non-commercial, commercial,
+                        patent-license, cla, unstated}, gate open-source ∈ {no}
+  order  scancode  Proprietary Free ↦ proprietary-free, Free Restricted ↦ free-restricted,
+                   Source-available ↦ source-available, Non-Commercial ↦ non-commercial,
+                   Commercial ↦ commercial, Patent License ↦ patent-license, CLA ↦ cla,
+                   Unstated License ↦ unstated
+```
+
+**Combination.**
+
+```
+classes  ⟨ open-source ∈ {no}                ⇒ non-open-source,
+           copyleft ∈ {maximal}              ⇒ maximal,
+           copyleft ∈ {network}              ⇒ network,
+           copyleft ∈ {strong}               ⇒ strong,
+           copyleft ∈ {weak}                 ⇒ weak,
+           copyleft ∈ {none, public-domain}  ⇒ permissive ⟩
+rank     ⟨ non-open-source, maximal, network, strong, weak, permissive ⟩
+walks    ⟨ pair, base ⟩
+and      most-restrictive
+or       least-restrictive
+counted  { project, vendored, assets }
+```
+
+**Defaults.** None, so `D(q, σ) = ⊥` for every question and subject, and whatever the authorities leave open stays
+open.
