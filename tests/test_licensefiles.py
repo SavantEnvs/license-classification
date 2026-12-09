@@ -42,6 +42,10 @@ TREE = [
     "vendor/zlib/licenses/old/MIT.txt",
     "third_party/legal/notices/NOTICE",
     "third_party/legal/readme.md",
+    "third_party/legal/NOTICE",
+    "License/notes.md",
+    "droits_d_auteur.py",
+    "droits-d-auteur/x.c",
     "copyright/x.c",
 ]
 
@@ -113,8 +117,17 @@ def test_the_deciding_pattern_is_the_one_git_check_ignore_reports(tmp_path: Path
         ["*.txt", "!old/", "licenses/**"],
         ["/licenses/", "!licenses/old/"],
         ["licen[cs]e*", "!*/"],
+        [*REFERENCE.license_files[:56], "droits[-_.]d[-_.]auteur*", *REFERENCE.license_files[56:]],
     ],
-    ids=["reference", "negation-after-directory", "name-and-directory", "re-included-directory", "anchored", "names-only"],
+    ids=[
+        "reference",
+        "negation-after-directory",
+        "name-and-directory",
+        "re-included-directory",
+        "anchored",
+        "names-only",
+        "reference-with-a-french-name",
+    ],
 )
 def test_license_files_are_the_files_git_would_ignore(tmp_path: Path, lines: Sequence[str]) -> None:
     _git_tree(tmp_path, lines, TREE)
@@ -149,6 +162,7 @@ def test_a_file_under_a_license_directory_stays_a_license_file_whatever_follows(
         ("README", False),
         ("src/notice/readme.md", False),
         ("DROITS-D-AUTEUR.txt", False),
+        ("License/notes.md", True),
     ],
 )
 def test_the_reference_core_config(path: str, expected: bool) -> None:
@@ -188,6 +202,7 @@ def test_only_the_reference_directory_names_make_license_directories(directory: 
         ("src/minizip/LICENSES/Zlib.txt", "src/minizip"),
         ("vendor/zlib/licenses/old/MIT.txt", "vendor/zlib"),
         ("third_party/legal/notices/NOTICE", "third_party/legal/notices"),
+        ("third_party/legal/NOTICE", "third_party/legal"),
     ],
 )
 def test_a_license_file_belongs_to_the_nearest_directory_that_is_not_a_license_directory(path: str, owner: str) -> None:
@@ -206,3 +221,15 @@ def test_the_reference_core_config_has_the_stated_digest() -> None:
     record = helpers.record(helpers.reference_config("core"))
     assert record["sha256"] == "861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf"
     assert canonical.is_canonical(configs.reference("core").read_bytes())
+
+
+def test_a_name_inserted_before_the_first_negated_pattern_keeps_the_negations() -> None:
+    lines = list(REFERENCE.license_files)
+    first = next(i for i, line in enumerate(lines) if line.startswith("!"))
+    assert lines[first] == "!*/" and first == 56
+    tested = licensefiles.LicenseFiles(licensefiles.CoreConfig((*lines[:first], "droits[-_.]d[-_.]auteur*", *lines[first:])))
+    assert tested.is_license_file("DROITS-D-AUTEUR.txt")
+    assert not tested.is_license_file("droits_d_auteur.py")
+    assert not tested.is_license_directory("droits-d-auteur")
+    appended = licensefiles.LicenseFiles(licensefiles.CoreConfig((*lines, "droits[-_.]d[-_.]auteur*")))
+    assert appended.is_license_file("droits_d_auteur.py")
