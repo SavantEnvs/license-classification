@@ -20,9 +20,25 @@ inputs:
     default: ${{ github.server_url }}/${{ github.repository }}
   ruleset:
     description: >-
-      The path of the ruleset file to apply, relative to the workspace. The action downloads the data of those of
-      its sources that the image does not already carry.
-    required: true
+      The path of the ruleset file to apply, relative to the workspace, or empty for the image's reference ruleset.
+      The action downloads the data of those of its sources that the image does not already carry.
+    default: ''
+  core:
+    description: >-
+      The path of the core config for the scan, which decides which files are license files, relative to the
+      workspace, or empty for the image's reference core config.
+    default: ''
+  roles:
+    description: >-
+      The path of the roles file for the scan, relative to the workspace, or empty for the image's reference roles
+      file, which makes every file project.
+    default: ''
+  scancode:
+    description: The path of ScanCode Toolkit's config, relative to the workspace, or empty for the image's reference one.
+    default: ''
+  licensee:
+    description: The path of licensee's config, relative to the workspace, or empty for the image's reference one.
+    default: ''
   evidence:
     description: Where to write the license evidence, relative to the workspace.
     default: license-evidence.json
@@ -60,6 +76,10 @@ runs:
         INPUT_COMMIT: ${{ inputs.commit }}
         INPUT_REPOSITORY: ${{ inputs.repository }}
         INPUT_RULESET: ${{ inputs.ruleset }}
+        INPUT_CORE: ${{ inputs.core }}
+        INPUT_ROLES: ${{ inputs.roles }}
+        INPUT_SCANCODE: ${{ inputs.scancode }}
+        INPUT_LICENSEE: ${{ inputs.licensee }}
         INPUT_EVIDENCE: ${{ inputs.evidence }}
         INPUT_DETERMINATION: ${{ inputs.determination }}
         INPUT_IMAGE: ${{ inputs.image }}

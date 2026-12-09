@@ -24,14 +24,23 @@ jobs:
           context: subject
           load: true
           tags: license-classification:self-test
-      - name: Classify with the reference ruleset from the workspace
+      - name: Classify with the image's reference configs
         id: classify
         uses: ./subject
         with:
           path: subject
-          ruleset: subject/src/license_classification/rulesets/reference.json
           image: license-classification:self-test
-      - name: Check the outputs and the image's copy of the reference ruleset
+      - name: Classify with configs from the workspace
+        id: configured
+        uses: ./subject
+        with:
+          path: subject
+          ruleset: subject/src/license_classification/configs/ruleset.json
+          roles: subject/examples/roles/conventional.json
+          evidence: configured/license-evidence.json
+          determination: configured/license-determination.json
+          image: license-classification:self-test
+      - name: Check the outputs and the image's copies of the reference configs
         env:
           EVIDENCE: ${{ steps.classify.outputs.evidence }}
           DETERMINATION: ${{ steps.classify.outputs.determination }}
@@ -43,6 +52,9 @@ jobs:
           test -s "$DETERMINATION"
           case "$STATUS" in determined | undetermined) ;; *) exit 1 ;; esac
           echo "status=$STATUS expression=$EXPRESSION class=$CLASS"
-          docker run --rm --network none --entrypoint cat license-classification:self-test \
-            /usr/share/license-classification/rulesets/reference.json \
-            | cmp - subject/src/license_classification/rulesets/reference.json
+          test "$(jq -r .roles_file.content.name configured/license-evidence.json)" = conventional
+          for name in ruleset core roles scancode licensee; do
+            docker run --rm --network none --entrypoint cat license-classification:self-test \
+              "/etc/xdg/license-classification/$name.json" \
+              | cmp - "subject/src/license_classification/configs/$name.json"
+          done
