@@ -1,5 +1,7 @@
 import hashlib
+import tempfile
 from collections.abc import Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -72,8 +74,20 @@ def _licensee(matches: Sequence[Mapping[str, Any]]) -> scan.ToolOutput:
     return scan.ToolOutput(evidence.Tool(scan.LICENSEE, "10.1.0"), {"matched_files": list(matches)})
 
 
-def _build(scancode: scan.ToolOutput, licensee: scan.ToolOutput | None = None) -> dict[str, Any]:
-    result = scan.build_evidence(SNAPSHOT, scancode, licensee, (), CONTENTS.__getitem__)
+def _write(root: Path, contents: Mapping[str, bytes]) -> None:
+    for path, data in contents.items():
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_bytes(data)
+
+
+def _build(
+    scancode: scan.ToolOutput, licensee: scan.ToolOutput | None = None, source: Path | None = None
+) -> dict[str, Any]:
+    if source is None:
+        with tempfile.TemporaryDirectory() as scratch:
+            _write(Path(scratch), CONTENTS)
+            return _build(scancode, licensee, Path(scratch))
+    result = scan.build_evidence(SNAPSHOT, scancode, licensee, (), scan.SourceTree(source))
     document = result.to_json()
     schema.check("license-evidence", document, "test")
     assert evidence.consistency_problems(document) == []
@@ -193,17 +207,136 @@ def test_scancode_header_errors_fail_the_scan() -> None:
         _build(_scancode([_file("src/main.c")], errors=["the scan was interrupted"]))
 
 
+PDF_ERROR = (
+    "ERROR: for scanner: licenses:\nERROR: Unknown error:\nTraceback (most recent call last):\n"
+    '  File "/opt/lc/lib/python3.13/site-packages/scancode/interrupt.py", line 91, in interruptible\n'
+    "    return NO_ERROR, func(*(args or ()), **(kwargs or {}))\n"
+    '  File "/opt/lc/lib/python3.13/site-packages/textcode/analysis.py", line 198, in unicode_text_lines_from_pdf\n'
+    "    for line in pdf.get_text_lines(location):\n"
+    "TypeError: 'NoneType' object is not iterable\n"
+)
+
+
 def test_scancode_file_errors_are_recorded_on_the_file() -> None:
     mit = {"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 2)]}
-    document = _build(
-        _scancode([_file("LICENSE", [mit]), _file("src/main.c", scan_errors=["ERROR: for scanner: licenses:\ntimeout\n"])])
-    )
+    errored = _file("src/main.c", scan_errors=[PDF_ERROR, "ERROR: for scanner: licenses:\ntimeout\n"])
+    document = _build(_scancode([_file("LICENSE", [mit]), errored], errors=["Path: tiny/src/main.c"]))
     files = {f["path"]: f for f in document["files"]}
+    tool = {"name": scan.SCANCODE, "version": "33.0.0"}
     assert files["src/main.c"]["errors"] == [
-        {"tool": {"name": scan.SCANCODE, "version": "33.0.0"}, "message": "ERROR: for scanner: licenses:\ntimeout"}
+        {
+            "tool": tool,
+            "message": "ERROR: for scanner: licenses: ERROR: Unknown error: TypeError: 'NoneType' object is not iterable",
+        },
+        {"tool": tool, "message": "ERROR: for scanner: licenses: timeout"},
     ]
     assert "errors" not in files["LICENSE"]
     assert [d["expression"] for d in _detections(document, "LICENSE")] == ["MIT"]
+
+
+def test_a_file_error_message_keeps_the_last_exception_of_a_chained_traceback() -> None:
+    message = PDF_ERROR + "\nDuring handling of the above exception, another exception occurred:\n\n" + (
+        "Traceback (most recent call last):\n  File \"/x.py\", line 1, in f\nValueError: bad\n\n"
+    )
+    assert scan.file_error_message(message) == "ERROR: for scanner: licenses: ERROR: Unknown error: ValueError: bad"
+
+
+def test_scancode_exit_status_is_accepted_only_for_errors_of_single_files() -> None:
+    errored = _file("crash.pdf", scan_errors=[PDF_ERROR])
+    output = dict(_scancode([errored], errors=["Path: tiny/crash.pdf"]).output)
+    scan.check_scancode_status(1, output)
+    scan.check_scancode_status(0, _scancode([_file("LICENSE")]).output)
+    with pytest.raises(scan.ScanError, match="exit status 1 and reported no error"):
+        scan.check_scancode_status(1, _scancode([_file("LICENSE")]).output)
+    whole = _scancode([errored], errors=["Path: tiny/crash.pdf", "ERROR: cannot populate codebase"]).output
+    with pytest.raises(scan.ScanError, match="1 errors and exit status 1.*cannot populate codebase"):
+        scan.check_scancode_status(1, whole)
+    directory = _scancode([], errors=["Path: tiny/sub"]).output
+    directory["files"].append({"path": "tiny/sub", "type": "directory", "scan_errors": ["ERROR: odd"]})
+    assert scan.whole_scan_errors(directory) == ["Path: tiny/sub"]
+    with pytest.raises(scan.ScanError):
+        scan.check_scancode_status(1, directory)
+
+
+BSD = b"Redistribution and use in source and binary forms are permitted.\n"
+MIT = b"MIT License\nPermission is hereby granted\n"
+
+
+def _report(filename: str, license: str, content: bytes | None = None) -> dict[str, Any]:
+    report: dict[str, Any] = {"filename": filename, "matched_license": license, "matcher": None}
+    if content is not None:
+        report["content"] = content.decode()
+    return report
+
+
+def _licensee_findings(document: Mapping[str, Any]) -> dict[str, list[str]]:
+    return {
+        f["path"]: [d["expression"] for d in f["detections"]]
+        for f in document["findings"]
+        if f["tool"]["name"] == scan.LICENSEE
+    }
+
+
+def test_licensee_reports_on_symbolic_links_are_recorded_for_their_targets(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "tiny"
+    _write(source, {"COPYING": BSD, "vec/README.md": b"# vec\n\n## License\n\nMIT\n"})
+    (tmp_path / "elsewhere").write_bytes(MIT)
+    (source / "LICENSE").symlink_to("COPYING")
+    (source / "COPYING.LIB").symlink_to("COPYING")
+    (source / "README.md").symlink_to("vec/README.md")
+    (source / "LICENSE.outside").symlink_to(tmp_path / "elsewhere")
+    licensee = _licensee(
+        [
+            _report("LICENSE", "BSD-3-Clause"),
+            _report("COPYING", "BSD-3-Clause"),
+            _report("LICENSE.outside", "MIT"),
+            _report("COPYING.LIB", "BSD-3-Clause"),
+            _report("README.md", "MIT"),
+        ]
+    )
+    document = _build(_scancode([_file("COPYING"), _file("vec/README.md")]), licensee, source)
+    assert _licensee_findings(document) == {"COPYING": ["BSD-3-Clause"], "vec/README.md": ["MIT"]}
+    assert [f["path"] for f in document["files"]] == ["COPYING", "vec/README.md"]
+    assert "'LICENSE.outside', a symbolic link to no file of the tree" in capsys.readouterr().err
+
+
+def test_licensee_reports_a_file_of_the_licenses_directory_by_its_name(tmp_path: Path) -> None:
+    _write(tmp_path, {"LICENSES/MIT.txt": MIT, "LICENSES/BSD-3-Clause.txt": BSD})
+    licensee = _licensee([_report("BSD-3-Clause.txt", "BSD-3-Clause"), _report("MIT.txt", "MIT")])
+    scancode = _scancode([_file("LICENSES/MIT.txt"), _file("LICENSES/BSD-3-Clause.txt")])
+    document = _build(scancode, licensee, tmp_path)
+    assert _licensee_findings(document) == {"LICENSES/BSD-3-Clause.txt": ["BSD-3-Clause"], "LICENSES/MIT.txt": ["MIT"]}
+
+
+def test_a_name_in_the_root_and_the_licenses_directory_is_told_apart_by_content(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _write(tmp_path, {"MIT.txt": MIT, "LICENSES/MIT.txt": BSD})
+    scancode = _scancode([_file("MIT.txt"), _file("LICENSES/MIT.txt")])
+    document = _build(scancode, _licensee([_report("MIT.txt", "BSD-3-Clause", BSD)]), tmp_path)
+    assert _licensee_findings(document) == {"LICENSES/MIT.txt": ["BSD-3-Clause"]}
+    document = _build(scancode, _licensee([_report("MIT.txt", "MIT", b"other text\n")]), tmp_path)
+    assert _licensee_findings(document) == {}
+    assert "may be either 'MIT.txt' or 'LICENSES/MIT.txt'" in capsys.readouterr().err
+
+
+def test_a_name_of_two_identical_files_is_recorded_for_both_only_when_licensee_reports_both(tmp_path: Path) -> None:
+    _write(tmp_path, {"MIT.txt": MIT, "LICENSES/MIT.txt": MIT})
+    scancode = _scancode([_file("MIT.txt"), _file("LICENSES/MIT.txt")])
+    both = _licensee([_report("MIT.txt", "MIT", MIT), _report("MIT.txt", "MIT", MIT)])
+    assert _licensee_findings(_build(scancode, both, tmp_path)) == {"LICENSES/MIT.txt": ["MIT"], "MIT.txt": ["MIT"]}
+    one = _licensee([_report("MIT.txt", "MIT", MIT)])
+    assert _licensee_findings(_build(scancode, one, tmp_path)) == {}
+
+
+def test_a_licensee_report_of_a_file_that_scancode_did_not_scan_fails_the_scan(tmp_path: Path) -> None:
+    _write(tmp_path, {"LICENSE": MIT})
+    with pytest.raises(scan.ScanError, match="ScanCode did not scan: 'LICENSE'"):
+        _build(_scancode([]), _licensee([_report("LICENSE", "MIT")]), tmp_path)
+    with pytest.raises(scan.ScanError, match="not in the tree: 'COPYING'"):
+        _build(_scancode([_file("LICENSE")]), _licensee([_report("COPYING", "MIT")]), tmp_path)
 
 
 def test_an_expression_outside_published_names_fails_the_scan() -> None:

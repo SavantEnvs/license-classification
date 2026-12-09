@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -28,15 +28,15 @@ SCANCODE_OPTIONS = (
     "--timeout",
     "600",
 )
-LICENSEE_OPTIONS = ("detect", "--json", "--confidence", "70")
+LICENSEE_OPTIONS = ("detect", "--json", "--filesystem", "--confidence", "70")
+LICENSES_DIRECTORY = "LICENSES"
 
 _EXPRESSION = re.compile(schema.schema("license-evidence")["$defs"]["expression"]["pattern"])
 _SPDX_ID = re.compile(r"[A-Za-z0-9.+-]+")
 _LICENSEE_NO_LICENSE = frozenset({"NOASSERTION", "NONE", "OTHER"})
 _SYNTHETIC_SUFFIX = re.compile(r"-[0-9a-f]{40}$")
 _SHOWN_ERRORS = 10
-
-ReadBytes = Callable[[str], bytes]
+_TRACEBACK = "Traceback (most recent call last):"
 
 
 class ScannerDefect(Exception):
@@ -45,6 +45,38 @@ class ScannerDefect(Exception):
 
 class ScanError(Exception):
     """A scanning tool that is missing, failed, or reported something the evidence cannot record."""
+
+
+@dataclass(frozen=True)
+class SourceTree:
+    """A source tree on disk, whose files are named by their paths relative to its root."""
+
+    root: Path
+
+    def read_bytes(self, path: str) -> bytes:
+        """Return the bytes of a file, following symbolic links."""
+        return (self.root / path).read_bytes()
+
+    def is_file(self, path: str) -> bool:
+        """Return whether a path leads to a regular file, following symbolic links wherever they point."""
+        return (self.root / path).is_file()
+
+    def text(self, path: str) -> str | None:
+        """Return the contents of a file decoded as UTF-8, or None when they are not valid UTF-8."""
+        try:
+            return self.read_bytes(path).decode("utf-8")
+        except UnicodeDecodeError:
+            return None
+
+    def resolve(self, path: str) -> str | None:
+        """Return the path of the regular file inside the tree that a path leads to, or None when there is none."""
+        if not self.is_file(path):
+            return None
+        root = self.root.resolve()
+        target = (self.root / path).resolve()
+        if not target.is_relative_to(root):
+            return None
+        return target.relative_to(root).as_posix()
 
 
 @dataclass(frozen=True)
@@ -85,10 +117,12 @@ def run_scancode(source: Path, processes: int) -> ToolOutput:
         ]
         # Isolated mode and a scratch directory keep modules in the scanned tree off the import path.
         completed = subprocess.run(command, cwd=scratch, stdout=sys.stderr, check=False)
-        if completed.returncode != 0 or not output.is_file():
-            raise ScanError(f"ScanCode Toolkit failed with exit status {completed.returncode}")
-        data: dict[str, Any] = json.loads(output.read_bytes())
-    return ToolOutput(evidence.Tool(SCANCODE, version), data)
+        data = _loads(output.read_bytes()) if output.is_file() else None
+    output_data = cast(dict[str, Any], data) if isinstance(data, dict) else {}
+    if not isinstance(output_data.get("files"), list):
+        raise ScanError(f"ScanCode Toolkit failed with exit status {completed.returncode} and wrote no scan results")
+    check_scancode_status(completed.returncode, output_data)
+    return ToolOutput(evidence.Tool(SCANCODE, version), output_data)
 
 
 def run_licensee(source: Path) -> ToolOutput | None:
@@ -213,7 +247,7 @@ def _scancode_detections(
     entry: Mapping[str, Any],
     unknown: frozenset[str],
     rules: Mapping[str, tuple[evidence.LicenseFlag, ...]],
-    read_bytes: ReadBytes,
+    source: SourceTree,
     license_file: bool,
 ) -> list[evidence.Detection]:
     detections: list[evidence.Detection] = []
@@ -233,11 +267,11 @@ def _scancode_detections(
                 evidence.LicenseDetection(known, _match_scores(identified), _license_flags(identified, rules, path))
             )
         if unidentified:
-            digest = _text_sha256(read_bytes(path), unidentified, whole=license_file)
+            digest = _text_sha256(source.read_bytes(path), unidentified, whole=license_file)
             flags = _license_flags(unidentified, rules, path)
             detections.append(evidence.UnknownDetection(digest, _match_scores(unidentified), flags))
     if not detections and license_file:
-        detections.append(evidence.UnknownDetection(canonical.sha256_bytes(read_bytes(path)), {}))
+        detections.append(evidence.UnknownDetection(canonical.sha256_bytes(source.read_bytes(path)), {}))
     return _unique(detections)
 
 
@@ -267,15 +301,46 @@ def scancode_files(output: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
     return result
 
 
-def _scancode_errors(output: Mapping[str, Any]) -> list[str]:
-    return [str(e) for header in output.get("headers", []) for e in header.get("errors", [])]
+def whole_scan_errors(output: Mapping[str, Any]) -> list[str]:
+    """Return the errors ScanCode reported for the scan as a whole rather than for single files."""
+    # ScanCode repeats each file's errors in its headers as "Path: <path>".
+    per_file = {f"Path: {e['path']}" for e in output["files"] if e["type"] == "file" and e.get("scan_errors")}
+    errors = [str(e) for header in output.get("headers", []) for e in header.get("errors", [])]
+    return [e for e in errors if e not in per_file]
+
+
+def _raise_whole_scan_errors(errors: Sequence[str], status: int | None = None) -> None:
+    shown = "; ".join(errors[:_SHOWN_ERRORS]) + ("; ..." if len(errors) > _SHOWN_ERRORS else "")
+    exit_status = "" if status is None else f" and exit status {status}"
+    raise ScanError(
+        f"ScanCode Toolkit reported {len(errors)} errors{exit_status}, so the evidence would be incomplete: {shown}"
+    )
+
+
+def check_scancode_status(returncode: int, output: Mapping[str, Any]) -> None:
+    """Raise ScanError unless ScanCode succeeded or failed only on single files, which the evidence records."""
+    if returncode == 0:
+        return
+    errors = whole_scan_errors(output)
+    if errors:
+        _raise_whole_scan_errors(errors, returncode)
+    if not any(e["type"] == "file" and e.get("scan_errors") for e in output["files"]):
+        raise ScanError(f"ScanCode Toolkit failed with exit status {returncode} and reported no error")
+
+
+def file_error_message(message: str) -> str:
+    """Return a ScanCode file error on one line, without the Python traceback that names the installation's paths."""
+    lines = [line.strip() for line in message.splitlines() if line.strip()]
+    if _TRACEBACK in lines:
+        lines = lines[: lines.index(_TRACEBACK)] + lines[-1:]
+    return " ".join(lines)
 
 
 def _file_errors(files: Mapping[str, Mapping[str, Any]], tool: evidence.Tool) -> dict[str, tuple[evidence.FileError, ...]]:
     """Return the errors ScanCode reported for single files, which leave only those files unread."""
     errors: dict[str, tuple[evidence.FileError, ...]] = {}
     for path, entry in files.items():
-        messages = [str(e).strip() for e in entry.get("scan_errors", [])]
+        messages = [file_error_message(str(e)) for e in entry.get("scan_errors", [])]
         found = tuple(dict.fromkeys(evidence.FileError(tool, m or "unspecified error") for m in messages))
         if found:
             errors[path] = found
@@ -299,19 +364,63 @@ def _licensee_detections(match: Mapping[str, Any], path: str) -> list[evidence.D
     return [evidence.LicenseDetection(_check_expression(name, path, LICENSEE), scores)]
 
 
+def _licensee_candidates(
+    name: str, reports: Sequence[Mapping[str, Any]], source: SourceTree
+) -> list[tuple[Mapping[str, Any], str | None]]:
+    """Pair each of licensee's reports on a file name with the path it is about, or None when that is ambiguous."""
+    # licensee examines the root and the LICENSES directory and reports a file by its name alone.
+    candidates = [p for p in dict.fromkeys((name, f"{LICENSES_DIRECTORY}/{name}")) if source.is_file(p)]
+    if not candidates:
+        raise ScanError(f"licensee reported a file that is not in the tree: {name!r}")
+    if len(candidates) == 1:
+        return [(report, candidates[0]) for report in reports]
+    texts = {path: source.text(path) for path in candidates}
+    fits = [[p for p in candidates if texts[p] is not None and texts[p] == r.get("content")] for r in reports]
+    if len(reports) == len(candidates) and all(fit == candidates for fit in fits):
+        return list(zip(reports, candidates))
+    return [(report, fit[0] if len(fit) == 1 else None) for report, fit in zip(reports, fits)]
+
+
+def _licensee_reports(
+    matches: Sequence[Mapping[str, Any]], files: Mapping[str, Mapping[str, Any]], source: SourceTree
+) -> dict[str, list[Mapping[str, Any]]]:
+    """Return licensee's reports keyed by the scanned file each is about, dropping those that name no such file."""
+    by_name: dict[str, list[Mapping[str, Any]]] = {}
+    for match in matches:
+        by_name.setdefault(str(match["filename"]), []).append(match)
+    result: dict[str, list[Mapping[str, Any]]] = {}
+    for name, reports in by_name.items():
+        for report, path in _licensee_candidates(name, reports, source):
+            if path is None:
+                other = f"{LICENSES_DIRECTORY}/{name}"
+                _warn(f"licensee reported {name!r}, which may be either {name!r} or {other!r}")
+                continue
+            target = source.resolve(path)
+            if target is None or target not in files:
+                if target == path:
+                    raise ScanError(f"licensee reported a file that ScanCode did not scan: {path!r}")
+                _warn(f"licensee reported {path!r}, a symbolic link to no file of the tree that ScanCode scanned")
+                continue
+            result.setdefault(target, []).append(report)
+    return result
+
+
+def _warn(message: str) -> None:
+    print(f"{message}, so its report is not recorded", file=sys.stderr)
+
+
 def build_evidence(
     snapshot: evidence.Snapshot,
     scancode: ToolOutput,
     licensee: ToolOutput | None,
     submodules: Sequence[str],
-    read_bytes: ReadBytes,
+    source: SourceTree,
 ) -> evidence.Evidence:
-    """Return the evidence of a snapshot from its tools' outputs, reading file contents with the given function."""
+    """Return the evidence of a snapshot from its tools' outputs, reading file contents from the source tree."""
     files = scancode_files(scancode.output)
-    errors = _scancode_errors(scancode.output)
+    errors = whole_scan_errors(scancode.output)
     if errors:
-        shown = "; ".join(errors[:_SHOWN_ERRORS]) + ("; ..." if len(errors) > _SHOWN_ERRORS else "")
-        raise ScanError(f"ScanCode Toolkit reported {len(errors)} errors, so the evidence would be incomplete: {shown}")
+        _raise_whole_scan_errors(errors)
     file_errors = _file_errors(files, scancode.tool)
     unknown = _unknown_keys(scancode.output)
     rules = _rule_flags(scancode.output)
@@ -321,16 +430,13 @@ def build_evidence(
         license_file = roles.is_license_file(path) or bool(entry.get("is_legal"))
         if license_file:
             relevant.add(path)
-        found = _scancode_detections(path, entry, unknown, rules, read_bytes, license_file)
+        found = _scancode_detections(path, entry, unknown, rules, source, license_file)
         if found:
             detected[(path, SCANCODE)] = found
             relevant.add(path)
     if licensee is not None:
-        for match in licensee.output["matched_files"]:
-            path = str(match["filename"])
-            if path not in files:
-                raise ScanError(f"licensee reported a file that ScanCode did not scan: {path!r}")
-            detected[(path, LICENSEE)] = _licensee_detections(match, path)
+        for path, reports in _licensee_reports(licensee.output["matched_files"], files, source).items():
+            detected[(path, LICENSEE)] = _unique([d for r in reports for d in _licensee_detections(r, path)])
             relevant.add(path)
     assignments = roles.assign(files.keys(), submodules)
     tools = {SCANCODE: scancode.tool} | ({LICENSEE: licensee.tool} if licensee is not None else {})
@@ -341,7 +447,7 @@ def build_evidence(
         files=tuple(
             evidence.File(
                 path=path,
-                sha256=canonical.sha256_bytes(read_bytes(path)),
+                sha256=canonical.sha256_bytes(source.read_bytes(path)),
                 role=assignments[path].role,
                 role_reason=assignments[path].reason,
                 errors=file_errors.get(path, ()),
@@ -356,13 +462,6 @@ def build_evidence(
     )
 
 
-def _reader(source: Path) -> ReadBytes:
-    def read_bytes(path: str) -> bytes:
-        return (source / path).read_bytes()
-
-    return read_bytes
-
-
 def scan(source: Path, commit: str, repository: str | None, processes: int | None = None) -> evidence.Evidence:
     """Scan a source tree at a commit and return its license evidence, checked against the evidence schema."""
     snapshot = tree.snapshot(source, commit, repository)
@@ -370,7 +469,7 @@ def scan(source: Path, commit: str, repository: str | None, processes: int | Non
     licensee = run_licensee(source)
     if licensee is None:
         print("licensee is not on PATH, so only ScanCode Toolkit scanned the tree", file=sys.stderr)
-    result = build_evidence(snapshot, scancode, licensee, tree.submodules(source), _reader(source))
+    result = build_evidence(snapshot, scancode, licensee, tree.submodules(source), SourceTree(source))
     document = result.to_json()
     problems = schema.problems("license-evidence", document) or evidence.consistency_problems(document)
     if problems:
