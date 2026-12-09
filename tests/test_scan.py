@@ -9,10 +9,11 @@ from typing import Any
 import pytest
 
 import license_classification
-from license_classification import evidence, scan, schema
+from license_classification import evidence, licensefiles, scan, schema
 from tests import helpers
 
 REFERENCE = scan.ScanConfigs.load({})
+REFERENCE_DEEP = scan.ScanConfigs.load({}, deep=True)
 SNAPSHOT = evidence.Snapshot("https://example.org/tiny", "0" * 40, "1" * 40)
 UNKNOWN_REF = "LicenseRef-scancode-unknown-license-reference"
 CONTENTS = {
@@ -22,6 +23,8 @@ CONTENTS = {
     "src/mixed.c": b"// SPDX-License-Identifier: MIT\n// see the license file\nint mixed;\n",
     "package.json": b'{"license": "MIT OR Apache-2.0"}\n',
     "src/main.c": b"int main(void) { return 0; }\n",
+    "README.md": b"# tiny\n",
+    "NOTICE": b"Notices of the tiny project.\n",
 }
 
 
@@ -86,17 +89,42 @@ def _write(root: Path, contents: Mapping[str, bytes]) -> None:
         (root / path).write_bytes(data)
 
 
+def _declarations(
+    scancode: scan.ToolOutput, source: Path, scan_configs: scan.ScanConfigs
+) -> dict[str, evidence.Declaration]:
+    """Return the declaring files of a source tree among those ScanCode scanned, with the files they name."""
+    regular = scan.SourceTree(source).regular_files()
+    scanned = set(scan.scancode_files(scancode.output))
+    declaring = licensefiles.DeclaringFiles(licensefiles.CoreConfig.from_json(scan_configs.core))
+    rows = {p: d for p in regular if p in scanned and (d := declaring.declaration(p)) is not None}
+    return scan.with_references(rows, scan.named_files(scancode.output, rows, regular), declaring)
+
+
 def _build(
     scancode: scan.ToolOutput,
     licensee: scan.ToolOutput | None = None,
     source: Path | None = None,
-    scan_configs: scan.ScanConfigs = REFERENCE,
+    scan_configs: scan.ScanConfigs | None = None,
+    deep: bool = False,
 ) -> dict[str, Any]:
+    """Return the evidence built from one ScanCode output, used for the declaring files and, for a deep scan, also
+    for the whole tree, with licensee's output over a copy of the declaring files."""
+    configured = scan_configs or (REFERENCE_DEEP if deep else REFERENCE)
     if source is None:
         with tempfile.TemporaryDirectory() as scratch:
             _write(Path(scratch), CONTENTS)
-            return _build(scancode, licensee, Path(scratch), scan_configs)
-    result = scan.build_evidence(SNAPSHOT, scancode, licensee, (), scan.SourceTree(source), scan_configs)
+            return _build(scancode, licensee, Path(scratch), configured, deep)
+    declarations = _declarations(scancode, source, configured)
+    whole = None
+    if deep:
+        assert configured.roles is not None
+        whole = scan.DeepScan(scancode, scan.SourceTree(source).regular_files(), (), configured.roles)
+    with tempfile.TemporaryDirectory() as scratch:
+        copy = Path(scratch) / "copy"
+        scan._copy(source, declarations, copy)  # pyright: ignore[reportPrivateUsage]
+        result = scan.build_evidence(
+            SNAPSHOT, scancode, licensee, declarations, scan.SourceTree(source), configured, whole, scan.SourceTree(copy)
+        )
     document = result.to_json()
     schema.check("license-evidence", document, "test")
     assert evidence.consistency_problems(document) == []
@@ -134,7 +162,16 @@ def test_a_detection_keeps_scancodes_spdx_expression_and_scores() -> None:
         "version": license_classification.__version__,
         "config": helpers.record(helpers.reference_config("core")),
     }
-    assert document["roles_file"] == helpers.record(helpers.reference_config("roles"))
+    assert document["deep"] is False and "roles_file" not in document
+    assert document["files"] == [
+        {
+            "path": "LICENSE",
+            "sha256": _sha(CONTENTS["LICENSE"]),
+            "role": "project",
+            "role_reason": "declares the project's license",
+            "declaration": {"by": "license_files", "pattern": "licen[cs]e"},
+        }
+    ]
 
 
 def test_a_dual_license_expression_is_kept_whole() -> None:
@@ -145,7 +182,9 @@ def test_a_dual_license_expression_is_kept_whole() -> None:
 
 def test_unknown_text_in_a_source_file_is_hashed_by_its_lines() -> None:
     match = _match(UNKNOWN_REF, 2, 2, rule="unknown-license-reference_9.RULE")
-    document = _build(_scancode([_file("src/odd.c", [{"license_expression_spdx": UNKNOWN_REF, "matches": [match]}])]))
+    document = _build(
+        _scancode([_file("src/odd.c", [{"license_expression_spdx": UNKNOWN_REF, "matches": [match]}])]), deep=True
+    )
     (found,) = _detections(document, "src/odd.c")
     assert found["kind"] == "unknown"
     assert found["license_flags"] == ["is_license_reference"]
@@ -160,7 +199,7 @@ def test_a_detection_mixing_known_and_unknown_text_is_split() -> None:
             _match(UNKNOWN_REF, 2, 2, rule="unknown-license-reference_9.RULE"),
         ],
     }
-    document = _build(_scancode([_file("src/mixed.c", [detection])]))
+    document = _build(_scancode([_file("src/mixed.c", [detection])]), deep=True)
     kinds = [(d["kind"], d.get("expression", d.get("text_sha256"))) for d in _detections(document, "src/mixed.c")]
     assert kinds == [("license", "MIT"), ("unknown", _sha(b"// see the license file\n"))]
 
@@ -175,13 +214,15 @@ def test_a_detection_records_the_flags_of_all_its_rules_in_scancodes_order() -> 
 def test_a_bare_mention_is_recorded_as_scancode_flags_it() -> None:
     match = _match("GPL-1.0-or-later", 2, 2, rule="gpl_bare_word_only.RULE")
     detection = {"license_expression_spdx": "GPL-1.0-or-later", "matches": [match]}
-    document = _build(_scancode([_file("src/odd.c", [detection])]))
+    document = _build(_scancode([_file("src/odd.c", [detection])]), deep=True)
     assert _detections(document, "src/odd.c")[0]["license_flags"] == ["is_license_reference"]
 
 
 def test_a_synthetic_rule_is_found_by_its_identifier_without_the_text_hash() -> None:
     match = _match("MIT", 1, 1, rule=f"spdx-license-identifier-mit-{'b' * 40}")
-    document = _build(_scancode([_file("src/mixed.c", [{"license_expression_spdx": "MIT", "matches": [match]}])]))
+    document = _build(
+        _scancode([_file("src/mixed.c", [{"license_expression_spdx": "MIT", "matches": [match]}])]), deep=True
+    )
     assert _detections(document, "src/mixed.c")[0]["license_flags"] == ["is_license_tag"]
 
 
@@ -204,16 +245,16 @@ def test_licensee_findings_name_spdx_ids_or_nothing() -> None:
             {"filename": "LICENSE", "matched_license": "MIT", "matcher": {"name": "dice", "confidence": 98.25}},
             {"filename": "package.json", "matched_license": "NOASSERTION", "matcher": {"name": "npmbower", "confidence": 90}},
             {"filename": "COPYING", "matched_license": "NOASSERTION", "matcher": None},
-            {"filename": "src/odd.c", "matched_license": "OTHER", "matcher": None},
-            {"filename": "src/mixed.c", "matched_license": "MIT\n", "matcher": None},
+            {"filename": "NOTICE", "matched_license": "OTHER", "matcher": None},
+            {"filename": "README.md", "matched_license": "MIT\n", "matcher": None},
         ]
     )
-    files = [_file("LICENSE"), _file("package.json"), _file("COPYING"), _file("src/odd.c"), _file("src/mixed.c")]
+    files = [_file("LICENSE"), _file("package.json"), _file("COPYING"), _file("NOTICE"), _file("README.md")]
     document = _build(_scancode(files), licensee)
     assert _detections(document, "LICENSE", scan.LICENSEE) == [
         {"kind": "license", "expression": "MIT", "scores": {"confidence": "98.25"}}
     ]
-    for path in ("package.json", "COPYING", "src/odd.c", "src/mixed.c"):
+    for path in ("package.json", "COPYING", "NOTICE", "README.md"):
         assert _detections(document, path, scan.LICENSEE) == []
     assert [t["name"] for t in document["tools"]] == ["licensee", "scancode-toolkit"]
 
@@ -236,7 +277,7 @@ PDF_ERROR = (
 def test_scancode_file_errors_are_recorded_on_the_file() -> None:
     mit = {"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 2)]}
     errored = _file("src/main.c", scan_errors=[PDF_ERROR, "ERROR: for scanner: licenses:\ntimeout\n"])
-    document = _build(_scancode([_file("LICENSE", [mit]), errored], errors=["Path: tiny/src/main.c"]))
+    document = _build(_scancode([_file("LICENSE", [mit]), errored], errors=["Path: tiny/src/main.c"]), deep=True)
     files = {f["path"]: f for f in document["files"]}
     tool = {"name": scan.SCANCODE, "version": "33.0.0"}
     assert files["src/main.c"]["errors"] == [
@@ -293,29 +334,20 @@ def _licensee_findings(document: Mapping[str, Any]) -> dict[str, list[str]]:
     }
 
 
-def test_licensee_reports_on_symbolic_links_are_recorded_for_their_targets(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_a_symbolic_link_is_never_a_declaring_file(tmp_path: Path) -> None:
     source = tmp_path / "tiny"
     _write(source, {"COPYING": BSD, "vec/README.md": b"# vec\n\n## License\n\nMIT\n"})
-    (tmp_path / "elsewhere").write_bytes(MIT)
     (source / "LICENSE").symlink_to("COPYING")
-    (source / "COPYING.LIB").symlink_to("COPYING")
     (source / "README.md").symlink_to("vec/README.md")
-    (source / "LICENSE.outside").symlink_to(tmp_path / "elsewhere")
-    licensee = _licensee(
-        [
-            _report("LICENSE", "BSD-3-Clause"),
-            _report("COPYING", "BSD-3-Clause"),
-            _report("LICENSE.outside", "MIT"),
-            _report("COPYING.LIB", "BSD-3-Clause"),
-            _report("README.md", "MIT"),
-        ]
-    )
-    document = _build(_scancode([_file("COPYING"), _file("vec/README.md")]), licensee, source)
-    assert _licensee_findings(document) == {"COPYING": ["BSD-3-Clause"], "vec/README.md": ["MIT"]}
-    assert [f["path"] for f in document["files"]] == ["COPYING", "vec/README.md"]
-    assert "'LICENSE.outside', a symbolic link to no file of the tree" in capsys.readouterr().err
+    assert scan.SourceTree(source).regular_files() == ["COPYING", "vec/README.md"]
+    files = [_file("COPYING"), _file("vec/README.md"), _file("LICENSE"), _file("README.md")]
+    document = _build(_scancode(files), source=source)
+    assert [f["path"] for f in document["files"]] == ["COPYING"]
+
+
+def test_the_regular_files_leave_out_git_directories(tmp_path: Path) -> None:
+    _write(tmp_path, {"LICENSE": MIT, ".git/config": b"[core]\n", "sub/.git/HEAD": b"ref\n", ".github/x.yml": b"x\n"})
+    assert scan.SourceTree(tmp_path).regular_files() == [".github/x.yml", "LICENSE"]
 
 
 def test_licensee_reports_a_file_of_the_licenses_directory_by_its_name(tmp_path: Path) -> None:
@@ -329,30 +361,38 @@ def test_licensee_reports_a_file_of_the_licenses_directory_by_its_name(tmp_path:
 def test_a_name_in_the_root_and_the_licenses_directory_is_told_apart_by_content(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    _write(tmp_path, {"MIT.txt": MIT, "LICENSES/MIT.txt": BSD})
-    scancode = _scancode([_file("MIT.txt"), _file("LICENSES/MIT.txt")])
-    document = _build(scancode, _licensee([_report("MIT.txt", "BSD-3-Clause", BSD)]), tmp_path)
-    assert _licensee_findings(document) == {"LICENSES/MIT.txt": ["BSD-3-Clause"]}
-    document = _build(scancode, _licensee([_report("MIT.txt", "MIT", b"other text\n")]), tmp_path)
+    _write(tmp_path, {"LICENSE.md": MIT, "LICENSES/LICENSE.md": BSD})
+    scancode = _scancode([_file("LICENSE.md"), _file("LICENSES/LICENSE.md")])
+    document = _build(scancode, _licensee([_report("LICENSE.md", "BSD-3-Clause", BSD)]), tmp_path)
+    assert _licensee_findings(document) == {"LICENSES/LICENSE.md": ["BSD-3-Clause"]}
+    document = _build(scancode, _licensee([_report("LICENSE.md", "MIT", b"other text\n")]), tmp_path)
     assert _licensee_findings(document) == {}
-    assert "may be either 'MIT.txt' or 'LICENSES/MIT.txt'" in capsys.readouterr().err
+    assert "may be either 'LICENSE.md' or 'LICENSES/LICENSE.md'" in capsys.readouterr().err
 
 
 def test_a_name_of_two_identical_files_is_recorded_for_both_only_when_licensee_reports_both(tmp_path: Path) -> None:
-    _write(tmp_path, {"MIT.txt": MIT, "LICENSES/MIT.txt": MIT})
-    scancode = _scancode([_file("MIT.txt"), _file("LICENSES/MIT.txt")])
-    both = _licensee([_report("MIT.txt", "MIT", MIT), _report("MIT.txt", "MIT", MIT)])
-    assert _licensee_findings(_build(scancode, both, tmp_path)) == {"LICENSES/MIT.txt": ["MIT"], "MIT.txt": ["MIT"]}
-    one = _licensee([_report("MIT.txt", "MIT", MIT)])
+    _write(tmp_path, {"LICENSE.md": MIT, "LICENSES/LICENSE.md": MIT})
+    scancode = _scancode([_file("LICENSE.md"), _file("LICENSES/LICENSE.md")])
+    both = _licensee([_report("LICENSE.md", "MIT", MIT), _report("LICENSE.md", "MIT", MIT)])
+    found = _licensee_findings(_build(scancode, both, tmp_path))
+    assert found == {"LICENSES/LICENSE.md": ["MIT"], "LICENSE.md": ["MIT"]}
+    one = _licensee([_report("LICENSE.md", "MIT", MIT)])
     assert _licensee_findings(_build(scancode, one, tmp_path)) == {}
 
 
-def test_a_licensee_report_of_a_file_that_scancode_did_not_scan_fails_the_scan(tmp_path: Path) -> None:
-    _write(tmp_path, {"LICENSE": MIT})
-    with pytest.raises(scan.ScanError, match="ScanCode did not scan: 'LICENSE'"):
-        _build(_scancode([]), _licensee([_report("LICENSE", "MIT")]), tmp_path)
+def test_a_licensee_report_of_a_file_outside_the_declaring_files_fails_the_scan(tmp_path: Path) -> None:
+    _write(tmp_path, {"LICENSE": MIT, "COPYING": BSD})
     with pytest.raises(scan.ScanError, match="not in the tree: 'COPYING'"):
         _build(_scancode([_file("LICENSE")]), _licensee([_report("COPYING", "MIT")]), tmp_path)
+    copy = scan.SourceTree(tmp_path)
+    run = evidence.ToolRun(scan.SCANCODE, "33.0.0", evidence.ConfigRecord(REFERENCE.scancode))
+    declared = {"LICENSE": evidence.Declaration("license_files", "licen[cs]e")}
+    with pytest.raises(scan.ScanError, match="ScanCode did not scan: 'COPYING'"):
+        scan.build_evidence(
+            SNAPSHOT, _scancode([_file("LICENSE")]), _licensee([_report("COPYING", "MIT")]), declared, copy, REFERENCE
+        )
+    with pytest.raises(scan.ScanError, match="did not scan the declaring files 'LICENSE'"):
+        scan.build_evidence(SNAPSHOT, scan.ToolOutput(run, {"files": []}), None, declared, copy, REFERENCE)
 
 
 def test_an_expression_outside_published_names_fails_the_scan() -> None:
@@ -372,7 +412,12 @@ def test_scancodes_is_legal_flag_does_not_make_a_license_file() -> None:
 
 
 def test_the_core_config_decides_which_files_are_license_files() -> None:
-    french = {"schema_version": 1, "license_files": ["licence", "droits[-_.]d[-_.]auteur*", "!*.py"]}
+    french = {
+        "schema_version": 1,
+        "license_files": ["licence", "droits[-_.]d[-_.]auteur*", "!*.py"],
+        "declaring_files": [],
+        "manifests": [],
+    }
     configured = scan.ScanConfigs(french, REFERENCE.roles, REFERENCE.scancode, REFERENCE.licensee)
     contents = {"DROITS-D-AUTEUR.txt": b"Tous droits reserves.\n", "droits_d_auteur.py": b"x = 1\n", "LICENSE": MIT}
     with tempfile.TemporaryDirectory() as scratch:
@@ -395,10 +440,11 @@ def test_the_roles_file_assigns_the_roles_and_is_recorded() -> None:
     contents = {"LICENSE": MIT, "Vendor/zlib/LICENSE": BSD}
     with tempfile.TemporaryDirectory() as scratch:
         _write(Path(scratch), contents)
-        document = _build(_scancode([_file(p) for p in contents]), source=Path(scratch), scan_configs=configured)
+        scancode = _scancode([_file(p) for p in contents])
+        document = _build(scancode, source=Path(scratch), scan_configs=configured, deep=True)
     roles = {f["path"]: (f["role"], f["role_reason"]) for f in document["files"]}
     assert roles == {
-        "LICENSE": ("project", "at the root of the tree"),
+        "LICENSE": ("project", "declares the project's license"),
         "Vendor/zlib/LICENSE": ("vendored", "under Vendor/, which matches 'vendor/': a directory of third-party code"),
     }
     assert document["roles_file"] == helpers.record(roles_file)
@@ -428,10 +474,165 @@ def test_the_scanner_configs_set_the_options_the_tools_run_with(
     monkeypatch.setattr(scan, "scancode_version", lambda: "33.0.0")
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/licensee")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     scancode = scan.run_scancode(tmp_path, 1, {"schema_version": 1, "license_score": 42, "timeout": 7})
+    scan.run_scancode(tmp_path, 1, {"schema_version": 1, "license_score": 42, "timeout": 7}, package=True)
     licensee = scan.run_licensee(tmp_path, {"schema_version": 1, "confidence": 85})
     scancode_command = commands[0]
     assert scancode_command[scancode_command.index("--license-score") + 1] == "42"
     assert scancode_command[scancode_command.index("--timeout") + 1] == "7"
+    assert "--package" not in scancode_command and "--package" in commands[1]
     assert commands[-1][commands[-1].index("--confidence") + 1] == "85"
     assert scancode.run.config.content["license_score"] == 42
     assert licensee is not None and licensee.run.config.content["confidence"] == 85
+
+
+def _with_rules(output: scan.ToolOutput, rules: Mapping[str, Sequence[str]]) -> scan.ToolOutput:
+    """Add rules that refer to files to a ScanCode output."""
+    data = dict(output.output)
+    data["license_rule_references"] = [
+        *data["license_rule_references"],
+        *({"identifier": rule, "is_license_notice": True, "referenced_filenames": list(names)} for rule, names in rules.items()),
+    ]
+    return scan.ToolOutput(output.run, data)
+
+
+def _named(files: Sequence[Mapping[str, Any]], rules: Mapping[str, Sequence[str]], paths: Sequence[str]) -> dict[str, Any]:
+    output = _with_rules(_scancode(files), rules).output
+    declaring = licensefiles.DeclaringFiles(licensefiles.CoreConfig.from_json(REFERENCE.core))
+    rows = {p: d for p in paths if (d := declaring.declaration(p)) is not None}
+    found = scan.with_references(rows, scan.named_files(output, rows, paths), declaring)
+    return {p: d.to_json() for p, d in found.items()}
+
+
+def _see(path: str, rule: str) -> dict[str, Any]:
+    return _file(path, [{"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 1, rule=rule)]}])
+
+
+def test_a_file_that_a_declaring_file_names_declares_by_reference() -> None:
+    paths = ["COPYING", "GNU_GPL-2.0", "src/GNU_GPL-2.0", "README.md"]
+    found = _named([_see("COPYING", "see-gpl.RULE"), _see("README.md", "see-gpl.RULE")], {"see-gpl.RULE": ["GNU_GPL-2.0"]}, paths)
+    assert found["GNU_GPL-2.0"] == {"by": "reference", "referenced_by": ["COPYING", "README.md"]}
+    assert "src/GNU_GPL-2.0" not in found
+    assert found["COPYING"] == {"by": "license_files", "pattern": "copying"}
+
+
+def test_a_name_is_looked_up_beside_the_naming_file_and_then_at_the_root() -> None:
+    output = _with_rules(_scancode([_see("docs/terms.txt", "see-gpl.RULE")]), {"see-gpl.RULE": ["GPL"]}).output
+    declared = {"docs/terms.txt": evidence.Declaration("reference", referenced_by=("README.md",))}
+    assert scan.named_files(output, declared, ["docs/terms.txt", "docs/GPL", "GPL"]) == {"docs/GPL": {"docs/terms.txt"}}
+    assert scan.named_files(output, declared, ["docs/terms.txt", "GPL"]) == {"GPL": {"docs/terms.txt"}}
+    assert scan.named_files(output, declared, ["docs/terms.txt", "docs/gpl", "Gpl"]) == {}
+
+
+@pytest.mark.parametrize("name", ["../TERMS", "/etc/passwd", ".", "LICENSE-THIRD-PARTY", "missing"])
+def test_a_name_outside_the_tree_or_of_an_excluded_or_missing_file_declares_nothing(name: str) -> None:
+    paths = ["LICENSE", "LICENSE-THIRD-PARTY", "TERMS"]
+    found = _named([_see("LICENSE", "see.RULE")], {"see.RULE": [name]}, paths)
+    assert set(found) == {"LICENSE"}
+
+
+def test_a_file_that_already_declares_by_a_row_keeps_its_row_when_named() -> None:
+    found = _named([_see("README.md", "see-license.RULE")], {"see-license.RULE": ["LICENSE"]}, ["README.md", "LICENSE"])
+    assert found["LICENSE"] == {"by": "license_files", "pattern": "licen[cs]e"}
+
+
+def test_the_scan_reads_the_declaring_files_again_as_references_name_more(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write(tmp_path, {"README.md": b"see bsd.txt\n", "bsd.txt": b"see png.h\n", "png.h": b"/* libpng terms */\n", "src/x.c": b"x\n"})
+    runs: list[list[str]] = []
+
+    def run_scancode(source: Path, processes: int, config: Mapping[str, Any], package: bool = False) -> scan.ToolOutput:
+        assert package
+        present = scan.SourceTree(source).regular_files()
+        runs.append(present)
+        files = [_see("README.md", "see-bsd.RULE")]
+        if "bsd.txt" in present:
+            files.append(_see("bsd.txt", "see-png.RULE"))
+        if "png.h" in present:
+            files.append(_file("png.h"))
+        return _with_rules(_scancode(files), {"see-bsd.RULE": ["bsd.txt"], "see-png.RULE": ["png.h"]})
+
+    monkeypatch.setattr(scan, "run_scancode", run_scancode)
+    regular = scan.SourceTree(tmp_path).regular_files()
+    output, declarations = scan.scan_declaring_files(tmp_path, regular, REFERENCE, 1, tmp_path.parent / "copy")
+    assert runs == [["README.md"], ["README.md", "bsd.txt"], ["README.md", "bsd.txt", "png.h"]]
+    assert {p: d.to_json() for p, d in declarations.items()} == {
+        "README.md": {"by": "declaring_files", "pattern": "/readme[-_.]?*"},
+        "bsd.txt": {"by": "reference", "referenced_by": ["README.md"]},
+        "png.h": {"by": "reference", "referenced_by": ["bsd.txt"]},
+    }
+    assert "png.h" in scan.scancode_files(output.output)
+
+
+def _manifest(path: str, statement: object, detections: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    package = {"extracted_license_statement": statement, "license_detections": list(detections)}
+    mention = {"license_expression_spdx": "GPL-1.0-or-later", "matches": [_match("GPL-1.0-or-later", 3, 3, rule="gpl_bare_word_only.RULE")]}
+    return _file(path, [mention], package_data=[package])
+
+
+def _field(expression: str, from_file: str = "tiny/package.json", rule: str = "mit_30.RULE") -> dict[str, Any]:
+    return {"license_expression_spdx": expression, "matches": [{**_match(expression, 1, 1, rule=rule), "from_file": from_file}]}
+
+
+def test_a_manifest_records_only_its_own_license_field() -> None:
+    entry = _manifest("package.json", "- MIT OR Apache-2.0\n", [_field("MIT")])
+    document = _build(_scancode([entry]))
+    assert document["files"][0]["declaration"] == {"by": "manifests", "pattern": "/package.json"}
+    assert [d["expression"] for d in _detections(document, "package.json")] == ["MIT"]
+
+
+def test_a_manifest_without_a_license_field_declares_nothing_that_its_handler_filled_in() -> None:
+    filled = _manifest("package.json", None, [_field("GPL-2.0-only", from_file="tiny/COPYING")])
+    document = _build(_scancode([filled]))
+    assert document["files"][0]["path"] == "package.json"
+    assert document["findings"] == []
+    mixed = _manifest("package.json", "MIT", [_field("MIT"), _field("GPL-2.0-only", from_file="tiny/COPYING")])
+    assert [d["expression"] for d in _detections(_build(_scancode([mixed])), "package.json")] == ["MIT"]
+
+
+def test_unknown_text_in_a_manifest_is_the_digest_of_its_license_field() -> None:
+    unknown = _field(UNKNOWN_REF, rule="unknown-license-reference_9.RULE")
+    document = _build(_scancode([_manifest("package.json", "- see the terms\n", [unknown])]))
+    (found,) = _detections(document, "package.json")
+    assert found["text_sha256"] == _sha(b"- see the terms\n")
+
+
+def test_scancodes_declared_license_is_recorded_in_spdx_terms() -> None:
+    output = _scancode([_file("LICENSE")])
+    data = dict(output.output)
+    data["summary"] = {"declared_license_expression": "mit and (apache-2.0 OR unknown-license-reference)"}
+    data["license_references"] = [*data["license_references"], {"key": "apache-2.0", "spdx_license_key": "Apache-2.0"}]
+    document = _build(scan.ToolOutput(output.run, data))
+    [tool] = document["tools"]
+    assert tool["declared_expression"] == f"MIT AND (Apache-2.0 OR {UNKNOWN_REF})"
+    data["summary"] = {"declared_license_expression": None}
+    assert "declared_expression" not in _build(scan.ToolOutput(output.run, data))["tools"][0]
+    data["summary"] = {"declared_license_expression": "bsd-new"}
+    with pytest.raises(scan.ScanError, match="'bsd-new', which its license references omit"):
+        _build(scan.ToolOutput(output.run, data))
+
+
+def test_scancode_gets_a_package_index_cache_unless_one_is_set(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv(scan.PACKAGE_INDEX_CACHE, raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    assert scan.scancode_environment()[scan.PACKAGE_INDEX_CACHE] == str(
+        tmp_path / "license-classification" / "scancode-package-index"
+    )
+    monkeypatch.setenv(scan.PACKAGE_INDEX_CACHE, "/var/cache/index")
+    assert scan.scancode_environment()[scan.PACKAGE_INDEX_CACHE] == "/var/cache/index"
+
+
+def test_a_deep_scan_records_discovered_files_with_their_roles() -> None:
+    files = [
+        _file("LICENSE", [{"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 2)]}]),
+        _file("src/mixed.c", [{"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 1, rule="spdx-license-identifier-mit")]}]),
+        _file("src/main.c"),
+    ]
+    document = _build(_scancode(files), deep=True)
+    assert document["deep"] is True
+    assert document["roles_file"] == helpers.record(helpers.reference_config("roles"))
+    entries = {f["path"]: f for f in document["files"]}
+    assert set(entries) == {"LICENSE", "src/mixed.c"}
+    assert "declaration" not in entries["src/mixed.c"]
+    assert entries["src/mixed.c"]["role_reason"] == "under no directory whose location gives it another role"
+    assert _detections(document, "src/mixed.c")[0]["expression"] == "MIT"

@@ -46,19 +46,33 @@ def test_scanned_evidence_that_fails_its_own_checks_is_an_internal_error(
     def build(*args: Any) -> ev.Evidence:
         return broken
 
-    def scancode(*args: Any) -> dict[str, Any]:
-        return {}
+    def declaring(*args: Any) -> tuple[Any, dict[str, ev.Declaration]]:
+        return None, {}
 
     def licensee(*args: Any) -> None:
         return None
 
-    monkeypatch.setattr(scan, "run_scancode", scancode)
+    monkeypatch.setattr(scan, "scan_declaring_files", declaring)
     monkeypatch.setattr(scan, "run_licensee", licensee)
     monkeypatch.setattr(scan, "build_evidence", build)
     assert cli.main(_scan_args(tmp_path, source)) == cli.EXIT_INTERNAL
     err = capsys.readouterr().err
     assert "internal error" in err and "duplicate path" in err
     assert not (tmp_path / "evidence.json").exists()
+
+
+def test_roles_without_a_deep_scan_is_a_usage_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fail(*args: Any) -> None:
+        raise AssertionError("a tool ran")
+
+    monkeypatch.setattr(scan, "run_scancode", fail)
+    roles = tmp_path / "roles.json"
+    canonical.write(roles, helpers.ROLES)
+    args = [*_scan_args(tmp_path, _plain_tree(tmp_path)), f"--roles={roles}"]
+    assert cli.main(args) == cli.EXIT_USAGE
+    assert "--roles is only for a deep scan" in capsys.readouterr().err
 
 
 def test_a_determination_that_cannot_be_written_is_unavailable(

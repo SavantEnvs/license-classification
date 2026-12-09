@@ -61,7 +61,7 @@ def test_an_invalid_file_at_a_location_is_an_error_and_not_a_reason_to_fall_back
     xdg: dict[str, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     _install(xdg["system2"], "core", helpers.CORE)
-    broken = _install(xdg["system1"], "core", {"schema_version": 1, "license_files": ["LICENSE"]})
+    broken = _install(xdg["system1"], "core", {**helpers.CORE, "license_files": ["LICENSE"]})
     with pytest.raises(schema.DocumentError) as raised:
         scan.ScanConfigs.load({})
     assert raised.value.source == str(broken)
@@ -101,7 +101,7 @@ def test_a_scan_with_a_missing_or_invalid_config_runs_no_tool(
     invalid.write_text('{"schema_version": 1, "confidence": 101}')
     argv = ["scan", str(tmp_path), f"--commit={helpers.COMMIT}", "--repository=https://example.org/p"]
     assert cli.main([*argv, f"--licensee={invalid}"]) == cli.EXIT_INVALID
-    assert cli.main([*argv, f"--roles={tmp_path / 'none.json'}"]) == cli.EXIT_INVALID
+    assert cli.main([*argv, "--deep", f"--roles={tmp_path / 'none.json'}"]) == cli.EXIT_INVALID
     err = capsys.readouterr().err
     assert f"{invalid}: /confidence" in err and "none.json: the roles config given with --roles does not exist" in err
 
@@ -123,7 +123,7 @@ def test_validate_with_options_checks_only_those_files(tmp_path: Path, capsys: p
 def test_the_reference_configs_ship_in_canonical_form_with_their_digests() -> None:
     digests = {
         "ruleset": "c737706995f5895469803a01baef504bb4221a5c97cc64b1a82be4adc0b573c6",
-        "core": "861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf",
+        "core": "ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202",
         "roles": "f5b1340d645159702700433e1a3ca590143698ee9b6e4fa5fb9f923b4c69ace0",
         "scancode": "75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a",
         "licensee": "3243a3cc235ccb93956e6d432c985add3d2a4d38395a7bbb931165d15091ef09",
