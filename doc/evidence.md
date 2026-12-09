@@ -93,7 +93,8 @@ A detection is one of two kinds:
   answer for exactly that text.
 
 Each detection carries the tool's `scores` verbatim, as integers or as decimal strings, since the canonical form has
-no floating-point numbers. ScanCode's scores include the matched lines and the match coverage; licensee's score is its
+no floating-point numbers. A score may be negative, and an integer may have up to 4300 digits, not counting its minus
+sign. ScanCode's scores include the matched lines and the match coverage; licensee's score is its
 confidence. ScanCode's detections also carry `license_flags`, ScanCode's own `is_license_*` flags of the rules the
 match came from, in ScanCode's order: whether each matched rule is a full license text, a notice, a reference to a
 license, a structured tag such as `SPDX-License-Identifier`, an introduction to a license statement, or a mere clue.
@@ -149,23 +150,25 @@ declared reading adds `scope`, which is `.` for the whole snapshot or a path, an
 project declares for that scope. A note reading adds nothing.
 
 A reading is never edited or removed. A newer reading replaces older ones by listing them under `supersedes`, and
-the evidence is invalid if a reading supersedes one that is not earlier, or one with a later date. A reading that no
-other reading supersedes is active.
+the evidence is invalid if a reading supersedes itself, one that is not earlier, or one with a later date. A reading
+that no other reading supersedes is active.
 
 How readings take effect:
 
-- For each path, the active role reading with the most specific location covering it gives its role, and among
-  equally specific ones the newest, then the last recorded. The role reading replaces the role the scan inferred.
+- For each path, the active role reading with the most specific location covering it gives its role. Among equally
+  specific ones, the reading with the latest `date` wins, and among those with the same date, the one recorded last. The role reading replaces the role the scan inferred.
 - An active declared reading applies to each file it cites that lies within its scope. Its expression replaces the
   licenses and unknown texts found in the file, but only when the expression names every license that a tool
   detected there, so a reading can restate or complete what the tools found but cannot remove a license they found.
   It also states the license of a file that a tool could not read. When several declared readings apply to one file,
-  only the newest is tried, and when it omits a detected license, no older one is tried in its place; `review` lists
+  only the one with the latest `date`, or the last recorded among those with the same date, is tried, and when it omits a detected license, no older one is tried in its place; `review` lists
   such a reading with the licenses it omits.
 - A note reading has no effect on a determination.
 
 `review --add-reading` refuses a reading that fails the schema, reuses an id, cites a file that the evidence does not
-list, covers no file of the evidence, or supersedes a reading that is already superseded. The walk-through in
+list, covers no file of the evidence, or supersedes a reading that is already superseded. Only the first two make the
+evidence invalid. The other three are checks that `review` makes to catch a reader's mistake, and evidence that holds
+such a reading is still valid. The walk-through in
 [review.md](review.md) records readings against a fixture project.
 
 A new scan writes evidence without readings. Readings rest on the files of one snapshot, so the readings for a new

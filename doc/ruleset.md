@@ -82,7 +82,7 @@ An authority is a question asked of each license, with the sources that answer i
 | `prompt` | The question as asked of the owner, with `{subject}` standing for the license or text. |
 | `answers` | The answers the question allows. |
 | `combining` | How the sources' answers combine; the only algorithm is `first-applicable`. |
-| `order` | The sources in the order they are consulted, each with a `map`. |
+| `order` | The sources in the order they are consulted, each with a `map`. It may be empty, and then only defaults answer the question. |
 | `ask_when` | Optional: the question is asked only when each question named here has one of the listed answers. |
 
 Each step in `order` names a `source` and a `map` from the source's values to the question's answers. The key `*`
@@ -216,9 +216,11 @@ answers only for `X`.
 - every default can be consulted: none names a license exception on its own, such as `Classpath-exception-2.0`, since
   an exception is a clause added to a license and no question is asked about it, and none names `X WITH Y` unless
   `walks` has a `pair` walk. An identifier is an exception when the ruleset's SPDX License List data lists it as one,
-  or, for a `LicenseRef-scancode-` name, when its ScanCode LicenseDB data marks it as one. A ruleset with neither
-  source cannot tell an exception from a license, so it does not reject such a default, and it classifies an
-  exception detected on its own as a license;
+  or, for a `LicenseRef-scancode-` name, when its ScanCode LicenseDB data marks it as one. ScanCode's data never makes
+  an SPDX identifier an exception, so a ruleset whose only such source is ScanCode LicenseDB treats
+  `Classpath-exception-2.0` as a license and `LicenseRef-scancode-classpath-exception-2.0` as an exception. A ruleset
+  with neither source cannot tell an exception from a license, so it does not reject such a default, and it classifies
+  an exception detected on its own as a license;
 - no default on a license covers what an authority answers for that same license, which needs the ruleset's source
   data in the cache.
 
