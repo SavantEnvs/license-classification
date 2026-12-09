@@ -98,6 +98,26 @@ def test_loads_rejects_arrays_nested_too_deeply() -> None:
         canonical.loads(b"[" * 100000 + b"]" * 100000)
 
 
+@pytest.mark.parametrize("depth", [995, 998, 1200, 5000, 100000])
+def test_deep_nesting_is_reported_as_invalid_input(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], depth: int
+) -> None:
+    nested = b"[" * depth + b"]" * depth
+    evidence = tmp_path / "evidence.json"
+    evidence.write_bytes(canonical.dumps(helpers.evidence())[:-2] + b', "extra": ' + nested + b"}\n")
+    ruleset = tmp_path / "ruleset.json"
+    canonical.write(ruleset, helpers.ruleset())
+    assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID
+    deep_ruleset = tmp_path / "deep-ruleset.json"
+    deep_ruleset.write_bytes(canonical.dumps(helpers.ruleset())[:-2] + b', "extra": ' + nested + b"}\n")
+    assert cli.main(["validate", str(deep_ruleset)]) == cli.EXIT_INVALID
+    plain = tmp_path / "plain-evidence.json"
+    canonical.write(plain, helpers.evidence())
+    assert cli.main(["determine", str(plain), "--ruleset", str(deep_ruleset)]) == cli.EXIT_INVALID
+    err = capsys.readouterr().err
+    assert "Traceback" not in err and len(err.splitlines()) == 3
+
+
 def test_a_huge_integer_in_evidence_is_a_document_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     evidence = tmp_path / "evidence.json"
     huge = b'"matched_length": 1' + b"0" * 5000

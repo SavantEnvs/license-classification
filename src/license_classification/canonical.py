@@ -29,29 +29,33 @@ def _check_string(text: str, where: str) -> None:
 
 
 def _check(value: object, where: str) -> None:
-    if value is None or isinstance(value, bool):
-        return
-    if isinstance(value, int):
-        if abs(value) >= _INTEGER_BOUND:
-            raise CanonicalError(f"{where}: an integer has more than {MAX_INTEGER_DIGITS} digits")
-        return
-    if isinstance(value, str):
-        _check_string(value, where)
-        return
-    if isinstance(value, float):
-        raise CanonicalError(f"{where}: floating-point numbers have no canonical form")
-    if isinstance(value, dict):
-        for key, item in cast(dict[object, object], value).items():
-            if not isinstance(key, str):
-                raise CanonicalError(f"{where}: object key {key!r} is not a string")
-            _check_string(key, where)
-            _check(item, f"{where}.{key}")
-        return
-    if isinstance(value, (list, tuple)):
-        for index, item in enumerate(cast(list[object], value)):
-            _check(item, f"{where}[{index}]")
-        return
-    raise CanonicalError(f"{where}: {type(value).__name__} is not a JSON value")
+    pending: list[tuple[object, str]] = [(value, where)]
+    while pending:
+        value, where = pending.pop()
+        if value is None or isinstance(value, bool):
+            continue
+        if isinstance(value, int):
+            if abs(value) >= _INTEGER_BOUND:
+                raise CanonicalError(f"{where}: an integer has more than {MAX_INTEGER_DIGITS} digits")
+            continue
+        if isinstance(value, str):
+            _check_string(value, where)
+            continue
+        if isinstance(value, float):
+            raise CanonicalError(f"{where}: floating-point numbers have no canonical form")
+        if isinstance(value, dict):
+            items: list[tuple[object, str]] = []
+            for key, item in cast(dict[object, object], value).items():
+                if not isinstance(key, str):
+                    raise CanonicalError(f"{where}: object key {key!r} is not a string")
+                _check_string(key, where)
+                items.append((item, f"{where}.{key}"))
+            pending.extend(reversed(items))
+            continue
+        if isinstance(value, (list, tuple)):
+            pending.extend(reversed([(item, f"{where}[{index}]") for index, item in enumerate(cast(list[object], value))]))
+            continue
+        raise CanonicalError(f"{where}: {type(value).__name__} is not a JSON value")
 
 
 def dumps(value: object) -> bytes:
