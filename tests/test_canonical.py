@@ -78,7 +78,7 @@ def test_evidence_with_a_lone_surrogate_is_a_document_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     evidence = tmp_path / "evidence.json"
-    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b"at the root of the tree", b"at the root \\ud800"))
+    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b"declares the project", b"declares the \\ud800"))
     ruleset = tmp_path / "ruleset.json"
     canonical.write(ruleset, helpers.ruleset())
     assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID

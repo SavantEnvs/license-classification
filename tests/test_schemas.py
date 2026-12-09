@@ -231,7 +231,12 @@ EVIDENCE_INVALID: dict[str, Mutation] = {
     "empty license flags": _set("findings/0/detections/0/license_flags", []),
     "producer without a config": _delete("producer/config"),
     "tool without a config": _delete("tools/0/config"),
-    "missing roles file": _delete("roles_file"),
+    "missing deep": _delete("deep"),
+    "deep that is not a boolean": _set("deep", "yes"),
+    "declaration by an unknown member": _set("files/0/declaration/by", "notices"),
+    "reference declaration with a pattern": _set("files/0/declaration", {"by": "reference", "pattern": "x"}),
+    "reference declaration without files": _set("files/0/declaration", {"by": "reference", "referenced_by": []}),
+    "declared expression outside the expression pattern": _set("tools/0/declared_expression", "LicenseRef-mine"),
     "config record with a path": _set("roles_file/path", "/etc/xdg/license-classification/roles.json"),
     "config record without content": _delete("producer/config/content"),
     "core config content outside its schema": _set("producer/config/content/license_files", "licen[cs]e"),
@@ -247,6 +252,12 @@ def test_invalid_evidence_is_rejected(mutation: Mutation) -> None:
     assert schema.problems("license-evidence", document) != []
 
 
+def _shallow(document: dict[str, Any]) -> None:
+    """Make evidence that keeps its discovered file claim that the scan was not deep."""
+    document["deep"] = False
+    del document["roles_file"]
+
+
 EVIDENCE_INCONSISTENT: dict[str, Mutation] = {
     "duplicate file": lambda d: d["files"].append(copy.deepcopy(d["files"][0])),
     "finding for an unlisted file": _set("findings/0/path", "COPYING"),
@@ -259,8 +270,18 @@ EVIDENCE_INCONSISTENT: dict[str, Mutation] = {
     "config digest not of its content": _set("tools/0/config/sha256", helpers.SHA_A),
     "roles file digest not of its content": _set("roles_file/sha256", helpers.SHA_B),
     "core config with an invalid pattern": lambda d: d["producer"].update(
-        {"config": helpers.record({"schema_version": 1, "license_files": ["LICENSE"]})}
+        {"config": helpers.record({**helpers.CORE, "manifests": ["Package.json"]})}
     ),
+    "deep scan without a roles file": lambda d: d.pop("roles_file"),
+    "roles file in a scan that is not deep": _set("deep", False),
+    "discovered file in a scan that is not deep": _shallow,
+    "declaration by a pattern the core config lacks": _set("files/0/declaration/pattern", "notice"),
+    "declaration by a pattern of another member": _set("files/0/declaration/by", "declaring_files"),
+    "reference by a discovered file": _set(
+        "files/0/declaration", {"by": "reference", "referenced_by": ["vendor/codec/LICENSE"]}
+    ),
+    "reference by the file itself": _set("files/0/declaration", {"by": "reference", "referenced_by": ["LICENSE"]}),
+    "malformed declared expression": _set("tools/0/declared_expression", "MIT OR"),
     "roles file with a negated pattern": lambda d: d.update(
         {"roles_file": helpers.record({**helpers.ROLES, "rules": [{"pattern": "!vendor/", "role": "project", "reason": "r"}]})}
     ),

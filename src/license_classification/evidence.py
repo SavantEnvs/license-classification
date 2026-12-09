@@ -22,6 +22,8 @@ LicenseFlag = Literal[
     "is_license_clue",
 ]
 LICENSE_FLAGS: tuple[LicenseFlag, ...] = get_args(LicenseFlag)
+DeclarationBy = Literal["license_files", "declaring_files", "manifests", "reference"]
+COUNTED_README_FLAGS: frozenset[LicenseFlag] = frozenset({"is_license_text", "is_license_notice"})
 Score: TypeAlias = int | str
 
 
@@ -83,11 +85,13 @@ class ConfigRecord:
 
 @dataclass(frozen=True)
 class ToolRun:
-    """A program that ran over the snapshot, with its version and the configuration it ran with."""
+    """A program that ran over the snapshot, with its version, the configuration it ran with, and the license it
+    concluded the project declares, if it concludes one."""
 
     name: str
     version: str
     config: ConfigRecord
+    declared_expression: str | None = None
 
     @property
     def tool(self) -> Tool:
@@ -95,13 +99,21 @@ class ToolRun:
         return Tool(self.name, self.version)
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {"name": self.name, "version": self.version, "config": self.config.to_json()}
+        """Return the JSON form, without a declared expression when there is none."""
+        document: dict[str, Any] = {"name": self.name, "version": self.version, "config": self.config.to_json()}
+        if self.declared_expression is not None:
+            document["declared_expression"] = self.declared_expression
+        return document
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "ToolRun":
         """Build from a schema-valid JSON form."""
-        return cls(name=data["name"], version=data["version"], config=ConfigRecord.from_json(data["config"]))
+        return cls(
+            name=data["name"],
+            version=data["version"],
+            config=ConfigRecord.from_json(data["config"]),
+            declared_expression=data.get("declared_expression"),
+        )
 
 
 @dataclass(frozen=True)
@@ -122,23 +134,48 @@ class FileError:
 
 
 @dataclass(frozen=True)
+class Declaration:
+    """Why a file declares the project's license: the member of the core config and the pattern that selected it, or
+    the declaring files that name it."""
+
+    by: DeclarationBy
+    pattern: str | None = None
+    referenced_by: tuple[str, ...] = ()
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        if self.by == "reference":
+            return {"by": self.by, "referenced_by": list(self.referenced_by)}
+        return {"by": self.by, "pattern": self.pattern}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Declaration":
+        """Build from a schema-valid JSON form."""
+        return cls(by=data["by"], pattern=data.get("pattern"), referenced_by=tuple(data.get("referenced_by", ())))
+
+
+@dataclass(frozen=True)
 class File:
-    """A license-relevant file, the role of the code it covers, and the errors of tools that could not read it."""
+    """A declaring or discovered file, the role of the code it covers, why it declares the project's license if it
+    does, and the errors of tools that could not read it."""
 
     path: str
     sha256: str
     role: Role
     role_reason: str
     errors: tuple[FileError, ...] = ()
+    declaration: Declaration | None = None
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without errors when there are none."""
+        """Return the JSON form, without errors when there are none and without a declaration on a discovered file."""
         document: dict[str, Any] = {
             "path": self.path,
             "sha256": self.sha256,
             "role": self.role,
             "role_reason": self.role_reason,
         }
+        if self.declaration is not None:
+            document["declaration"] = self.declaration.to_json()
         if self.errors:
             document["errors"] = [e.to_json() for e in self.errors]
         return document
@@ -146,12 +183,14 @@ class File:
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "File":
         """Build from a schema-valid JSON form."""
+        declaration = data.get("declaration")
         return cls(
             path=data["path"],
             sha256=data["sha256"],
             role=data["role"],
             role_reason=data["role_reason"],
             errors=tuple(FileError.from_json(e) for e in data.get("errors", [])),
+            declaration=None if declaration is None else Declaration.from_json(declaration),
         )
 
 
@@ -347,32 +386,38 @@ class Evidence:
     snapshot: Snapshot
     producer: ToolRun
     tools: tuple[ToolRun, ...]
-    roles_file: ConfigRecord
+    deep: bool
+    roles_file: ConfigRecord | None
     files: tuple[File, ...]
     findings: tuple[Finding, ...]
     readings: tuple[Reading, ...]
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form, with files, findings, and tools sorted and readings in recorded order."""
-        return {
+        document: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "snapshot": self.snapshot.to_json(),
             "producer": self.producer.to_json(),
             "tools": [t.to_json() for t in sorted(self.tools, key=lambda t: t.name)],
-            "roles_file": self.roles_file.to_json(),
+            "deep": self.deep,
             "files": [f.to_json() for f in sorted(self.files, key=lambda f: f.path)],
             "findings": [f.to_json() for f in sorted(self.findings, key=lambda f: (f.path, f.tool.name))],
             "readings": [r.to_json() for r in self.readings],
         }
+        if self.roles_file is not None:
+            document["roles_file"] = self.roles_file.to_json()
+        return document
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Evidence":
         """Build from a schema-valid JSON form."""
+        roles_file = data.get("roles_file")
         return cls(
             snapshot=Snapshot.from_json(data["snapshot"]),
             producer=ToolRun.from_json(data["producer"]),
             tools=tuple(ToolRun.from_json(t) for t in data["tools"]),
-            roles_file=ConfigRecord.from_json(data["roles_file"]),
+            deep=data["deep"],
+            roles_file=None if roles_file is None else ConfigRecord.from_json(roles_file),
             files=tuple(File.from_json(f) for f in data["files"]),
             findings=tuple(Finding.from_json(f) for f in data["findings"]),
             readings=tuple(reading_from_json(r) for r in data["readings"]),
@@ -426,6 +471,7 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
             if detection["kind"] == "license":
                 found.extend(_expression_problems(f"/findings/{index}/detections/{position}", detection["expression"]))
     found.extend(_record_problems(data))
+    found.extend(_declaration_problems(data))
     earlier: dict[str, str] = {}
     for index, reading in enumerate(data["readings"]):
         where = f"/readings/{index}"
@@ -445,7 +491,9 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
 def _record_problems(data: Mapping[str, Any]) -> list[str]:
     """Return the problems of the config records: a digest that is not that of the content, and an invalid core config
     or roles file."""
-    records = [("/producer/config", data["producer"]["config"]), ("/roles_file", data["roles_file"])]
+    records = [("/producer/config", data["producer"]["config"])]
+    if "roles_file" in data:
+        records.append(("/roles_file", data["roles_file"]))
     records.extend((f"/tools/{i}/config", tool["config"]) for i, tool in enumerate(data["tools"]))
     found: list[str] = []
     for where, record in records:
@@ -453,7 +501,40 @@ def _record_problems(data: Mapping[str, Any]) -> list[str]:
         if record["sha256"] != digest:
             found.append(f"{where}/sha256: is not the digest of the content, which is {digest}")
     found.extend(f"/producer/config/content{p}" for p in patterns.core_problems(data["producer"]["config"]["content"]))
-    found.extend(f"/roles_file/content{p}" for p in patterns.roles_problems(data["roles_file"]["content"]))
+    if "roles_file" in data:
+        found.extend(f"/roles_file/content{p}" for p in patterns.roles_problems(data["roles_file"]["content"]))
+    return found
+
+
+def _declaration_problems(data: Mapping[str, Any]) -> list[str]:
+    """Return the problems of the scan's kind and of the declarations: a roles file without a deep scan or a deep scan
+    without one, a file of a scan that is not deep without a declaration, a pattern that the core config lacks, a
+    reference by a file that declares nothing, and a declared expression outside the grammar."""
+    found: list[str] = []
+    if data["deep"] != ("roles_file" in data):
+        found.append("/roles_file: is missing, but the scan is deep" if data["deep"] else "/roles_file: is present, but the scan is not deep")
+    core = data["producer"]["config"]["content"]
+    declaring = {f["path"] for f in data["files"] if "declaration" in f}
+    for index, file in enumerate(data["files"]):
+        declaration = file.get("declaration")
+        if declaration is None:
+            if not data["deep"]:
+                found.append(f"/files/{index}: has no declaration, but only a deep scan records a discovered file")
+            continue
+        if declaration["by"] == "reference":
+            for position, path in enumerate(declaration["referenced_by"]):
+                if path == file["path"] or path not in declaring:
+                    found.append(
+                        f"/files/{index}/declaration/referenced_by/{position}: {path!r} is not another declaring file"
+                    )
+        elif declaration["pattern"] not in core[declaration["by"]]:
+            found.append(
+                f"/files/{index}/declaration/pattern: {declaration['pattern']!r} is not a pattern of the core "
+                f"config's {declaration['by']}"
+            )
+    for index, tool in enumerate(data["tools"]):
+        if "declared_expression" in tool:
+            found.extend(_expression_problems(f"/tools/{index}/declared_expression", tool["declared_expression"]))
     return found
 
 

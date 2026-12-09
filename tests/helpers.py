@@ -11,7 +11,14 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 TREE = "89abcdef0123456789abcdef0123456789abcdef"
 PRODUCER = {"name": "license-classification", "version": "0.1.0"}
 SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
-CORE: dict[str, Any] = {"schema_version": 1, "license_files": ["licen[cs]e", "copying", "!*.c"]}
+CORE: dict[str, Any] = {
+    "schema_version": 1,
+    "license_files": ["licen[cs]e", "copying", "!*.c"],
+    "declaring_files": ["/readme", "/readme.*", "!*third[-_.]party*"],
+    "manifests": ["/package.json"],
+}
+DECLARED_BY_LICENSE: dict[str, Any] = {"by": "license_files", "pattern": "licen[cs]e"}
+DECLARES = "declares the project's license"
 ROLES: dict[str, Any] = {
     "schema_version": 1,
     "name": "example",
@@ -46,15 +53,22 @@ def reference_config(name: configs.ScanConfigName) -> dict[str, Any]:
 
 
 def evidence() -> dict[str, Any]:
-    """Return a valid license evidence document."""
+    """Return a valid license evidence document of a deep scan, with one declaring and one discovered file."""
     return {
         "schema_version": 1,
         "snapshot": {"repository": "https://github.com/example/project", "commit": COMMIT, "tree": TREE},
         "producer": producer(),
         "tools": [tool_run(SCANCODE)],
+        "deep": True,
         "roles_file": record(ROLES),
         "files": [
-            {"path": "LICENSE", "sha256": SHA_A, "role": "project", "role_reason": "at the root of the tree"},
+            {
+                "path": "LICENSE",
+                "sha256": SHA_A,
+                "role": "project",
+                "role_reason": DECLARES,
+                "declaration": dict(DECLARED_BY_LICENSE),
+            },
             {
                 "path": "vendor/codec/LICENSE",
                 "sha256": SHA_B,
@@ -232,7 +246,7 @@ def determination() -> dict[str, Any]:
     roles: dict[str, dict[str, Any]] = {
         r: {"treatment": t, "settled_by": {}} for r, t in treatments().items()
     }
-    roles["project"]["settled_by"] = {"LICENSE": {"kind": "scan", "reason": "at the root of the tree"}}
+    roles["project"]["settled_by"] = {"LICENSE": {"kind": "scan", "reason": DECLARES}}
     return {
         "schema_version": 1,
         "ruleset": {"name": "reference", "version": "1.0.0", "sha256": SHA_A},

@@ -1,5 +1,52 @@
 {
   "$defs": {
+    "declaration": {
+      "description": "Why a file declares the project's license: the member of the core config and the pattern of it that selected the file, or the declaring files that name it.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by": {
+              "enum": [
+                "license_files",
+                "declaring_files",
+                "manifests"
+              ]
+            },
+            "pattern": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "by",
+            "pattern"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "by": {
+              "const": "reference"
+            },
+            "referenced_by": {
+              "items": {
+                "$ref": "#/$defs/path"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "by",
+            "referenced_by"
+          ],
+          "type": "object"
+        }
+      ]
+    },
     "detection": {
       "oneOf": [
         {
@@ -60,8 +107,11 @@
     },
     "file": {
       "additionalProperties": false,
-      "description": "A license-relevant file and the role of the code it covers.",
+      "description": "A declaring file, or, in a deep scan, a discovered file, and the role of the code it covers.",
       "properties": {
+        "declaration": {
+          "$ref": "#/$defs/declaration"
+        },
         "errors": {
           "description": "The errors of tools that could not read the file, so that their findings for it are missing or incomplete.",
           "items": {
@@ -367,7 +417,7 @@
     },
     "tool_run": {
       "additionalProperties": false,
-      "description": "A scanning tool that ran, by name and version, with the configuration it ran with.",
+      "description": "A scanning tool that ran, by name and version, with the configuration it ran with and, optionally, its own summary of the license the project declares.",
       "properties": {
         "config": {
           "additionalProperties": false,
@@ -386,6 +436,10 @@
             "content"
           ],
           "type": "object"
+        },
+        "declared_expression": {
+          "$ref": "#/$defs/expression",
+          "description": "The tool's own conclusion of the license the project declares, which no determination reads."
         },
         "name": {
           "$ref": "#/$defs/name"
@@ -406,9 +460,14 @@
   "$id": "https://github.com/savantenvs/license-classification/schemas/license-evidence.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot, the versions of the scanning tools and their configurations, the roles file, and the version and core config of the program that produced it.",
+  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot, the versions of the scanning tools and their configurations, whether the scan was deep and, if it was, the roles file, and the version and core config of the program that produced it.",
   "properties": {
+    "deep": {
+      "description": "Whether the scan was deep: whether it read the whole tree, or only the declaring files.",
+      "type": "boolean"
+    },
     "files": {
+      "description": "Every declaring file and, in a deep scan, every discovered file.",
       "items": {
         "$ref": "#/$defs/file"
       },
@@ -422,7 +481,7 @@
     },
     "producer": {
       "additionalProperties": false,
-      "description": "The program that produced the evidence, by running the scanning tools and turning their output into files and findings, with its version and the core config that decided which files are license files. It is not a scanning tool, so no finding or file error names it.",
+      "description": "The program that produced the evidence, by running the scanning tools and turning their output into files and findings, with its version and the core config that decided which files declare the project's license and which are license files. It is not a scanning tool, so no finding or file error names it.",
       "properties": {
         "config": {
           "additionalProperties": false,
@@ -464,7 +523,7 @@
     },
     "roles_file": {
       "additionalProperties": false,
-      "description": "The record of the roles file whose rules gave the files their roles: its content and the SHA-256 digest of its canonical form.",
+      "description": "Only in a deep scan: the record of the roles file whose rules gave the discovered files their roles, its content and the SHA-256 digest of its canonical form.",
       "properties": {
         "content": {
           "$ref": "roles.schema.json"
@@ -499,7 +558,7 @@
     "snapshot",
     "producer",
     "tools",
-    "roles_file",
+    "deep",
     "files",
     "findings",
     "readings"
