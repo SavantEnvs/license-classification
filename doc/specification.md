@@ -814,7 +814,7 @@ without a byte order mark, of the text that this grammar gives for a JSON value 
 
 - `null`, `true`, and `false` are written as such.
 - An integer is written in decimal, with a leading `-` when negative and no leading zeros. The canonical form has no
-  other numbers: a value with a fraction or an exponent has no canonical form.
+  other numbers: a value with a fraction or an exponent, or an integer of more than 4300 digits, has no canonical form.
 - A string is written between double quotes. `"` is written `\"` and `\` is written `\\`. U+0008, U+0009, U+000A,
   U+000C, and U+000D are written `\b`, `\t`, `\n`, `\f`, and `\r`. Every other code point below U+0020 is written
   `\u00XX` with two lowercase hexadecimal digits. Every other code point, including U+007F, U+2028, U+2029, and every
@@ -838,8 +838,9 @@ For example, `canon({"b": [1, "é"], "a": {}})` is these bytes, shown as text wi
 ```
 
 An implementation reads evidence and rulesets as strict JSON: UTF-8 without a byte order mark, no member name twice in
-one object, and no number with a fraction or an exponent, no `NaN`, and no infinity. A string whose escapes denote a
-lone surrogate is not a Unicode string and has no canonical form, and the document MUST be rejected.
+one object, no number with a fraction or an exponent, no `NaN`, no infinity, and no integer of more than 4300 decimal
+digits. A string whose escapes denote a lone surrogate is not a Unicode string and has no canonical form, and the
+document MUST be rejected.
 
 ### 7.4 Digests
 

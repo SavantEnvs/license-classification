@@ -10,6 +10,11 @@ from pathlib import Path
 from typing import Any, cast
 
 
+MAX_INTEGER_DIGITS = 4300
+"""The most decimal digits an integer may have, which is also Python's default limit on integer conversion."""
+_INTEGER_BOUND = 10**MAX_INTEGER_DIGITS
+
+
 class CanonicalError(ValueError):
     """A value with no canonical JSON form, or JSON text that is not strict JSON."""
 
@@ -24,7 +29,11 @@ def _check_string(text: str, where: str) -> None:
 
 
 def _check(value: object, where: str) -> None:
-    if value is None or isinstance(value, (bool, int)):
+    if value is None or isinstance(value, bool):
+        return
+    if isinstance(value, int):
+        if abs(value) >= _INTEGER_BOUND:
+            raise CanonicalError(f"{where}: an integer has more than {MAX_INTEGER_DIGITS} digits")
         return
     if isinstance(value, str):
         _check_string(value, where)
@@ -67,6 +76,12 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def _parse_int(text: str) -> int:
+    if len(text.lstrip("-")) > MAX_INTEGER_DIGITS:
+        raise CanonicalError(f"an integer has {len(text.lstrip('-'))} digits, more than {MAX_INTEGER_DIGITS}")
+    return int(text)
+
+
 def _reject_float(text: str) -> float:
     raise CanonicalError(f"floating-point number {text} is not allowed")
 
@@ -85,8 +100,8 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def loads(data: bytes) -> Any:
-    """Parse UTF-8 JSON, rejecting floating-point numbers, NaN and infinities, duplicate keys, and strings with lone
-    surrogates."""
+    """Parse UTF-8 JSON, rejecting floating-point numbers, NaN and infinities, integers of more than 4300 digits,
+    duplicate keys, and strings with lone surrogates."""
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
@@ -94,12 +109,15 @@ def loads(data: bytes) -> Any:
     try:
         value = json.loads(
             text,
+            parse_int=_parse_int,
             parse_float=_reject_float,
             parse_constant=_reject_constant,
             object_pairs_hook=_unique_keys,
         )
     except json.JSONDecodeError as error:
         raise CanonicalError(f"not JSON: {error}") from None
+    except RecursionError:
+        raise CanonicalError("arrays or objects are nested too deeply") from None
     _check(value, "$")
     return value
 

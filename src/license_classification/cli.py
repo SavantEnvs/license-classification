@@ -32,7 +32,10 @@ def _scan(args: argparse.Namespace) -> int:
         print(f"license-classification scan: internal error: {error}", file=sys.stderr)
         return EXIT_INTERNAL
     output: Path = args.output
-    result.write(output)
+    try:
+        result.write(output)
+    except OSError as error:
+        return _write_failed(output, error)
     print(f"{output}: {len(result.files)} files, {len(result.findings)} findings")
     return EXIT_OK
 
@@ -53,6 +56,11 @@ def _validate(args: argparse.Namespace) -> int:
         return EXIT_INVALID
     print(f"{path}: valid")
     return EXIT_OK
+
+
+def _write_failed(path: Path, error: OSError) -> int:
+    print(f"{path}: cannot be written: {error.strerror or error}", file=sys.stderr)
+    return EXIT_UNAVAILABLE
 
 
 def _report(error: OSError | schema.DocumentError | rs.RulesetError) -> int:
@@ -96,7 +104,10 @@ def _determine(args: argparse.Namespace) -> int:
     if output is None:
         sys.stdout.buffer.write(canonical.dumps(result))
     else:
-        canonical.write(output, result)
+        try:
+            canonical.write(output, result)
+        except OSError as error:
+            return _write_failed(output, error)
     return EXIT_OK
 
 
@@ -139,7 +150,10 @@ def _add_reading(args: argparse.Namespace) -> int:
     except (OSError, schema.DocumentError) as error:
         return _report(error)
     output: Path = args.evidence if args.output is None else args.output
-    updated.write(output)
+    try:
+        updated.write(output)
+    except OSError as error:
+        return _write_failed(output, error)
     print(f"{output}: added reading {updated.readings[-1].id}")
     return EXIT_OK
 

@@ -3,7 +3,8 @@ from typing import Any
 
 import pytest
 
-from license_classification import cli, scan
+from license_classification import canonical, cli, determine, scan, sourcedata
+from license_classification import determination as dt
 from license_classification import evidence as ev
 from tests import helpers
 
@@ -58,3 +59,39 @@ def test_scanned_evidence_that_fails_its_own_checks_is_an_internal_error(
     err = capsys.readouterr().err
     assert "internal error" in err and "duplicate path" in err
     assert not (tmp_path / "evidence.json").exists()
+
+
+def test_a_determination_that_cannot_be_written_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    evidence = tmp_path / "evidence.json"
+    ruleset = tmp_path / "ruleset.json"
+    canonical.write(evidence, helpers.evidence())
+    canonical.write(ruleset, helpers.ruleset())
+    def determined(*args: Any) -> dt.Determination:
+        return dt.Determination.from_json(helpers.determination())
+
+    def opened(*args: Any) -> None:
+        return None
+
+    monkeypatch.setattr(determine, "determine", determined)
+    monkeypatch.setattr(sourcedata, "open_index", opened)
+    output = tmp_path / "missing" / "determination.json"
+    assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset), "-o", str(output)]) == cli.EXIT_UNAVAILABLE
+    err = capsys.readouterr().err
+    assert "cannot be written" in err and len(err.splitlines()) == 1
+
+
+def test_evidence_that_cannot_be_written_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = _plain_tree(tmp_path)
+    result = ev.Evidence.from_json(helpers.evidence())
+    def scanned(*args: Any) -> ev.Evidence:
+        return result
+
+    monkeypatch.setattr(scan, "scan", scanned)
+    args = _scan_args(tmp_path, source)
+    args[-1] = f"--output={tmp_path / 'missing' / 'evidence.json'}"
+    assert cli.main(args) == cli.EXIT_UNAVAILABLE
+    assert "cannot be written" in capsys.readouterr().err

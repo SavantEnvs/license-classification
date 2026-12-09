@@ -83,3 +83,27 @@ def test_evidence_with_a_lone_surrogate_is_a_document_error(
     canonical.write(ruleset, helpers.ruleset())
     assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID
     assert "lone surrogate" in capsys.readouterr().err
+
+
+def test_loads_rejects_an_integer_of_more_than_4300_digits() -> None:
+    assert canonical.loads(b"[" + b"9" * 4300 + b"]") == [10**4300 - 1]
+    with pytest.raises(canonical.CanonicalError, match="4300"):
+        canonical.loads(b"[-" + b"9" * 4301 + b"]")
+    with pytest.raises(canonical.CanonicalError, match="4300"):
+        canonical.dumps([10**4300])
+
+
+def test_loads_rejects_arrays_nested_too_deeply() -> None:
+    with pytest.raises(canonical.CanonicalError, match="nested"):
+        canonical.loads(b"[" * 100000 + b"]" * 100000)
+
+
+def test_a_huge_integer_in_evidence_is_a_document_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    evidence = tmp_path / "evidence.json"
+    huge = b'"matched_length": 1' + b"0" * 5000
+    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b'"matched_length": 12', huge))
+    ruleset = tmp_path / "ruleset.json"
+    canonical.write(ruleset, helpers.ruleset())
+    assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID
+    err = capsys.readouterr().err
+    assert "4300" in err and len(err.splitlines()) == 1

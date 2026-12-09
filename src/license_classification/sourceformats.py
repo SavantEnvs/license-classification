@@ -29,8 +29,8 @@ def key(license_id: str) -> str:
 def _json(data: bytes, what: str) -> Any:
     try:
         return json.loads(data)
-    except (UnicodeDecodeError, json.JSONDecodeError) as error:
-        raise SourceFormatError(f"{what} is not JSON: {error}") from None
+    except (ValueError, RecursionError) as error:
+        raise SourceFormatError(f"{what} is not JSON: {error!s:.200}") from None
 
 
 def _one(files: Sequence[bytes], what: str) -> bytes:

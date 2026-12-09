@@ -193,7 +193,7 @@ All commands share these exit statuses:
 | --- | --- |
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
 | 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a ruleset that fails validation, or a tree that is not the snapshot it is claimed to be. |
-| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit or licensee failed, a source's data is not in the cache or does not match its pinned digest, or a download or a write to the cache failed. |
+| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit or licensee failed, a source's data is not in the cache or does not match its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
 | 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
 
 A usage error on the command line also exits with status 2, as is usual for Python's argument parser. So do options
