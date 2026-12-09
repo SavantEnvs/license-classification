@@ -176,11 +176,11 @@ INCONSISTENT: dict[str, tuple[dict[str, Any], str]] = {
     ),
     "default on a keyword": (
         _mutated("defaults/0/applies_to", {"license": "AND"}),
-        "where a license identifier is expected",
+        "is not a license expression",
     ),
     "default on a pair with a keyword": (
         _mutated("defaults/0/applies_to", {"license": "Foo WITH or"}),
-        "where a license identifier is expected",
+        "is not a license expression",
     ),
     "duplicate default id": (
         _mutated("defaults/1", {**helpers.ruleset()["defaults"][1], "id": "codec-text"}),

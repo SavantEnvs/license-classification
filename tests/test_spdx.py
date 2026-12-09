@@ -27,6 +27,10 @@ from tests import helpers
         "",
         "A\tAND B",
         "A, B",
+        "A AND B and",
+        "A AND B AND",
+        "(A) B OR",
+        "(OR B",
     ],
 )
 def test_an_expression_outside_the_grammar_is_rejected(expression: str) -> None:

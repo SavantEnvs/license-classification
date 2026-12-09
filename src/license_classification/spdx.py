@@ -3,12 +3,17 @@
 import re
 from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Literal, NoReturn, TypeAlias
+from typing import Literal, TypeAlias
+
+import license_expression
 
 Operator = Literal["AND", "OR"]
 
-_TOKEN = re.compile(r"\(|\)|[A-Za-z0-9.+-]+| +|.", re.DOTALL)
+_CHARACTERS = re.compile(r"[A-Za-z0-9.+()-]+(?: +[A-Za-z0-9.+()-]+)*")
+_EMPTY_PARENTHESES = re.compile(r"\( *\)")
 _KEYWORDS = frozenset({"AND", "OR", "WITH"})
+_WORD = re.compile(r"[A-Za-z0-9.+-]+")
+_LICENSING = license_expression.Licensing()
 
 
 class ExpressionSyntaxError(ValueError):
@@ -35,82 +40,58 @@ Node: TypeAlias = License | Operation
 _Term: TypeAlias = License | tuple[Operator, list["_Term"]]
 
 
-class _Parser:
-    """A recursive-descent parser of the expression grammar, keeping the operands in their written order."""
+def _invalid(expression: str, reason: str) -> ExpressionSyntaxError:
+    return ExpressionSyntaxError(f"{expression!r} is not a license expression: {reason}")
 
-    def __init__(self, expression: str) -> None:
-        self.expression = expression
-        self.tokens: list[str] = []
-        for match in _TOKEN.finditer(expression):
-            token = match.group()
-            if token.startswith(" "):
-                if match.start() == 0 or match.end() == len(expression):
-                    self.fail("leading or trailing space")
-                continue
-            if not (token in "()" or re.fullmatch(r"[A-Za-z0-9.+-]+", token)):
-                self.fail(f"character {token!r} at offset {match.start()} is not allowed")
-            self.tokens.append(token)
-        self.position = 0
 
-    def fail(self, reason: str) -> NoReturn:
-        raise ExpressionSyntaxError(f"{self.expression!r}: {reason}")
+def _identifier(expression: str, symbol: license_expression.LicenseSymbol) -> str:
+    if not _WORD.fullmatch(symbol.key):
+        raise _invalid(expression, f"{symbol.key!r} is not a license identifier")
+    return symbol.key
 
-    def peek(self) -> str | None:
-        return self.tokens[self.position] if self.position < len(self.tokens) else None
 
-    def keyword(self, word: str) -> bool:
-        token = self.peek()
-        if token is not None and token.upper() == word:
-            self.position += 1
-            return True
-        return False
+def _term(expression: str, node: license_expression.LicenseExpression) -> _Term:
+    if isinstance(node, license_expression.LicenseWithExceptionSymbol):
+        base = _identifier(expression, node.license_symbol)
+        return License(f"{base} WITH {_identifier(expression, node.exception_symbol)}")
+    if isinstance(node, license_expression.LicenseSymbol):
+        return License(_identifier(expression, node))
+    if isinstance(node, license_expression.AND):
+        return ("AND", [_term(expression, arg) for arg in node.args])
+    if isinstance(node, license_expression.OR):
+        return ("OR", [_term(expression, arg) for arg in node.args])
+    raise _invalid(expression, f"{type(node).__name__} is not part of the grammar")
 
-    def identifier(self) -> str:
-        token = self.peek()
-        if token is None:
-            self.fail("ends where a license identifier is expected")
-        if token in "()" or token.upper() in _KEYWORDS:
-            self.fail(f"{token!r} where a license identifier is expected")
-        self.position += 1
-        return token
 
-    def expression_(self) -> _Term:
-        operands = [self.disjunct()]
-        while self.keyword("OR"):
-            operands.append(self.disjunct())
-        return operands[0] if len(operands) == 1 else ("OR", operands)
-
-    def disjunct(self) -> _Term:
-        operands = [self.term()]
-        while self.keyword("AND"):
-            operands.append(self.term())
-        return operands[0] if len(operands) == 1 else ("AND", operands)
-
-    def term(self) -> _Term:
-        if self.peek() == "(":
-            self.position += 1
-            inner = self.expression_()
-            if self.peek() != ")":
-                self.fail("a parenthesis is not closed")
-            self.position += 1
-            return inner
-        license_id = self.identifier()
-        if self.keyword("WITH"):
-            return License(f"{license_id} WITH {self.identifier()}")
-        return License(license_id)
-
-    def parse(self) -> _Term:
-        if not self.tokens:
-            self.fail("empty expression")
-        result = self.expression_()
-        token = self.peek()
-        if token is not None:
-            self.fail(f"unexpected {token!r} after a complete expression")
-        return result
+def _infix(term: _Term) -> list[str]:
+    """Return the identifiers and keywords of a term in written order, without parentheses."""
+    if isinstance(term, License):
+        return term.id.split(" ")
+    words = _infix(term[1][0])
+    for operand in term[1][1:]:
+        words += [term[0], *_infix(operand)]
+    return words
 
 
 def _parse(expression: str) -> _Term:
-    return _Parser(expression).parse()
+    """Parse an expression with license-expression, after checking the lexical rules it does not enforce: the
+    characters, spaces only between tokens, and no empty parentheses."""
+    if not _CHARACTERS.fullmatch(expression):
+        raise _invalid(expression, "only A-Z a-z 0-9 . + - ( ) and spaces between tokens are allowed")
+    if _EMPTY_PARENTHESES.search(expression):
+        raise _invalid(expression, "empty parentheses")
+    try:
+        node = _LICENSING.parse(expression, validate=False, strict=False, simple=False)
+    # license-expression raises AssertionError on some malformed input, such as '(OR X'.
+    except (license_expression.ExpressionError, AssertionError) as error:
+        raise _invalid(expression, str(error)) from None
+    if node is None:
+        raise _invalid(expression, "empty expression")
+    term = _term(expression, node)
+    written = [word.upper() if word.upper() in _KEYWORDS else word for word in _WORD.findall(expression)]
+    if written != _infix(term):
+        raise _invalid(expression, "an operator does not stand between two operands")
+    return term
 
 
 def _written(term: _Term) -> list[str]:
