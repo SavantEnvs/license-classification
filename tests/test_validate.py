@@ -174,6 +174,14 @@ INCONSISTENT: dict[str, tuple[dict[str, Any], str]] = {
         _mutated("defaults/0", {**helpers.ruleset()["defaults"][0], "answer": "maybe"}),
         "not an answer",
     ),
+    "default on a keyword": (
+        _mutated("defaults/0/applies_to", {"license": "AND"}),
+        "where a license identifier is expected",
+    ),
+    "default on a pair with a keyword": (
+        _mutated("defaults/0/applies_to", {"license": "Foo WITH or"}),
+        "where a license identifier is expected",
+    ),
     "duplicate default id": (
         _mutated("defaults/1", {**helpers.ruleset()["defaults"][1], "id": "codec-text"}),
         "duplicate id",

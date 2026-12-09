@@ -321,8 +321,10 @@ which also needs the source data, as does the coverage rule of section 5.5.
 The ruleset is strict JSON as section 7.3 reads it, and it conforms to `ruleset.schema.json`. Among other things, the
 schema fixes the names of questions, answers, and classes to lowercase words, forbids a question named `role`, requires
 every prompt to contain `{subject}`, restricts `combining` to `first-applicable`, and requires the subject of a default
-to be a single identifier, a pair, a text digest, or a repository with a path. A default on a path has the question
-`role` and a role as its answer, and every other default has a question other than `role`.
+to be a license string, a text digest, or a repository with a path. The schema's pattern for a license string only
+approximates `X` or `X WITH Y`: it does not exclude the keywords, so it accepts `AND` and `Foo WITH or`. Rule 5 of
+section 5.3 makes every name in the subject an identifier. A default on a path has the question `role` and a role as
+its answer, and every other default has a question other than `role`.
 
 ### 5.2 References
 
@@ -354,6 +356,10 @@ to be a single identifier, a pair, a text digest, or a repository with a path. A
    can never be consulted. This rule needs the source data. A ruleset with no source of the format
    `spdx-license-list` or `scancode-licensedb` has no exception identifiers, so under it a default on a bare exception
    is well typed and is not rejected, although no walk ever consults it.
+5. **Names.** In a default whose `applies_to` is `{"license": s}`, every name in `s` is an identifier in the sense of
+   section 3.2, so none equals `AND`, `OR`, or `WITH` regardless of case. This check needs only the ruleset. A default
+   on `{"license": "AND"}` or on `{"license": "Foo WITH or"}` makes the ruleset invalid, although the schema accepts
+   both.
 
 ### 5.4 Gates
 
