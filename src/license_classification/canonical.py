@@ -14,8 +14,20 @@ class CanonicalError(ValueError):
     """A value with no canonical JSON form, or JSON text that is not strict JSON."""
 
 
+def _check_string(text: str, where: str) -> None:
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError as error:
+        raise CanonicalError(
+            f"{where}: a string holds the lone surrogate U+{ord(text[error.start]):04X}, which is not a Unicode character"
+        ) from None
+
+
 def _check(value: object, where: str) -> None:
-    if value is None or isinstance(value, (bool, int, str)):
+    if value is None or isinstance(value, (bool, int)):
+        return
+    if isinstance(value, str):
+        _check_string(value, where)
         return
     if isinstance(value, float):
         raise CanonicalError(f"{where}: floating-point numbers have no canonical form")
@@ -23,6 +35,7 @@ def _check(value: object, where: str) -> None:
         for key, item in cast(dict[object, object], value).items():
             if not isinstance(key, str):
                 raise CanonicalError(f"{where}: object key {key!r} is not a string")
+            _check_string(key, where)
             _check(item, f"{where}.{key}")
         return
     if isinstance(value, (list, tuple)):
@@ -72,13 +85,14 @@ def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 
 def loads(data: bytes) -> Any:
-    """Parse UTF-8 JSON, rejecting floating-point numbers, NaN and infinities, and duplicate keys."""
+    """Parse UTF-8 JSON, rejecting floating-point numbers, NaN and infinities, duplicate keys, and strings with lone
+    surrogates."""
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError as error:
         raise CanonicalError(f"not UTF-8: {error}") from None
     try:
-        return json.loads(
+        value = json.loads(
             text,
             parse_float=_reject_float,
             parse_constant=_reject_constant,
@@ -86,6 +100,8 @@ def loads(data: bytes) -> Any:
         )
     except json.JSONDecodeError as error:
         raise CanonicalError(f"not JSON: {error}") from None
+    _check(value, "$")
+    return value
 
 
 def is_canonical(data: bytes) -> bool:

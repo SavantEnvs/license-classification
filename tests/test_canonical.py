@@ -2,7 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from license_classification import canonical
+from license_classification import canonical, cli
+from tests import helpers
 
 
 def test_writes_sorted_keys_two_space_indent_and_trailing_newline() -> None:
@@ -52,3 +53,33 @@ def test_round_trip_is_byte_identical() -> None:
 def test_write(tmp_path: Path) -> None:
     canonical.write(tmp_path / "x.json", {"b": 1, "a": 2})
     assert (tmp_path / "x.json").read_bytes() == b'{\n  "a": 2,\n  "b": 1\n}\n'
+
+
+@pytest.mark.parametrize(
+    "data",
+    [b'{"a": "\\ud800"}', b'{"a": ["x\\udfff"]}', b'{"\\ud83d": 1}', b'"\\ude00\\ud83d"'],
+)
+def test_loads_rejects_a_lone_surrogate(data: bytes) -> None:
+    with pytest.raises(canonical.CanonicalError, match="lone surrogate"):
+        canonical.loads(data)
+
+
+def test_loads_accepts_an_escaped_surrogate_pair() -> None:
+    assert canonical.loads(b'{"a": "\\ud83d\\ude00"}') == {"a": "\U0001f600"}
+
+
+@pytest.mark.parametrize("value", ["\ud800", {"\udc00": 1}])
+def test_dumps_rejects_a_lone_surrogate(value: object) -> None:
+    with pytest.raises(canonical.CanonicalError, match="lone surrogate"):
+        canonical.dumps(value)
+
+
+def test_evidence_with_a_lone_surrogate_is_a_document_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    evidence = tmp_path / "evidence.json"
+    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b"at the root of the tree", b"at the root \\ud800"))
+    ruleset = tmp_path / "ruleset.json"
+    canonical.write(ruleset, helpers.ruleset())
+    assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID
+    assert "lone surrogate" in capsys.readouterr().err
