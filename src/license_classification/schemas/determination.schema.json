@@ -195,9 +195,6 @@
     "role_result": {
       "additionalProperties": false,
       "properties": {
-        "counted": {
-          "type": "boolean"
-        },
         "settled_by": {
           "additionalProperties": {
             "$ref": "#/$defs/role_settlement"
@@ -207,10 +204,18 @@
             "$ref": "#/$defs/path"
           },
           "type": "object"
+        },
+        "treatment": {
+          "description": "The ruleset's treatment of the role.",
+          "enum": [
+            "count",
+            "ignore",
+            "undetermined"
+          ]
         }
       },
       "required": [
-        "counted",
+        "treatment",
         "settled_by"
       ],
       "type": "object"

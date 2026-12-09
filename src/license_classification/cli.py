@@ -6,7 +6,18 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from license_classification import __version__, canonical, determine, review, scan, schema, sourcedata, tree, validate
+from license_classification import (
+    __version__,
+    canonical,
+    configs,
+    determine,
+    review,
+    scan,
+    schema,
+    sourcedata,
+    tree,
+    validate,
+)
 from license_classification import determination as dt
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
@@ -17,11 +28,44 @@ EXIT_UNAVAILABLE = 2
 EXIT_INTERNAL = 3
 EXIT_USAGE = 2
 
+_HELP = {
+    "ruleset": "the ruleset file",
+    "core": "the core config, which decides which files are license files",
+    "roles": "the roles file, which gives each file its role",
+    "scancode": "ScanCode Toolkit's config",
+    "licensee": "licensee's config",
+}
+
+
+def _option(args: argparse.Namespace, name: configs.ConfigName) -> Path | None:
+    value: Path | None = getattr(args, name)
+    return value
+
+
+def _report(error: OSError | schema.DocumentError | rs.RulesetError | configs.ConfigNotFound) -> int:
+    if isinstance(error, configs.ConfigNotFound):
+        print(error, file=sys.stderr)
+    elif isinstance(error, OSError):
+        print(f"{error.filename}: cannot be read: {error.strerror}", file=sys.stderr)
+    else:
+        for problem in error.problems:
+            print(f"{error.source}: {problem}", file=sys.stderr)
+    return EXIT_INVALID
+
+
+def _write_failed(path: Path, error: OSError) -> int:
+    print(f"{path}: cannot be written: {error.strerror or error}", file=sys.stderr)
+    return EXIT_UNAVAILABLE
+
 
 def _scan(args: argparse.Namespace) -> int:
     source: Path = args.tree
     try:
-        result = scan.scan(source, args.commit, args.repository, args.processes)
+        scan_configs = scan.ScanConfigs.load({name: _option(args, name) for name in configs.SCAN_CONFIG_NAMES})
+    except (OSError, schema.DocumentError, configs.ConfigNotFound) as error:
+        return _report(error)
+    try:
+        result = scan.scan(source, args.commit, args.repository, scan_configs, args.processes)
     except tree.TreeError as error:
         print(f"license-classification scan: {error}", file=sys.stderr)
         return EXIT_INVALID
@@ -40,13 +84,24 @@ def _scan(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _validate(args: argparse.Namespace) -> int:
-    path: Path = args.ruleset
+def _ruleset(option: Path | None) -> tuple[Path, rs.Ruleset] | int:
+    """Return the resolved ruleset and its path, or the exit status of the failure."""
     try:
-        found = validate.validate_ruleset(path, functools.partial(sourcedata.open_index, root=args.cache_dir))
+        path = configs.resolve("ruleset", option)
+        return path, rs.read(path)
+    except (OSError, schema.DocumentError, rs.RulesetError, configs.ConfigNotFound) as error:
+        return _report(error)
+
+
+def _validate_ruleset(option: Path | None, cache_dir: Path | None) -> int:
+    try:
+        path = configs.resolve("ruleset", option)
+    except configs.ConfigNotFound as error:
+        return _report(error)
+    try:
+        found = validate.validate_ruleset(path, functools.partial(sourcedata.open_index, root=cache_dir))
     except OSError as error:
-        print(f"{path}: cannot be read: {error.strerror}", file=sys.stderr)
-        return EXIT_INVALID
+        return _report(error)
     except sourcedata.SourceDataUnavailable as error:
         print(f"{path}: cannot check that defaults cover only what no authority answers: {error}", file=sys.stderr)
         return EXIT_UNAVAILABLE
@@ -58,26 +113,33 @@ def _validate(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _write_failed(path: Path, error: OSError) -> int:
-    print(f"{path}: cannot be written: {error.strerror or error}", file=sys.stderr)
-    return EXIT_UNAVAILABLE
-
-
-def _report(error: OSError | schema.DocumentError | rs.RulesetError) -> int:
-    if isinstance(error, OSError):
-        print(f"{error.filename}: cannot be read: {error.strerror}", file=sys.stderr)
-    else:
-        for problem in error.problems:
-            print(f"{error.source}: {problem}", file=sys.stderr)
-    return EXIT_INVALID
-
-
-def _apply(evidence: ev.Evidence, path: Path, cache_dir: Path | None) -> dt.Determination | int:
-    """Return the determination of evidence under the ruleset at a path, or the exit status of the failure."""
+def _validate_scan_config(name: configs.ScanConfigName, option: Path | None) -> int:
     try:
-        ruleset = rs.read(path)
-    except (OSError, schema.DocumentError, rs.RulesetError) as error:
+        path = configs.resolve(name, option)
+        configs.read(name, path)
+    except (OSError, schema.DocumentError, configs.ConfigNotFound) as error:
         return _report(error)
+    print(f"{path}: valid")
+    return EXIT_OK
+
+
+def _validate(args: argparse.Namespace) -> int:
+    given = any(_option(args, name) is not None for name in configs.CONFIG_NAMES)
+    statuses: list[int] = []
+    if not given or args.ruleset is not None:
+        statuses.append(_validate_ruleset(args.ruleset, args.cache_dir))
+    for name in configs.SCAN_CONFIG_NAMES:
+        if not given or _option(args, name) is not None:
+            statuses.append(_validate_scan_config(name, _option(args, name)))
+    return EXIT_INVALID if EXIT_INVALID in statuses else max(statuses)
+
+
+def _apply(evidence: ev.Evidence, option: Path | None, cache_dir: Path | None) -> dt.Determination | int:
+    """Return the determination of evidence under the resolved ruleset, or the exit status of the failure."""
+    resolved = _ruleset(option)
+    if isinstance(resolved, int):
+        return resolved
+    path, ruleset = resolved
     try:
         index = sourcedata.open_index(ruleset, cache_dir)
     except sourcedata.SourceDataUnavailable as error:
@@ -124,13 +186,10 @@ def _review(args: argparse.Namespace) -> int:
         evidence = ev.read(args.evidence)
     except (OSError, schema.DocumentError) as error:
         return _report(error)
-    determination: dt.Determination | None = None
-    if args.ruleset is not None:
-        determined = _apply(evidence, args.ruleset, args.cache_dir)
-        if isinstance(determined, int):
-            return determined
-        determination = determined
-    result = review.review(evidence, determination)
+    determined = _apply(evidence, args.ruleset, args.cache_dir)
+    if isinstance(determined, int):
+        return determined
+    result = review.review(evidence, determined)
     if args.json:
         sys.stdout.buffer.write(canonical.dumps(result.to_json()))
     else:
@@ -159,16 +218,10 @@ def _add_reading(args: argparse.Namespace) -> int:
 
 
 def _fetch(args: argparse.Namespace) -> int:
-    path: Path = args.ruleset
-    try:
-        ruleset = rs.read(path)
-    except OSError as error:
-        print(f"{path}: cannot be read: {error.strerror}", file=sys.stderr)
-        return EXIT_INVALID
-    except (schema.DocumentError, rs.RulesetError) as error:
-        for problem in error.problems:
-            print(f"{path}: {problem}", file=sys.stderr)
-        return EXIT_INVALID
+    resolved = _ruleset(args.ruleset)
+    if isinstance(resolved, int):
+        return resolved
+    path, ruleset = resolved
     try:
         fetched = sourcedata.fetch(ruleset, args.cache_dir)
     except (sourcedata.SourceDataUnavailable, OSError) as error:
@@ -177,6 +230,27 @@ def _fetch(args: argparse.Namespace) -> int:
     for item in fetched:
         print(f"{item.source}: {item.outcome} {item.url} -> {item.path}")
     return EXIT_OK
+
+
+def _config(args: argparse.Namespace) -> int:
+    locations = [configs.locate(name, _option(args, name)) for name in configs.CONFIG_NAMES]
+    for location in locations:
+        print(location.render())
+    for root in sourcedata.roots(args.cache_dir):
+        print(root.render())
+    return EXIT_OK if all(location.exists for location in locations) else EXIT_INVALID
+
+
+def _add_config_options(command: argparse.ArgumentParser, names: Sequence[configs.ConfigName]) -> None:
+    for name in names:
+        command.add_argument(
+            f"--{name}",
+            type=Path,
+            default=None,
+            metavar="FILE",
+            help=f"{_HELP[name]} (default: {configs.file_name(name)} in the user's or the system's configuration "
+            "directory, else the reference config)",
+        )
 
 
 def parser() -> argparse.ArgumentParser:
@@ -206,13 +280,12 @@ def parser() -> argparse.ArgumentParser:
     scanner.add_argument(
         "--processes", type=int, default=None, help="the number of ScanCode processes (default: one per CPU)"
     )
+    _add_config_options(scanner, configs.SCAN_CONFIG_NAMES)
     scanner.set_defaults(handler=_scan)
 
     determine = commands.add_parser("determine", help="apply a ruleset to license evidence")
     determine.add_argument("evidence", type=Path, help="the license evidence file")
-    determine.add_argument(
-        "--ruleset", type=Path, required=True, help="the ruleset file"
-    )
+    _add_config_options(determine, ["ruleset"])
     determine.add_argument(
         "-o", "--output", type=Path, default=None, help="where to write the determination (default: standard output)"
     )
@@ -220,12 +293,7 @@ def parser() -> argparse.ArgumentParser:
 
     reviewer = commands.add_parser("review", help="list what needs a reader and record readings")
     reviewer.add_argument("evidence", type=Path, help="the license evidence file")
-    reviewer.add_argument(
-        "--ruleset",
-        type=Path,
-        default=None,
-        help="also list the open items of the determination under this ruleset that a reading can settle",
-    )
+    _add_config_options(reviewer, ["ruleset"])
     reviewer.add_argument("--json", action="store_true", help="write the list as JSON in canonical form")
     reviewer.add_argument(
         "--add-reading",
@@ -243,13 +311,19 @@ def parser() -> argparse.ArgumentParser:
     )
     reviewer.set_defaults(handler=_review)
 
-    check = commands.add_parser("validate", help="check that a ruleset is valid")
-    check.add_argument("ruleset", type=Path, help="the ruleset file")
+    check = commands.add_parser(
+        "validate", help="check the config files named by the options, or every config file the commands would use"
+    )
+    _add_config_options(check, configs.CONFIG_NAMES)
     check.set_defaults(handler=_validate)
 
     download = commands.add_parser("fetch", help="download the data of a ruleset's sources into the cache")
-    download.add_argument("ruleset", type=Path, help="the ruleset file")
+    _add_config_options(download, ["ruleset"])
     download.set_defaults(handler=_fetch)
+
+    where = commands.add_parser("config", help="print where each config file and the source data are found")
+    _add_config_options(where, configs.CONFIG_NAMES)
+    where.set_defaults(handler=_config)
     return top
 
 

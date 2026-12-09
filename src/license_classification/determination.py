@@ -7,7 +7,7 @@ from typing import Any, Literal, TypeAlias
 
 from license_classification import canonical, schema
 from license_classification.evidence import ROLES, Role, Snapshot
-from license_classification.ruleset import Walk
+from license_classification.ruleset import Treatment, Walk
 
 SCHEMA_VERSION = 1
 
@@ -225,16 +225,15 @@ def role_settlement_from_json(data: Mapping[str, Any]) -> RoleSettlement:
 
 @dataclass(frozen=True)
 class RoleResult:
-    """Whether a role counted toward the concluded license, and the paths that have it, each with where its role came
-    from."""
+    """The ruleset's treatment of a role, and the paths that have it, each with where its role came from."""
 
-    counted: bool
+    treatment: Treatment
     settled_by: Mapping[str, RoleSettlement]
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
         return {
-            "counted": self.counted,
+            "treatment": self.treatment,
             "settled_by": {p: s.to_json() for p, s in self.settled_by.items()},
         }
 
@@ -242,7 +241,7 @@ class RoleResult:
     def from_json(cls, data: Mapping[str, Any]) -> "RoleResult":
         """Build from a schema-valid JSON form."""
         return cls(
-            counted=data["counted"],
+            treatment=data["treatment"],
             settled_by={p: role_settlement_from_json(s) for p, s in data["settled_by"].items()},
         )
 

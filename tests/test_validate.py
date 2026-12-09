@@ -220,18 +220,18 @@ def test_source_homepage_is_kept(tmp_path: Path) -> None:
 
 def test_cli_validate_exit_status(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     valid = _write(tmp_path, helpers.ruleset())
-    assert cli.main(["validate", str(valid)]) == cli.EXIT_OK
+    assert cli.main(["validate", "--ruleset", str(valid)]) == cli.EXIT_OK
     assert "valid" in capsys.readouterr().out
 
     invalid = tmp_path / "invalid.json"
     canonical.write(invalid, {**helpers.ruleset(), "name": "Not A Name"})
-    assert cli.main(["validate", str(invalid)]) == cli.EXIT_INVALID
+    assert cli.main(["validate", "--ruleset", str(invalid)]) == cli.EXIT_INVALID
     assert "/name" in capsys.readouterr().err
 
-    assert cli.main(["validate", str(tmp_path / "missing.json")]) == cli.EXIT_INVALID
+    assert cli.main(["validate", "--ruleset", str(tmp_path / "missing.json")]) == cli.EXIT_INVALID
 
     needs_data = tmp_path / "needs-data.json"
     document = helpers.ruleset()
     document["defaults"].append(helpers.license_default("MIT"))
     canonical.write(needs_data, document)
-    assert cli.main(["validate", str(needs_data)]) == cli.EXIT_UNAVAILABLE
+    assert cli.main(["validate", "--ruleset", str(needs_data)]) == cli.EXIT_UNAVAILABLE

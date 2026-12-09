@@ -110,7 +110,7 @@ def test_deep_nesting_is_reported_as_invalid_input(
     assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID
     deep_ruleset = tmp_path / "deep-ruleset.json"
     deep_ruleset.write_bytes(canonical.dumps(helpers.ruleset())[:-2] + b', "extra": ' + nested + b"}\n")
-    assert cli.main(["validate", str(deep_ruleset)]) == cli.EXIT_INVALID
+    assert cli.main(["validate", "--ruleset", str(deep_ruleset)]) == cli.EXIT_INVALID
     plain = tmp_path / "plain-evidence.json"
     canonical.write(plain, helpers.evidence())
     assert cli.main(["determine", str(plain), "--ruleset", str(deep_ruleset)]) == cli.EXIT_INVALID

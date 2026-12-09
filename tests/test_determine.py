@@ -9,7 +9,7 @@ from typing import Any, cast
 
 import pytest
 
-from license_classification import canonical, cli, schema, sourcedata
+from license_classification import canonical, cli, configs, schema, sourcedata
 from license_classification import determination as dt
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
@@ -114,7 +114,7 @@ def ruleset() -> dict[str, Any]:
             "exceptions": {"walks": ["pair", "base"], "reason": "an exception grants additional permissions"},
             "and": "most-restrictive",
             "or": "least-restrictive",
-            "roles_counted": ["project", "vendored", "assets"],
+            "roles": helpers.treatments(),
         },
         "defaults": [],
     }
@@ -156,8 +156,9 @@ def evidence(files: Mapping[str, tuple[str, Sequence[Detection]]], readings: Seq
     return {
         "schema_version": 1,
         "snapshot": {"repository": REPOSITORY, "commit": helpers.COMMIT, "tree": helpers.TREE},
-        "producer": dict(helpers.PRODUCER),
-        "tools": [dict(helpers.SCANCODE)],
+        "producer": helpers.producer(),
+        "tools": [helpers.tool_run(helpers.SCANCODE)],
+        "roles_file": helpers.record(helpers.ROLES),
         "files": file_docs,
         "findings": findings,
         "readings": list(readings),
@@ -288,7 +289,7 @@ def _open_question(result: dict[str, Any]) -> None:
 def _roles(expected: Mapping[str, list[str]]) -> Callable[[dict[str, Any]], None]:
     def check(result: dict[str, Any]) -> None:
         for role, paths in expected.items():
-            assert result["roles"][role]["counted"] == (role in ("project", "vendored", "assets"))
+            assert result["roles"][role]["treatment"] == helpers.treatments()[role]
             assert sorted(result["roles"][role]["settled_by"]) == paths
 
     return check
@@ -502,7 +503,65 @@ CASES: dict[str, Case] = {
 }
 
 
-@pytest.mark.parametrize("case", CASES.values(), ids=CASES.keys())
+def _treat(**treatments: str) -> Callable[[dict[str, Any]], None]:
+    def edit(document: dict[str, Any]) -> None:
+        document["combination"]["roles"].update(treatments)
+
+    return edit
+
+
+def _treatments(expected: Mapping[str, str]) -> Callable[[dict[str, Any]], None]:
+    def check(result: dict[str, Any]) -> None:
+        assert {r: result["roles"][r]["treatment"] for r in expected} == dict(expected)
+
+    return check
+
+
+TREATMENT_CASES: dict[str, Case] = {
+    "an ignored role leaves its licenses out": Case(
+        files={"LICENSE": ("project", ["MIT"]), "tests/helper.c": ("test", ["GPL-2.0-only"])},
+        concluded=("permissive", "MIT"),
+        check=_treatments({"test": "ignore", "project": "count"}),
+    ),
+    "a counted role joins its licenses": Case(
+        files={"LICENSE": ("project", ["MIT"]), "tests/helper.c": ("test", ["GPL-2.0-only"])},
+        edit=_treat(test="count"),
+        concluded=("strong", "GPL-2.0-only AND MIT"),
+        check=_treatments({"test": "count"}),
+    ),
+    "an undetermined treatment raises a role item whatever the role's name": Case(
+        files={"LICENSE": ("project", ["MIT"]), "tests/helper.c": ("test", ["GPL-2.0-only"])},
+        edit=_treat(test="undetermined"),
+        concluded=(None, None),
+        open_items=[("role", "tests/helper.c", "role")],
+        check=_treatments({"test": "undetermined"}),
+    ),
+    "a counted unclear role raises no role item": Case(
+        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
+        edit=_treat(unclear="count"),
+        concluded=("strong", "GPL-2.0-only AND MIT"),
+    ),
+    "an ignored unclear role raises no role item": Case(
+        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
+        edit=_treat(unclear="ignore"),
+        concluded=("permissive", "MIT"),
+    ),
+    "a role reading to an ignored role settles an undetermined file": Case(
+        files={"LICENSE": ("project", ["MIT"]), "third_party/LICENSE": ("unclear", ["GPL-2.0-only"])},
+        readings=[reading("r1", "role", "2026-12-01", ["third_party/LICENSE"], path="third_party", role="optional")],
+        concluded=("permissive", "MIT"),
+        check=_settled({"third_party/LICENSE": ("optional", {"kind": "reading", "reading": "r1"})}),
+    ),
+    "with every file undetermined, the no-license item has no paths": Case(
+        files={"LICENSE": ("project", ["MIT"])},
+        edit=_treat(project="undetermined"),
+        concluded=(None, None),
+        open_items=[("license", "NONE", "license"), ("role", "LICENSE", "role")],
+    ),
+}
+
+
+@pytest.mark.parametrize("case", [*CASES.values(), *TREATMENT_CASES.values()], ids=[*CASES, *TREATMENT_CASES])
 def test_determination(case: Case) -> None:
     document = ruleset()
     if case.edit is not None:
@@ -536,6 +595,19 @@ def test_a_counted_file_a_tool_could_not_read_is_an_open_item() -> None:
         }
     ]
     assert [e["subject"]["license"] for e in result["licenses"]] == ["MIT"]
+
+
+def test_only_a_counted_file_a_tool_could_not_read_raises_a_file_item() -> None:
+    files: dict[str, tuple[str, Sequence[Detection]]] = {
+        "LICENSE": ("project", ["MIT"]),
+        "x/big.c": ("unclear", []),
+        "t/big.c": ("test", []),
+    }
+    document = _unreadable("x/big.c", files)
+    [entry] = [f for f in document["files"] if f["path"] == "t/big.c"]
+    entry["errors"] = [{"tool": {"name": "scancode-toolkit", "version": "33.0.0"}, "message": "timeout"}]
+    result = run(document, ruleset())
+    assert [(i["kind"], i["subject"]) for i in result["open_items"]] == [("role", "x/big.c")]
 
 
 def test_a_declared_reading_of_a_file_a_tool_could_not_read_closes_it() -> None:
@@ -835,7 +907,7 @@ network = pytest.mark.skipif(
 def reference_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Return a cache directory holding the data of the reference ruleset's sources."""
     cache = tmp_path_factory.mktemp("cache")
-    assert cli.main(["--cache-dir", str(cache), "fetch", str(rs.REFERENCE)]) == cli.EXIT_OK
+    assert cli.main(["--cache-dir", str(cache), "fetch", "--ruleset", str(configs.reference("ruleset"))]) == cli.EXIT_OK
     return cache
 
 
@@ -853,9 +925,9 @@ def test_reference_ruleset_determines_and_reinterprets_evidence(tmp_path: Path, 
         return determination.concluded_class, determination.concluded_expression
 
     expression = "Apache-2.0 WITH LLVM-exception AND BSD-3-Clause AND EPL-1.0 AND MIT"
-    assert concluded(str(rs.REFERENCE)) == ("weak", expression)
+    assert concluded(str(configs.reference("ruleset"))) == ("weak", expression)
 
-    osadl_first = rs.read(rs.REFERENCE).to_json()
+    osadl_first = rs.read(configs.reference("ruleset")).to_json()
     order = osadl_first["authorities"]["copyleft"]["order"]
     sources = [step["source"] for step in order]
     blue_oak, osadl = sources.index("blue-oak-copyleft"), sources.index("osadl")
@@ -879,7 +951,7 @@ def test_reference_ruleset_classifies_a_pair_by_its_own_entry_before_its_base_li
     path = tmp_path / "evidence.json"
     canonical.write(path, evidence({"LICENSE": ("project", [license_id])}))
     output = tmp_path / "determination.json"
-    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", str(rs.REFERENCE), "-o", str(output)]
+    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", str(configs.reference("ruleset")), "-o", str(output)]
     assert cli.main(argv) == cli.EXIT_OK
     entry = subject(json.loads(output.read_text()), license_id)
     copyleft = entry["answers"]["copyleft"]
@@ -892,11 +964,11 @@ def test_reference_ruleset_classifies_a_pair_by_its_own_entry_before_its_base_li
 @network
 def test_reference_ruleset_default_on_a_pair_decides_before_the_base_license(tmp_path: Path, reference_cache: Path) -> None:
     pair = "GPL-2.0-or-later WITH Classpath-exception-2.0"
-    document = rs.read(rs.REFERENCE).to_json()
+    document = rs.read(configs.reference("ruleset")).to_json()
     document["defaults"].append(default({"license": pair}, "copyleft", "weak", id="classpath"))
     ruleset_path = tmp_path / "ruleset.json"
     canonical.write(ruleset_path, document)
-    assert cli.main(["--cache-dir", str(reference_cache), "validate", str(ruleset_path)]) == cli.EXIT_OK
+    assert cli.main(["--cache-dir", str(reference_cache), "validate", "--ruleset", str(ruleset_path)]) == cli.EXIT_OK
     evidence_path = tmp_path / "evidence.json"
     canonical.write(evidence_path, evidence({"LICENSE": ("project", [pair])}))
     output = tmp_path / "determination.json"
@@ -913,7 +985,7 @@ def test_reference_ruleset_drops_a_bare_exception(tmp_path: Path, reference_cach
     path = tmp_path / "evidence.json"
     canonical.write(path, evidence({"LICENSE": ("project", [f"MIT AND {exception}"])}))
     output = tmp_path / "determination.json"
-    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", str(rs.REFERENCE), "-o", str(output)]
+    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", str(configs.reference("ruleset")), "-o", str(output)]
     assert cli.main(argv) == cli.EXIT_OK
     result = json.loads(output.read_text())
     assert [entry["subject"] for entry in result["licenses"]] == [{"kind": "license", "license": "MIT"}]

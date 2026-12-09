@@ -1,6 +1,9 @@
 """Example documents shared by the tests."""
 
+import copy
 from typing import Any
+
+from license_classification import canonical, configs
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
@@ -8,6 +11,38 @@ COMMIT = "0123456789abcdef0123456789abcdef01234567"
 TREE = "89abcdef0123456789abcdef0123456789abcdef"
 PRODUCER = {"name": "license-classification", "version": "0.1.0"}
 SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
+CORE: dict[str, Any] = {"schema_version": 1, "license_files": ["licen[cs]e", "copying", "!*.c"]}
+ROLES: dict[str, Any] = {
+    "schema_version": 1,
+    "name": "example",
+    "version": "1.0.0",
+    "rules": [
+        {"pattern": "vendor/", "role": "vendored", "reason": "a directory of third-party code"},
+        {"kind": "submodule", "role": "vendored", "reason": "a git submodule declared in .gitmodules"},
+    ],
+}
+SCANCODE_CONFIG: dict[str, Any] = {"schema_version": 1, "license_score": 0, "timeout": 600}
+LICENSEE_CONFIG: dict[str, Any] = {"schema_version": 1, "confidence": 70}
+
+
+def record(content: dict[str, Any]) -> dict[str, Any]:
+    """Return the config record of a configuration, with a copy of its content."""
+    return {"sha256": canonical.sha256(content), "content": copy.deepcopy(content)}
+
+
+def producer() -> dict[str, Any]:
+    """Return the producer of example evidence, with its core config."""
+    return {**PRODUCER, "config": record(CORE)}
+
+
+def tool_run(tool: dict[str, str], config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Return a scanning tool of example evidence, with its config."""
+    return {**tool, "config": record(SCANCODE_CONFIG if config is None else config)}
+
+
+def reference_config(name: configs.ScanConfigName) -> dict[str, Any]:
+    """Return the JSON value of a reference config of the scan."""
+    return configs.read(name, configs.reference(name))
 
 
 def evidence() -> dict[str, Any]:
@@ -15,8 +50,9 @@ def evidence() -> dict[str, Any]:
     return {
         "schema_version": 1,
         "snapshot": {"repository": "https://github.com/example/project", "commit": COMMIT, "tree": TREE},
-        "producer": dict(PRODUCER),
-        "tools": [dict(SCANCODE)],
+        "producer": producer(),
+        "tools": [tool_run(SCANCODE)],
+        "roles_file": record(ROLES),
         "files": [
             {"path": "LICENSE", "sha256": SHA_A, "role": "project", "role_reason": "at the root of the tree"},
             {
@@ -147,7 +183,7 @@ def ruleset() -> dict[str, Any]:
             "exceptions": {"walks": ["pair", "base"], "reason": "an exception grants additional permissions"},
             "and": "most-restrictive",
             "or": "least-restrictive",
-            "roles_counted": ["project", "vendored", "assets"],
+            "roles": treatments(),
         },
         "defaults": [
             {
@@ -170,6 +206,15 @@ def ruleset() -> dict[str, Any]:
     }
 
 
+def treatments() -> dict[str, str]:
+    """Return the role treatments of the reference ruleset."""
+    counted = {"project", "vendored", "assets"}
+    return {
+        r: "count" if r in counted else "undetermined" if r == "unclear" else "ignore"
+        for r in ("project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear")
+    }
+
+
 def license_default(license_id: str, question: str = "copyleft", answer: str = "weak") -> dict[str, Any]:
     """Return a default on a license."""
     return {
@@ -185,8 +230,7 @@ def license_default(license_id: str, question: str = "copyleft", answer: str = "
 def determination() -> dict[str, Any]:
     """Return a valid, determined determination."""
     roles: dict[str, dict[str, Any]] = {
-        r: {"counted": r in ("project", "vendored", "assets"), "settled_by": {}}
-        for r in ("project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear")
+        r: {"treatment": t, "settled_by": {}} for r, t in treatments().items()
     }
     roles["project"]["settled_by"] = {"LICENSE": {"kind": "scan", "reason": "at the root of the tree"}}
     return {

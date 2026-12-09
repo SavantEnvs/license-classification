@@ -313,14 +313,14 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
     errors = {f.path: f.errors for f in evidence.files if f.errors}
     counted: list[str] = []
     for path in sorted(roles):
-        role = roles[path][0]
-        if role in combination.roles_counted:
+        treatment = combination.roles[roles[path][0]]
+        if treatment == "count":
             counted.append(path)
             if path in errors and contents[path].declared is None:
                 tools = " and ".join(sorted({e.tool.name for e in errors[path]}))
                 question = f"What license does {path} carry, since {tools} could not read it?"
                 blockers.add(items.add(dt.OpenItem("file", path, TOPIC_LICENSE, (path,), question)))
-        elif role == "unclear":
+        elif treatment == "undetermined":
             question = f"What is the role of the code that {path} covers?"
             blockers.add(items.add(dt.OpenItem("role", path, "role", (path,), question)))
 
@@ -372,7 +372,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
         licenses=tuple(results),
         roles={
             role: dt.RoleResult(
-                role in combination.roles_counted, {p: settled for p, (r, settled) in roles.items() if r == role}
+                combination.roles[role], {p: settled for p, (r, settled) in roles.items() if r == role}
             )
             for role in ev.ROLES
         },

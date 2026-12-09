@@ -364,12 +364,49 @@
         "version"
       ],
       "type": "object"
+    },
+    "tool_run": {
+      "additionalProperties": false,
+      "description": "A scanning tool that ran, by name and version, with the configuration it ran with.",
+      "properties": {
+        "config": {
+          "additionalProperties": false,
+          "description": "The record of the tool's configuration: its content and the SHA-256 digest of its canonical form.",
+          "properties": {
+            "content": {
+              "description": "The tool's configuration file, as read; each tool defines its own.",
+              "type": "object"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "sha256",
+            "content"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "config"
+      ],
+      "type": "object"
     }
   },
   "$id": "https://github.com/savantenvs/license-classification/schemas/license-evidence.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot, the versions of the scanning tools, and the version of the program that produced it.",
+  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot, the versions of the scanning tools and their configurations, the roles file, and the version and core config of the program that produced it.",
   "properties": {
     "files": {
       "items": {
@@ -384,14 +421,63 @@
       "type": "array"
     },
     "producer": {
-      "$ref": "#/$defs/tool",
-      "description": "The program that produced the evidence, by running the scanning tools and turning their output into files and findings, with its version. It is not a scanning tool, so no finding or file error names it."
+      "additionalProperties": false,
+      "description": "The program that produced the evidence, by running the scanning tools and turning their output into files and findings, with its version and the core config that decided which files are license files. It is not a scanning tool, so no finding or file error names it.",
+      "properties": {
+        "config": {
+          "additionalProperties": false,
+          "description": "The record of the core config: its content and the SHA-256 digest of its canonical form.",
+          "properties": {
+            "content": {
+              "$ref": "core.schema.json"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            }
+          },
+          "required": [
+            "sha256",
+            "content"
+          ],
+          "type": "object"
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version",
+        "config"
+      ],
+      "type": "object"
     },
     "readings": {
       "items": {
         "$ref": "#/$defs/reading"
       },
       "type": "array"
+    },
+    "roles_file": {
+      "additionalProperties": false,
+      "description": "The record of the roles file whose rules gave the files their roles: its content and the SHA-256 digest of its canonical form.",
+      "properties": {
+        "content": {
+          "$ref": "roles.schema.json"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      },
+      "required": [
+        "sha256",
+        "content"
+      ],
+      "type": "object"
     },
     "schema_version": {
       "const": 1
@@ -400,9 +486,9 @@
       "$ref": "#/$defs/snapshot"
     },
     "tools": {
-      "description": "The scanning tools that ran over the snapshot, with their versions, at least one. A tool that is not listed did not run, so the absence of its findings says nothing about the files.",
+      "description": "The scanning tools that ran over the snapshot, with their versions and configurations, at least one. A tool that is not listed did not run, so the absence of its findings says nothing about the files.",
       "items": {
-        "$ref": "#/$defs/tool"
+        "$ref": "#/$defs/tool_run"
       },
       "minItems": 1,
       "type": "array"
@@ -413,6 +499,7 @@
     "snapshot",
     "producer",
     "tools",
+    "roles_file",
     "files",
     "findings",
     "readings"

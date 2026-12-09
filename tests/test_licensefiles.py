@@ -1,0 +1,208 @@
+import shutil
+import subprocess
+from collections.abc import Sequence
+from pathlib import Path
+
+import pytest
+
+from license_classification import canonical, configs, licensefiles, patterns
+from tests import helpers
+
+REFERENCE = licensefiles.CoreConfig.from_json(helpers.reference_config("core"))
+
+needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="compares the decisions with git's")
+
+# Each path is a regular file of one tree; the directories on the paths are the tree's directories.
+TREE = [
+    "LICENSE",
+    "License.md",
+    "COPYING.LESSER",
+    "LICENSE-MIT.txt",
+    "NOTICE",
+    "UNLICENSE",
+    "EULA.txt",
+    "LICENSE.old (copy).txt",
+    "my-lib-license",
+    "foo.c.license",
+    "mit.license",
+    "README",
+    "license.py",
+    "DROITS-D-AUTEUR.txt",
+    "LICENSES/Apache-2.0.txt",
+    "LICENSES/old/MIT.txt",
+    "LICENSES/generate.py",
+    "Licences/x.json",
+    "src/licenses.c",
+    "src/license.go",
+    "src/notice/readme.md",
+    "src/notice.d/x.txt",
+    "src/minizip/LICENSE",
+    "src/minizip/LICENSES/Zlib.txt",
+    "vendor/json.c/LICENSE",
+    "vendor/zlib/licenses/old/MIT.txt",
+    "third_party/legal/notices/NOTICE",
+    "third_party/legal/readme.md",
+    "copyright/x.c",
+]
+
+
+def _directories(paths: Sequence[str]) -> list[str]:
+    return sorted({d for p in paths for d in patterns.directories(p)})
+
+
+def _git_tree(root: Path, lines: Sequence[str], paths: Sequence[str]) -> None:
+    subprocess.run(["git", "init", "--quiet", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "core.ignoreCase", "true"], check=True)
+    (root / ".gitignore").write_text("".join(f"{line}\n" for line in lines))
+    for path in paths:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text("text\n")
+
+
+def _git_ignored(root: Path) -> set[str]:
+    """Return the files that git ignores, deciding each directory before the files in it."""
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "--others", "--ignored", "--exclude-standard", "-z"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    return {p.decode() for p in listed.split(b"\0") if p}
+
+
+def _git_decisive(root: Path, paths: Sequence[str]) -> dict[str, str | None]:
+    """Return, for each path, the pattern by which git check-ignore decides whether it is ignored."""
+    completed = subprocess.run(
+        ["git", "-C", str(root), "check-ignore", "--stdin", "-z", "--verbose", "--non-matching"],
+        input=b"".join(p.encode() + b"\0" for p in paths),
+        capture_output=True,
+        check=False,
+    )
+    fields = completed.stdout.split(b"\0")
+    found: dict[str, str | None] = {}
+    for index in range(0, len(fields) - 1, 4):
+        pattern, path = fields[index + 2].decode(), fields[index + 3].decode()
+        found[path] = pattern or None
+    return found
+
+
+@needs_git
+def test_the_deciding_pattern_is_the_one_git_check_ignore_reports(tmp_path: Path) -> None:
+    _git_tree(tmp_path, REFERENCE.license_files, TREE)
+    directories = _directories(TREE)
+    reported = _git_decisive(tmp_path, [*TREE, *directories])
+    tested = licensefiles.LicenseFiles(REFERENCE)
+
+    def deciding(path: str, directory: bool) -> str | None:
+        # git reports the pattern of the outermost license directory on the path, which decides everything under it.
+        for outer in patterns.directories(path):
+            if tested.is_license_directory(outer):
+                return patterns.decisive(REFERENCE.license_files, outer, True)
+        return patterns.decisive(REFERENCE.license_files, path, directory)
+
+    ours = {p: deciding(p, False) for p in TREE} | {d: deciding(d, True) for d in directories}
+    assert ours == reported
+
+
+@needs_git
+@pytest.mark.parametrize(
+    "lines",
+    [
+        REFERENCE.license_files,
+        ["licenses/", "!*.py"],
+        ["notice", "!*.md"],
+        ["*.txt", "!old/", "licenses/**"],
+        ["/licenses/", "!licenses/old/"],
+        ["licen[cs]e*", "!*/"],
+    ],
+    ids=["reference", "negation-after-directory", "name-and-directory", "re-included-directory", "anchored", "names-only"],
+)
+def test_license_files_are_the_files_git_would_ignore(tmp_path: Path, lines: Sequence[str]) -> None:
+    _git_tree(tmp_path, lines, TREE)
+    tested = licensefiles.LicenseFiles(licensefiles.CoreConfig(tuple(lines)))
+    assert {p for p in TREE if tested.is_license_file(p)} == _git_ignored(tmp_path)
+
+
+def test_a_file_under_a_license_directory_stays_a_license_file_whatever_follows() -> None:
+    tested = licensefiles.LicenseFiles(licensefiles.CoreConfig(("licenses/", "!*.py", "!generate.py")))
+    assert tested.is_license_directory("LICENSES")
+    assert tested.is_license_file("LICENSES/generate.py")
+    assert tested.is_license_file("LICENSES/deep/er/generate.py")
+    assert not tested.is_license_file("src/generate.py")
+
+
+@pytest.mark.parametrize(
+    ("path", "expected"),
+    [
+        ("LICENSE", True),
+        ("COPYING.LESSER", True),
+        ("LICENSE-MIT.txt", True),
+        ("NOTICE", True),
+        ("UNLICENSE", True),
+        ("EULA.txt", True),
+        ("LICENSES/Apache-2.0.txt", True),
+        ("LICENSES/generate.py", True),
+        ("LICENSE.old (copy).txt", True),
+        ("my-lib-license", True),
+        ("vendor/json.c/LICENSE", True),
+        ("license.py", False),
+        ("src/licenses.c", False),
+        ("README", False),
+        ("src/notice/readme.md", False),
+        ("DROITS-D-AUTEUR.txt", False),
+    ],
+)
+def test_the_reference_core_config(path: str, expected: bool) -> None:
+    assert licensefiles.LicenseFiles(REFERENCE).is_license_file(path) is expected
+
+
+@pytest.mark.parametrize("path", ["LICENSE", "License", "license", "LiCeNsE.TXT", "Licenses/MIT.txt", "COPYING.Lesser"])
+def test_patterns_ignore_case(path: str) -> None:
+    assert licensefiles.LicenseFiles(REFERENCE).is_license_file(path)
+
+
+@pytest.mark.parametrize(
+    ("directory", "expected"),
+    [
+        ("LICENSES", True),
+        ("licences", True),
+        ("License", True),
+        ("src/minizip/LICENSES", True),
+        ("LICENSES/old", True),
+        ("src/notice", False),
+        ("third_party/legal", False),
+        ("copyright", False),
+        ("src", False),
+    ],
+)
+def test_only_the_reference_directory_names_make_license_directories(directory: str, expected: bool) -> None:
+    assert licensefiles.LicenseFiles(REFERENCE).is_license_directory(directory) is expected
+
+
+@pytest.mark.parametrize(
+    ("path", "owner"),
+    [
+        ("LICENSE", ""),
+        ("LICENSES/MIT.txt", ""),
+        ("LICENSES/old/MIT.txt", ""),
+        ("src/minizip/LICENSE", "src/minizip"),
+        ("src/minizip/LICENSES/Zlib.txt", "src/minizip"),
+        ("vendor/zlib/licenses/old/MIT.txt", "vendor/zlib"),
+        ("third_party/legal/notices/NOTICE", "third_party/legal/notices"),
+    ],
+)
+def test_a_license_file_belongs_to_the_nearest_directory_that_is_not_a_license_directory(path: str, owner: str) -> None:
+    assert licensefiles.LicenseFiles(REFERENCE).owner(path) == owner
+
+
+def test_license_directories_follow_from_the_patterns_alone() -> None:
+    french = licensefiles.LicenseFiles(licensefiles.CoreConfig(("licence", "droits/")))
+    assert french.is_license_directory("pkg/droits")
+    assert french.owner("pkg/droits/auteur.txt") == "pkg"
+    assert not french.is_license_directory("pkg/licenses")
+    assert french.owner("pkg/licenses/MIT.txt") == "pkg/licenses"
+
+
+def test_the_reference_core_config_has_the_stated_digest() -> None:
+    record = helpers.record(helpers.reference_config("core"))
+    assert record["sha256"] == "861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf"
+    assert canonical.is_canonical(configs.reference("core").read_bytes())

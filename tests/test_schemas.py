@@ -23,7 +23,7 @@ def test_schema_is_a_valid_draft_2020_12_schema(name: schema.SchemaName) -> None
 def test_shared_definitions_are_identical_across_schemas() -> None:
     seen: dict[str, Any] = {}
     for name in schema.SCHEMA_NAMES:
-        for key, definition in schema.schema(name)["$defs"].items():
+        for key, definition in schema.schema(name).get("$defs", {}).items():
             assert seen.setdefault(key, definition) == definition, key
 
 
@@ -47,7 +47,7 @@ INVALID_PATHS = [
 ]
 
 
-@pytest.mark.parametrize("name", [n for n in schema.SCHEMA_NAMES if "path" in schema.schema(n)["$defs"]])
+@pytest.mark.parametrize("name", [n for n in schema.SCHEMA_NAMES if "path" in schema.schema(n).get("$defs", {})])
 def test_path_pattern_follows_the_path_rule_across_newlines(name: schema.SchemaName) -> None:
     validator = Draft202012Validator(schema.schema(name)["$defs"]["path"])
 
@@ -102,6 +102,10 @@ EXAMPLES: dict[schema.SchemaName, Callable[[], dict[str, Any]]] = {
     "license-evidence": helpers.evidence,
     "ruleset": helpers.ruleset,
     "determination": helpers.determination,
+    "core": lambda: dict(helpers.CORE),
+    "roles": lambda: dict(helpers.ROLES),
+    "scancode": lambda: dict(helpers.SCANCODE_CONFIG),
+    "licensee": lambda: dict(helpers.LICENSEE_CONFIG),
 }
 
 TRAILING_NEWLINE: dict[str, tuple[schema.SchemaName, Mutation]] = {
@@ -140,6 +144,8 @@ TRAILING_NEWLINE: dict[str, tuple[schema.SchemaName, Mutation]] = {
     "subject license": ("determination", _newline("licenses/0/subject/license")),
     "decided by source": ("determination", _newline("licenses/0/answers/open-source/decided_by/source")),
     "concluded expression": ("determination", _newline("concluded/expression")),
+    "roles file name": ("roles", _newline("name")),
+    "config record digest": ("license-evidence", _newline("roles_file/sha256")),
 }
 
 
@@ -164,6 +170,14 @@ def test_schemas_ship_in_canonical_form() -> None:
         ("license-evidence", helpers.evidence()),
         ("ruleset", helpers.ruleset()),
         ("determination", helpers.determination()),
+        ("core", helpers.CORE),
+        ("roles", helpers.ROLES),
+        ("core", helpers.reference_config("core")),
+        ("roles", helpers.reference_config("roles")),
+        ("scancode", helpers.reference_config("scancode")),
+        ("licensee", helpers.reference_config("licensee")),
+        ("scancode", helpers.SCANCODE_CONFIG),
+        ("licensee", helpers.LICENSEE_CONFIG),
     ],
 )
 def test_examples_are_valid(name: schema.SchemaName, document: dict[str, Any]) -> None:
@@ -215,6 +229,14 @@ EVIDENCE_INVALID: dict[str, Mutation] = {
     "extra top-level field": _set("license", "MIT"),
     "license flag outside scancode's": _set("findings/0/detections/0/license_flags", ["is_license_grant"]),
     "empty license flags": _set("findings/0/detections/0/license_flags", []),
+    "producer without a config": _delete("producer/config"),
+    "tool without a config": _delete("tools/0/config"),
+    "missing roles file": _delete("roles_file"),
+    "config record with a path": _set("roles_file/path", "/etc/xdg/license-classification/roles.json"),
+    "config record without content": _delete("producer/config/content"),
+    "core config content outside its schema": _set("producer/config/content/license_files", "licen[cs]e"),
+    "roles file content outside its schema": _set("roles_file/content/rules/0/role", "library"),
+    "tool config that is not an object": _set("tools/0/config/content", [1]),
 }
 
 
@@ -234,6 +256,14 @@ EVIDENCE_INCONSISTENT: dict[str, Mutation] = {
     "duplicate reading id": _set("readings/1/id", "r1"),
     "supersedes a later reading": _set("readings/0/supersedes", ["r2"]),
     "supersedes a newer reading": _set("readings/2/date", "2026-11-30"),
+    "config digest not of its content": _set("tools/0/config/sha256", helpers.SHA_A),
+    "roles file digest not of its content": _set("roles_file/sha256", helpers.SHA_B),
+    "core config with an invalid pattern": lambda d: d["producer"].update(
+        {"config": helpers.record({"schema_version": 1, "license_files": ["LICENSE"]})}
+    ),
+    "roles file with a negated pattern": lambda d: d.update(
+        {"roles_file": helpers.record({**helpers.ROLES, "rules": [{"pattern": "!vendor/", "role": "project", "reason": "r"}]})}
+    ),
 }
 
 
@@ -286,6 +316,10 @@ RULESET_INVALID: dict[str, Mutation] = {
     ),
     "default on an expression": lambda d: d["defaults"].append(helpers.license_default("MIT OR Apache-2.0")),
     "missing defaults": _delete("defaults"),
+    "roles counted instead of treatments": lambda d: d["combination"].update({"roles_counted": ["project"]}),
+    "a role without a treatment": _delete("combination/roles/unclear"),
+    "an unknown treatment": _set("combination/roles/test", "skip"),
+    "a role outside the closed set": _set("combination/roles/library", "count"),
 }
 
 
@@ -316,6 +350,8 @@ DETERMINATION_INVALID: dict[str, Mutation] = {
     ),
     "unknown walk": _set("licenses/0/answers/copyleft/walk", "exception"),
     "missing role": _delete("roles/unclear"),
+    "counted instead of a treatment": _set("roles/project", {"counted": True, "settled_by": {}}),
+    "unknown treatment": _set("roles/project/treatment", "open"),
     "ruleset without digest": _delete("ruleset/sha256"),
 }
 
@@ -383,7 +419,7 @@ def test_determination_is_byte_identical_for_reordered_input(tmp_path: Path) -> 
 def test_evidence_lists_the_tools_that_ran() -> None:
     document = helpers.evidence()
     assert evidence.Evidence.from_json(document).to_json() == document
-    document["tools"] = [{"name": "scancode-toolkit", "version": "32.0.0"}]
+    document["tools"] = [{**helpers.SCANCODE, "version": "32.0.0", "config": helpers.record(helpers.SCANCODE_CONFIG)}]
     assert evidence.consistency_problems(document) == [
         "/findings/0: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
         "/findings/1: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
@@ -396,8 +432,10 @@ def test_evidence_lists_the_tools_that_ran() -> None:
 
 def test_evidence_names_its_producer_apart_from_the_tools() -> None:
     document = helpers.evidence()
-    assert evidence.Evidence.from_json(document).producer == evidence.Tool("license-classification", "0.1.0")
-    document["tools"].append(dict(helpers.PRODUCER))
+    producer = evidence.Evidence.from_json(document).producer
+    assert producer.tool == evidence.Tool("license-classification", "0.1.0")
+    assert producer.config.content == helpers.CORE
+    document["tools"].append({**helpers.PRODUCER, "config": helpers.record(helpers.SCANCODE_CONFIG)})
     assert evidence.consistency_problems(document) == [
         "/tools/1: 'license-classification' is the producer of the evidence, not a scanning tool"
     ]
@@ -418,3 +456,25 @@ def test_evidence_records_the_errors_of_tools_that_could_not_read_a_file() -> No
     assert evidence.consistency_problems(document) == [
         "/files/1/errors/0: tool 'licensee' at version '10.1.0' is not in tools"
     ]
+
+
+def test_a_config_record_is_its_content_and_the_digest_of_its_canonical_form() -> None:
+    content = {"timeout": 600, "schema_version": 1, "license_score": 0}
+    record = evidence.ConfigRecord(content)
+    assert record.sha256 == "75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a"
+    assert record.to_json() == {"sha256": record.sha256, "content": content}
+    assert evidence.ConfigRecord.from_json(record.to_json()) == record
+
+
+def test_the_evidence_names_no_path_or_origin_of_a_config() -> None:
+    def keys(node: object) -> set[str]:
+        if isinstance(node, dict):
+            members = cast(dict[str, object], node)
+            return set(members) | {k for v in members.values() for k in keys(v)}
+        if isinstance(node, list):
+            return {k for v in cast(list[object], node) for k in keys(v)}
+        return set()
+
+    document = helpers.evidence()
+    found = keys([document["producer"]["config"], document["roles_file"], document["tools"][0]["config"]])
+    assert found & {"path", "origin", "step", "location"} == set()

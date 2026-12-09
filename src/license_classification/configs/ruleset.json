@@ -199,11 +199,17 @@
       "weak",
       "permissive"
     ],
-    "roles_counted": [
-      "project",
-      "vendored",
-      "assets"
-    ]
+    "roles": {
+      "assets": "count",
+      "build": "ignore",
+      "docs": "ignore",
+      "example": "ignore",
+      "optional": "ignore",
+      "project": "count",
+      "test": "ignore",
+      "unclear": "undetermined",
+      "vendored": "count"
+    }
   },
   "defaults": [],
   "name": "reference",

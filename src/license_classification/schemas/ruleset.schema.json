@@ -143,13 +143,50 @@
           "type": "array",
           "uniqueItems": true
         },
-        "roles_counted": {
-          "description": "The roles whose licenses combine into the concluded license; the determination records the other roles as not counted.",
-          "items": {
-            "$ref": "#/$defs/role"
+        "roles": {
+          "additionalProperties": false,
+          "description": "The treatment of each role: 'count' joins the licenses of its files to the concluded license, 'ignore' leaves them out, and 'undetermined' leaves them out and raises an open item asking for the role of each of its files.",
+          "properties": {
+            "assets": {
+              "$ref": "#/$defs/treatment"
+            },
+            "build": {
+              "$ref": "#/$defs/treatment"
+            },
+            "docs": {
+              "$ref": "#/$defs/treatment"
+            },
+            "example": {
+              "$ref": "#/$defs/treatment"
+            },
+            "optional": {
+              "$ref": "#/$defs/treatment"
+            },
+            "project": {
+              "$ref": "#/$defs/treatment"
+            },
+            "test": {
+              "$ref": "#/$defs/treatment"
+            },
+            "unclear": {
+              "$ref": "#/$defs/treatment"
+            },
+            "vendored": {
+              "$ref": "#/$defs/treatment"
+            }
           },
-          "type": "array",
-          "uniqueItems": true
+          "required": [
+            "project",
+            "vendored",
+            "build",
+            "test",
+            "docs",
+            "example",
+            "optional",
+            "assets",
+            "unclear"
+          ],
+          "type": "object"
         }
       },
       "required": [
@@ -158,7 +195,7 @@
         "exceptions",
         "and",
         "or",
-        "roles_counted"
+        "roles"
       ],
       "type": "object"
     },
@@ -236,20 +273,6 @@
       "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
       "pattern": "^[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
       "type": "string"
-    },
-    "role": {
-      "description": "The role of the code a file covers: the project's own code, vendored third-party code compiled or linked into it, code whose role is unclear, or one of the roles that follow ORT's path-exclude reasons, namely build (BUILD_TOOL_OF), test (TEST_OF and TEST_TOOL_OF), docs (DOCUMENTATION_OF), example (EXAMPLE_OF), optional (OPTIONAL_COMPONENT_OF), and assets (DATA_FILE_OF).",
-      "enum": [
-        "project",
-        "vendored",
-        "build",
-        "test",
-        "docs",
-        "example",
-        "optional",
-        "assets",
-        "unclear"
-      ]
     },
     "sha256": {
       "description": "A SHA-256 digest in lowercase hexadecimal.",
@@ -351,6 +374,13 @@
         "map"
       ],
       "type": "object"
+    },
+    "treatment": {
+      "enum": [
+        "count",
+        "ignore",
+        "undetermined"
+      ]
     }
   },
   "$id": "https://github.com/savantenvs/license-classification/schemas/ruleset.schema.json",

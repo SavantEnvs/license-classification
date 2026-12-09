@@ -886,7 +886,7 @@ name = "librt"
 version = "0.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mypy-extensions" },
+    { name = "mypy-extensions", marker = "python_full_version < '3.15' or platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ed/82/9b31a8cd0fe33fde43132f43d2dab766976afc0d3d0763ea6082c4385b22/librt-0.17.0.tar.gz", hash = "sha256:fd18d1f708f78577556a7d76505048b9e3ad6ff61b8d9c91616a5a3f1e6c770b", size = 240190, upload-time = "2026-11-19T14:10:49.327Z" }
 wheels = [
@@ -1007,6 +1007,7 @@ source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
     { name = "license-expression" },
+    { name = "pathspec" },
     { name = "platformdirs" },
 ]
 
@@ -1027,6 +1028,7 @@ dev = [
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "license-expression", specifier = ">=30.3" },
+    { name = "pathspec", specifier = ">=1.0" },
     { name = "platformdirs", specifier = ">=3.0" },
     { name = "scancode-toolkit", marker = "extra == 'scan'", specifier = "==33.0.0" },
 ]

@@ -1,4 +1,6 @@
 import hashlib
+import shutil
+import subprocess
 import tempfile
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -8,7 +10,9 @@ import pytest
 
 import license_classification
 from license_classification import evidence, scan, schema
+from tests import helpers
 
+REFERENCE = scan.ScanConfigs.load({})
 SNAPSHOT = evidence.Snapshot("https://example.org/tiny", "0" * 40, "1" * 40)
 UNKNOWN_REF = "LicenseRef-scancode-unknown-license-reference"
 CONTENTS = {
@@ -67,11 +71,13 @@ def _scancode(files: Sequence[Mapping[str, Any]], errors: Sequence[str] = ()) ->
         + [{"identifier": f"spdx-license-identifier-mit-{'a' * 40}", "is_synthetic": True, "is_license_tag": True}],
         "files": [{"path": "tiny", "type": "directory"}, *files],
     }
-    return scan.ToolOutput(evidence.Tool(scan.SCANCODE, "33.0.0"), output)
+    run = evidence.ToolRun(scan.SCANCODE, "33.0.0", evidence.ConfigRecord(REFERENCE.scancode))
+    return scan.ToolOutput(run, output)
 
 
 def _licensee(matches: Sequence[Mapping[str, Any]]) -> scan.ToolOutput:
-    return scan.ToolOutput(evidence.Tool(scan.LICENSEE, "10.1.0"), {"matched_files": list(matches)})
+    run = evidence.ToolRun(scan.LICENSEE, "10.1.0", evidence.ConfigRecord(REFERENCE.licensee))
+    return scan.ToolOutput(run, {"matched_files": list(matches)})
 
 
 def _write(root: Path, contents: Mapping[str, bytes]) -> None:
@@ -81,13 +87,16 @@ def _write(root: Path, contents: Mapping[str, bytes]) -> None:
 
 
 def _build(
-    scancode: scan.ToolOutput, licensee: scan.ToolOutput | None = None, source: Path | None = None
+    scancode: scan.ToolOutput,
+    licensee: scan.ToolOutput | None = None,
+    source: Path | None = None,
+    scan_configs: scan.ScanConfigs = REFERENCE,
 ) -> dict[str, Any]:
     if source is None:
         with tempfile.TemporaryDirectory() as scratch:
             _write(Path(scratch), CONTENTS)
-            return _build(scancode, licensee, Path(scratch))
-    result = scan.build_evidence(SNAPSHOT, scancode, licensee, (), scan.SourceTree(source))
+            return _build(scancode, licensee, Path(scratch), scan_configs)
+    result = scan.build_evidence(SNAPSHOT, scancode, licensee, (), scan.SourceTree(source), scan_configs)
     document = result.to_json()
     schema.check("license-evidence", document, "test")
     assert evidence.consistency_problems(document) == []
@@ -117,8 +126,15 @@ def test_a_detection_keeps_scancodes_spdx_expression_and_scores() -> None:
             "license_flags": ["is_license_text"],
         }
     ]
-    assert document["tools"] == [{"name": "scancode-toolkit", "version": "33.0.0"}]
-    assert document["producer"] == {"name": "license-classification", "version": license_classification.__version__}
+    assert document["tools"] == [
+        {"name": "scancode-toolkit", "version": "33.0.0", "config": helpers.record(helpers.reference_config("scancode"))}
+    ]
+    assert document["producer"] == {
+        "name": "license-classification",
+        "version": license_classification.__version__,
+        "config": helpers.record(helpers.reference_config("core")),
+    }
+    assert document["roles_file"] == helpers.record(helpers.reference_config("roles"))
 
 
 def test_a_dual_license_expression_is_kept_whole() -> None:
@@ -176,7 +192,7 @@ def test_a_match_to_a_rule_missing_from_the_references_fails_the_scan() -> None:
 
 
 def test_a_license_file_with_no_match_is_unknown_text_of_the_whole_file() -> None:
-    document = _build(_scancode([_file("COPYING", is_legal=True), _file("src/main.c")]))
+    document = _build(_scancode([_file("COPYING"), _file("src/main.c")]))
     assert _detections(document, "COPYING") == [{"kind": "unknown", "text_sha256": _sha(CONTENTS["COPYING"]), "scores": {}}]
     assert [f["path"] for f in document["files"]] == ["COPYING"]
     assert document["files"][0]["sha256"] == _sha(CONTENTS["COPYING"])
@@ -347,4 +363,75 @@ def test_an_expression_outside_published_names_fails_the_scan() -> None:
 
 def test_licensee_absent_from_path_does_not_run(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
     monkeypatch.setenv("PATH", str(tmp_path))
-    assert scan.run_licensee(tmp_path) is None
+    assert scan.run_licensee(tmp_path, REFERENCE.licensee) is None
+
+
+def test_scancodes_is_legal_flag_does_not_make_a_license_file() -> None:
+    document = _build(_scancode([_file("src/license.go", is_legal=True), _file("COPYING", is_legal=False)]))
+    assert [f["path"] for f in document["files"]] == ["COPYING"]
+
+
+def test_the_core_config_decides_which_files_are_license_files() -> None:
+    french = {"schema_version": 1, "license_files": ["licence", "droits[-_.]d[-_.]auteur*", "!*.py"]}
+    configured = scan.ScanConfigs(french, REFERENCE.roles, REFERENCE.scancode, REFERENCE.licensee)
+    contents = {"DROITS-D-AUTEUR.txt": b"Tous droits reserves.\n", "droits_d_auteur.py": b"x = 1\n", "LICENSE": MIT}
+    with tempfile.TemporaryDirectory() as scratch:
+        _write(Path(scratch), contents)
+        files = [_file(p) for p in contents]
+        document = _build(_scancode(files), source=Path(scratch), scan_configs=configured)
+    assert [f["path"] for f in document["files"]] == ["DROITS-D-AUTEUR.txt"]
+    assert _detections(document, "DROITS-D-AUTEUR.txt")[0]["text_sha256"] == _sha(contents["DROITS-D-AUTEUR.txt"])
+    assert document["producer"]["config"] == helpers.record(french)
+
+
+def test_the_roles_file_assigns_the_roles_and_is_recorded() -> None:
+    roles_file = {
+        "schema_version": 1,
+        "name": "small",
+        "version": "1.0.0",
+        "rules": [{"pattern": "vendor/", "role": "vendored", "reason": "a directory of third-party code"}],
+    }
+    configured = scan.ScanConfigs(REFERENCE.core, roles_file, REFERENCE.scancode, REFERENCE.licensee)
+    contents = {"LICENSE": MIT, "Vendor/zlib/LICENSE": BSD}
+    with tempfile.TemporaryDirectory() as scratch:
+        _write(Path(scratch), contents)
+        document = _build(_scancode([_file(p) for p in contents]), source=Path(scratch), scan_configs=configured)
+    roles = {f["path"]: (f["role"], f["role_reason"]) for f in document["files"]}
+    assert roles == {
+        "LICENSE": ("project", "at the root of the tree"),
+        "Vendor/zlib/LICENSE": ("vendored", "under Vendor/, which matches 'vendor/': a directory of third-party code"),
+    }
+    assert document["roles_file"] == helpers.record(roles_file)
+
+
+def test_the_scanner_configs_set_the_options_the_tools_run_with(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    commands: list[list[str]] = []
+
+    class Completed:
+        returncode = 0
+        stdout = b'{"matched_files": []}'
+        stderr = b""
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        commands.append(command)
+        if "scancode.cli" in command:
+            Path(command[command.index("--json") + 1]).write_text('{"files": []}')
+        if command[-1] == "version":
+            completed = Completed()
+            completed.stdout = "10.1.0\n"  # type: ignore[assignment]
+            return completed
+        return Completed()
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(scan, "scancode_version", lambda: "33.0.0")
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/licensee")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    scancode = scan.run_scancode(tmp_path, 1, {"schema_version": 1, "license_score": 42, "timeout": 7})
+    licensee = scan.run_licensee(tmp_path, {"schema_version": 1, "confidence": 85})
+    scancode_command = commands[0]
+    assert scancode_command[scancode_command.index("--license-score") + 1] == "42"
+    assert scancode_command[scancode_command.index("--timeout") + 1] == "7"
+    assert commands[-1][commands[-1].index("--confidence") + 1] == "85"
+    assert scancode.run.config.content["license_score"] == 42
+    assert licensee is not None and licensee.run.config.content["confidence"] == 85

@@ -11,6 +11,7 @@ from license_classification import canonical, cli, review, schema, sourcedata
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
 from license_classification.determine import determine
+from tests import helpers
 from tests.test_determine import ENTRIES, TEXT, FakeIndex, evidence, reading, ruleset
 
 LICENSEE = {"name": "licensee", "version": "10.1.0"}
@@ -19,8 +20,8 @@ SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
 
 def _with_licensee(document: dict[str, Any], path: str, detections: list[dict[str, Any]]) -> dict[str, Any]:
     document["findings"].append({"path": path, "tool": LICENSEE, "detections": detections})
-    if LICENSEE not in document["tools"]:
-        document["tools"].append(LICENSEE)
+    if all(t["name"] != LICENSEE["name"] for t in document["tools"]):
+        document["tools"].append(helpers.tool_run(LICENSEE, helpers.LICENSEE_CONFIG))
     return document
 
 
@@ -311,9 +312,11 @@ def test_a_reading_of_the_same_date_may_supersede() -> None:
 
 def test_a_reading_keeps_the_producer_of_the_evidence() -> None:
     document = sample()
-    document["producer"] = {"name": "license-classification", "version": "0.0.1"}
+    document["producer"] = {**helpers.producer(), "version": "0.0.1"}
     added = review.add_reading(ev.Evidence.from_json(document), reading("r1", "note", "2026-12-01", ["LICENSE"]), "r.json")
-    assert added.producer == ev.Tool("license-classification", "0.0.1")
+    assert added.producer.tool == ev.Tool("license-classification", "0.0.1")
+    assert added.producer.config.content == helpers.CORE
+    assert added.roles_file.content == helpers.ROLES
 
 
 def test_cli_adds_a_reading_to_another_file_or_from_standard_input(
@@ -364,17 +367,19 @@ def test_cli_lists_as_text_and_as_canonical_json(
 ) -> None:
     path = tmp_path / "evidence.json"
     canonical.write(path, sample())
+    monkeypatch.setattr(sourcedata, "open_index", _opener({}))
     assert cli.main(["review", str(path), "--json"]) == cli.EXIT_OK
     out = capsys.readouterr().out.encode()
     assert canonical.is_canonical(out)
-    assert canonical.loads(out)["evidence"]["sha256"] == ev.read(path).sha256()
+    listing = canonical.loads(out)
+    assert listing["evidence"]["sha256"] == ev.read(path).sha256()
+    assert listing["determination"]["ruleset"]["name"] == "reference"
 
     assert cli.main(["review", str(path)]) == cli.EXIT_OK
     text = capsys.readouterr().out
     assert "Paths whose role the scan left unclear: 1\n  third_party/x/LICENSE: from its location\n" in text
-    assert "Open items" not in text
+    assert "Open items under the ruleset reference 1.0.0 that a reading can settle:" in text
 
-    monkeypatch.setattr(sourcedata, "open_index", _opener({}))
     ruleset_path = tmp_path / "ruleset.json"
     canonical.write(ruleset_path, ruleset())
     assert cli.main(["review", str(path), "--ruleset", str(ruleset_path), "--json"]) == cli.EXIT_OK

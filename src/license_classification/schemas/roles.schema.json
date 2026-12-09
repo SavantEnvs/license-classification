@@ -1,0 +1,103 @@
+{
+  "$defs": {
+    "reason": {
+      "description": "Why the files that the rule matches have its role.",
+      "minLength": 1,
+      "type": "string"
+    },
+    "role": {
+      "description": "The role of the code a file covers: the project's own code, vendored third-party code compiled or linked into it, code whose role is unclear, or one of the roles that follow ORT's path-exclude reasons, namely build (BUILD_TOOL_OF), test (TEST_OF and TEST_TOOL_OF), docs (DOCUMENTATION_OF), example (EXAMPLE_OF), optional (OPTIONAL_COMPONENT_OF), and assets (DATA_FILE_OF).",
+      "enum": [
+        "project",
+        "vendored",
+        "build",
+        "test",
+        "docs",
+        "example",
+        "optional",
+        "assets",
+        "unclear"
+      ]
+    }
+  },
+  "$id": "https://github.com/savantenvs/license-classification/schemas/roles.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The rules that give each file of a tree its role from its path; the last rule that matches a file gives its role, and a file that no rule matches is project.",
+  "properties": {
+    "name": {
+      "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
+      "type": "string"
+    },
+    "rules": {
+      "items": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "description": "Files that the pattern matches, by their own path or by a directory on it.",
+            "properties": {
+              "pattern": {
+                "description": "A pattern in the format of a .gitignore file, in lowercase, matched without regard to case.",
+                "minLength": 1,
+                "type": "string"
+              },
+              "reason": {
+                "$ref": "#/$defs/reason"
+              },
+              "role": {
+                "$ref": "#/$defs/role"
+              }
+            },
+            "required": [
+              "pattern",
+              "role",
+              "reason"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": false,
+            "description": "Files under a git submodule that .gitmodules declares, or under a directory to which a license file belongs.",
+            "properties": {
+              "kind": {
+                "enum": [
+                  "submodule",
+                  "license-file"
+                ]
+              },
+              "reason": {
+                "$ref": "#/$defs/reason"
+              },
+              "role": {
+                "$ref": "#/$defs/role"
+              }
+            },
+            "required": [
+              "kind",
+              "role",
+              "reason"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "version": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "version",
+    "rules"
+  ],
+  "title": "Roles file",
+  "type": "object"
+}

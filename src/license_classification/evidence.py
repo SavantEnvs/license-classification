@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeAlias, get_args
 
-from license_classification import canonical, schema, spdx
+from license_classification import canonical, patterns, schema, spdx
 
 SCHEMA_VERSION = 1
 
@@ -45,7 +45,7 @@ class Snapshot:
 
 @dataclass(frozen=True)
 class Tool:
-    """A program and its version: a scanning tool, or the program that produced the evidence."""
+    """A program by name and version, as findings and file errors name it."""
 
     name: str
     version: str
@@ -58,6 +58,50 @@ class Tool:
     def from_json(cls, data: Mapping[str, Any]) -> "Tool":
         """Build from a schema-valid JSON form."""
         return cls(name=data["name"], version=data["version"])
+
+
+@dataclass(frozen=True)
+class ConfigRecord:
+    """A configuration file by its content: the JSON value read from it."""
+
+    content: Mapping[str, Any]
+
+    @property
+    def sha256(self) -> str:
+        """Return the SHA-256 digest of the content in canonical form."""
+        return canonical.sha256(self.content)
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"sha256": self.sha256, "content": self.content}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "ConfigRecord":
+        """Build from a schema-valid JSON form."""
+        return cls(content=data["content"])
+
+
+@dataclass(frozen=True)
+class ToolRun:
+    """A program that ran over the snapshot, with its version and the configuration it ran with."""
+
+    name: str
+    version: str
+    config: ConfigRecord
+
+    @property
+    def tool(self) -> Tool:
+        """Return the program by name and version, as findings and file errors name it."""
+        return Tool(self.name, self.version)
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"name": self.name, "version": self.version, "config": self.config.to_json()}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "ToolRun":
+        """Build from a schema-valid JSON form."""
+        return cls(name=data["name"], version=data["version"], config=ConfigRecord.from_json(data["config"]))
 
 
 @dataclass(frozen=True)
@@ -301,8 +345,9 @@ class Evidence:
     """The license evidence of one snapshot."""
 
     snapshot: Snapshot
-    producer: Tool
-    tools: tuple[Tool, ...]
+    producer: ToolRun
+    tools: tuple[ToolRun, ...]
+    roles_file: ConfigRecord
     files: tuple[File, ...]
     findings: tuple[Finding, ...]
     readings: tuple[Reading, ...]
@@ -314,6 +359,7 @@ class Evidence:
             "snapshot": self.snapshot.to_json(),
             "producer": self.producer.to_json(),
             "tools": [t.to_json() for t in sorted(self.tools, key=lambda t: t.name)],
+            "roles_file": self.roles_file.to_json(),
             "files": [f.to_json() for f in sorted(self.files, key=lambda f: f.path)],
             "findings": [f.to_json() for f in sorted(self.findings, key=lambda f: (f.path, f.tool.name))],
             "readings": [r.to_json() for r in self.readings],
@@ -324,8 +370,9 @@ class Evidence:
         """Build from a schema-valid JSON form."""
         return cls(
             snapshot=Snapshot.from_json(data["snapshot"]),
-            producer=Tool.from_json(data["producer"]),
-            tools=tuple(Tool.from_json(t) for t in data["tools"]),
+            producer=ToolRun.from_json(data["producer"]),
+            tools=tuple(ToolRun.from_json(t) for t in data["tools"]),
+            roles_file=ConfigRecord.from_json(data["roles_file"]),
             files=tuple(File.from_json(f) for f in data["files"]),
             findings=tuple(Finding.from_json(f) for f in data["findings"]),
             readings=tuple(reading_from_json(r) for r in data["readings"]),
@@ -378,6 +425,7 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
                 found.append(f"/findings/{index}/detections/{position}: license_flags are not in ScanCode's order")
             if detection["kind"] == "license":
                 found.extend(_expression_problems(f"/findings/{index}/detections/{position}", detection["expression"]))
+    found.extend(_record_problems(data))
     earlier: dict[str, str] = {}
     for index, reading in enumerate(data["readings"]):
         where = f"/readings/{index}"
@@ -391,6 +439,21 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
         if reading["kind"] == "declared":
             found.extend(_expression_problems(where, reading["expression"]))
         earlier[reading["id"]] = reading["date"]
+    return found
+
+
+def _record_problems(data: Mapping[str, Any]) -> list[str]:
+    """Return the problems of the config records: a digest that is not that of the content, and an invalid core config
+    or roles file."""
+    records = [("/producer/config", data["producer"]["config"]), ("/roles_file", data["roles_file"])]
+    records.extend((f"/tools/{i}/config", tool["config"]) for i, tool in enumerate(data["tools"]))
+    found: list[str] = []
+    for where, record in records:
+        digest = canonical.sha256(record["content"])
+        if record["sha256"] != digest:
+            found.append(f"{where}/sha256: is not the digest of the content, which is {digest}")
+    found.extend(f"/producer/config/content{p}" for p in patterns.core_problems(data["producer"]["config"]["content"]))
+    found.extend(f"/roles_file/content{p}" for p in patterns.roles_problems(data["roles_file"]["content"]))
     return found
 
 

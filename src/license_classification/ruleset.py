@@ -7,14 +7,12 @@ from pathlib import Path
 from typing import Any, Literal, TypeAlias
 
 from license_classification import canonical, schema, spdx
-from license_classification.evidence import Role
+from license_classification.evidence import ROLES, Role
 
 SCHEMA_VERSION = 1
 AUTHORITIES = "authorities"
 DEFAULTS = "defaults"
 WILDCARD = "*"
-REFERENCE = Path(__file__).parent / "rulesets" / "reference.json"
-"""The reference ruleset, which ships with the package as an example and a starting point."""
 
 Walk = Literal["pair", "base"]
 SourceFormat = Literal[
@@ -27,6 +25,7 @@ SourceFormat = Literal[
     "scancode-licensedb",
 ]
 Combining = Literal["most-restrictive", "least-restrictive"]
+Treatment = Literal["count", "ignore", "undetermined"]
 
 
 @dataclass(frozen=True)
@@ -152,7 +151,7 @@ class Combination:
     exception_reason: str
     and_: Combining
     or_: Combining
-    roles_counted: tuple[Role, ...]
+    roles: Mapping[Role, Treatment]
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
@@ -162,7 +161,7 @@ class Combination:
             "exceptions": {"walks": list(self.exception_walks), "reason": self.exception_reason},
             "and": self.and_,
             "or": self.or_,
-            "roles_counted": list(self.roles_counted),
+            "roles": {role: self.roles[role] for role in ROLES},
         }
 
     @classmethod
@@ -177,7 +176,7 @@ class Combination:
             exception_reason=data["exceptions"]["reason"],
             and_=data["and"],
             or_=data["or"],
-            roles_counted=tuple(data["roles_counted"]),
+            roles={role: data["roles"][role] for role in ROLES},
         )
 
     def walks(self, license_id: str) -> tuple[tuple[Walk | None, str], ...]:

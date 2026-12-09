@@ -1,40 +1,56 @@
-"""The role of each file of a snapshot, inferred from its location by one ordered table of rules.
+"""The role of each file of a tree, assigned from its path by the ordered rules of a roles file."""
 
-A file takes the role of the outermost directory of its path that a rule matches; where rules match the same
-directory, the earlier rule in the table wins. A directory that no rule matches but that holds its own license file
-makes the code under it unclear. A file under no matched directory takes the role of the first file rule its name
-matches, and otherwise the project role.
-"""
-
-import fnmatch
 import posixpath
-import re
-from collections.abc import Collection, Iterable, Mapping
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
-from typing import Literal
+from typing import Any, Literal, TypeAlias
 
+from license_classification import patterns
 from license_classification.evidence import Role
+from license_classification.licensefiles import LicenseFiles
 
-Scope = Literal["anywhere", "root"]
+RuleKind = Literal["submodule", "license-file"]
 
 
 @dataclass(frozen=True)
-class DirectoryRule:
-    """Directories whose name matches one of the patterns hold code of the given role."""
+class PatternRule:
+    """Files that a pattern matches, by their own path or by a directory on it, have the given role."""
 
+    pattern: str
     role: Role
-    patterns: tuple[str, ...]
-    scope: Scope
     reason: str
 
 
 @dataclass(frozen=True)
-class FileRule:
-    """Files whose name matches one of the patterns have the given role."""
+class KindRule:
+    """Files under a git submodule, or under a directory to which a license file belongs, have the given role."""
 
+    kind: RuleKind
     role: Role
-    patterns: tuple[str, ...]
     reason: str
+
+
+Rule: TypeAlias = PatternRule | KindRule
+
+
+@dataclass(frozen=True)
+class RolesFile:
+    """A named, versioned, ordered list of rules, of which the last that matches a file gives its role."""
+
+    name: str
+    version: str
+    rules: tuple[Rule, ...]
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "RolesFile":
+        """Build from a schema-valid JSON form."""
+        rules: list[Rule] = []
+        for rule in data["rules"]:
+            if "pattern" in rule:
+                rules.append(PatternRule(rule["pattern"], rule["role"], rule["reason"]))
+            else:
+                rules.append(KindRule(rule["kind"], rule["role"], rule["reason"]))
+        return cls(name=data["name"], version=data["version"], rules=tuple(rules))
 
 
 @dataclass(frozen=True)
@@ -45,224 +61,62 @@ class Assignment:
     reason: str
 
 
-# Patterns are fnmatch patterns over one lowercase path segment. A pattern that is ambiguous deeper in a tree, such
-# as scripts/ or ci/, applies only at the root, so that code shipped from a nested directory of that name keeps the
-# project role.
-DIRECTORY_RULES: tuple[DirectoryRule, ...] = (
-    DirectoryRule(
-        "vendored",
-        (
-            "third_party",
-            "third-party",
-            "thirdparty",
-            "3rdparty",
-            "3rd_party",
-            "3rd-party",
-            "vendor",
-            "vendored",
-            "external",
-            "externals",
-            "extern",
-            "deps",
-            "bundled",
-            "node_modules",
-        ),
-        "anywhere",
-        "a directory of third-party code",
-    ),
-    DirectoryRule(
-        "test",
-        (
-            "test",
-            "tests",
-            "testdata",
-            "test_data",
-            "test-data",
-            "testing",
-            "__tests__",
-            "corpus",
-            "corpora",
-            "*_corpus",
-            "*-corpus",
-        ),
-        "anywhere",
-        "a directory of tests, test data, or fuzzing corpora",
-    ),
-    DirectoryRule("docs", ("doc", "docs", "documentation", "man"), "anywhere", "a directory of documentation"),
-    DirectoryRule("example", ("example", "examples", "sample", "samples"), "anywhere", "a directory of examples"),
-    DirectoryRule("build", ("cmake", "m4", "build-aux"), "anywhere", "a directory of build-system modules"),
-    DirectoryRule(
-        "build",
-        ("scripts", "ci", ".ci", ".github", ".circleci", ".gitlab", ".buildkite", ".azure-pipelines"),
-        "root",
-        "a top-level directory of build, release, or continuous-integration tooling",
-    ),
-    DirectoryRule("assets", ("assets", "fonts", "font"), "anywhere", "a directory of fonts or other data files"),
-    DirectoryRule(
-        "unclear",
-        ("contrib",),
-        "anywhere",
-        "a directory of contributed code, which a project may ship, bundle from elsewhere, or not build at all",
-    ),
-)
+class _Tree:
+    """The facts about a tree that the rules of a roles file ask about, computed once per tree."""
 
-FILE_RULES: tuple[FileRule, ...] = (
-    FileRule(
-        "build",
-        (
-            "configure",
-            "config.guess",
-            "config.sub",
-            "ltmain.sh",
-            "install-sh",
-            "depcomp",
-            "missing",
-            "compile",
-            "ar-lib",
-            "test-driver",
-            "mkinstalldirs",
-            "ylwrap",
-            "py-compile",
-            "aclocal.m4",
-            "*.m4",
-        ),
-        "a build script that Autotools generates or installs",
-    ),
-    FileRule(
-        "build",
-        (
-            "makefile",
-            "makefile.*",
-            "gnumakefile",
-            "*.mk",
-            "configure.ac",
-            "configure.in",
-            "cmakelists.txt",
-            "meson.build",
-            "meson_options.txt",
-        ),
-        "a build-system file",
-    ),
-    FileRule("build", ("*.cmake",), "a CMake module"),
-    FileRule("build", ("gradlew", "gradlew.bat", "mvnw", "mvnw.cmd"), "a build-tool wrapper script"),
-    FileRule(
-        "assets",
-        (
-            "*.ttf",
-            "*.otf",
-            "*.woff",
-            "*.woff2",
-            "*.eot",
-            "*.png",
-            "*.jpg",
-            "*.jpeg",
-            "*.gif",
-            "*.bmp",
-            "*.ico",
-            "*.svg",
-            "*.webp",
-            "*.tif",
-            "*.tiff",
-            "*.wav",
-            "*.mp3",
-            "*.ogg",
-            "*.flac",
-        ),
-        "a font, image, or sound file",
-    ),
-)
+    def __init__(self, paths: Collection[str], submodules: Collection[str], license_files: LicenseFiles) -> None:
+        self.submodules = frozenset(s.strip("/") for s in submodules)
+        self.owned: dict[str, str] = {}
+        for path in sorted(paths):
+            if license_files.is_license_file(path):
+                owner = license_files.owner(path)
+                if owner:
+                    self.owned.setdefault(owner, path)
+        self._matched: dict[tuple[str, str], bool] = {}
 
-SUBMODULE_REASON = "a git submodule declared in .gitmodules"
-NESTED_LICENSE_REASON = (
-    "has its own license file {license!r}: a nested license file inside project code suggests a bundled copy, "
-    "but the location does not decide it"
-)
-
-_LICENSE_NAME = re.compile(
-    r"(?:[a-z0-9.+]+[-_.])?(?:un)?(?:licen[cs]e|licen[cs]es|licensing|copying|copyright|copyrights|notice|patents)"
-    r"(?:[-_.][a-z0-9.+_-]+)?"
-)
-_LICENSE_DIRECTORIES = frozenset({"licenses", "licences", "license", "licence"})
-_CODE_EXTENSIONS = frozenset(
-    {"c", "h", "cc", "cpp", "cxx", "hpp", "hh", "py", "go", "rs", "js", "ts", "java", "rb", "php", "cs", "m", "mm"}
-    | {"swift", "kt", "scala", "sh", "pl", "pm", "lua", "json", "yml", "yaml", "toml", "xml", "o", "a", "so"}
-)
+    def directory_matches(self, pattern: str, directory: str) -> bool:
+        """Return whether a pattern matches a directory itself."""
+        key = (pattern, directory)
+        if key not in self._matched:
+            self._matched[key] = patterns.matches_itself(pattern, directory, True)
+        return self._matched[key]
 
 
-def is_license_file(path: str) -> bool:
-    """Return whether a path names a license, copying, copyright, notice, or patents file."""
-    directory, name = posixpath.split(path.lower())
-    if "." in name and name.rsplit(".", 1)[-1] in _CODE_EXTENSIONS:
-        return False
-    return posixpath.basename(directory) in _LICENSE_DIRECTORIES or _LICENSE_NAME.fullmatch(name) is not None
-
-
-def _license_owner(path: str) -> str:
-    """Return the directory a license file covers: its own, or the parent of a directory of license texts."""
-    directory = posixpath.dirname(path)
-    if posixpath.basename(directory).lower() in _LICENSE_DIRECTORIES:
-        directory = posixpath.dirname(directory)
-    return directory
-
-
-def _matches(name: str, patterns: Iterable[str]) -> str | None:
-    lowered = name.lower()
-    for pattern in patterns:
-        if fnmatch.fnmatchcase(lowered, pattern):
-            return pattern
+def _reason(rule: Rule, path: str, tree: _Tree) -> str | None:
+    """Return the reason a rule gives a file its role, or None when the rule does not match the file."""
+    directories = patterns.directories(path)
+    if isinstance(rule, PatternRule):
+        for directory in directories:
+            if tree.directory_matches(rule.pattern, directory):
+                return f"under {directory}/, which matches '{rule.pattern}': {rule.reason}"
+        if patterns.matches_itself(rule.pattern, path, False):
+            return f"named '{posixpath.basename(path)}', which matches '{rule.pattern}': {rule.reason}"
+        return None
+    if rule.kind == "submodule":
+        for directory in directories:
+            if directory in tree.submodules:
+                return f"under {directory}/, {rule.reason}"
+        return None
+    for directory in directories:
+        if directory in tree.owned:
+            return f"under {directory}/, which has its own license file '{tree.owned[directory]}': {rule.reason}"
     return None
 
 
-@dataclass(frozen=True)
-class _Candidate:
-    depth: int
-    rank: int
-    assignment: Assignment
-
-
-def _directory_candidates(
-    directories: tuple[str, ...], submodules: Collection[str], nested: Mapping[str, str]
-) -> Iterable[_Candidate]:
-    for depth in range(len(directories)):
-        prefix = "/".join(directories[: depth + 1])
-        if prefix in submodules:
-            yield _Candidate(depth, -1, Assignment("vendored", f"under {prefix}/, {SUBMODULE_REASON}"))
-        for rank, rule in enumerate(DIRECTORY_RULES):
-            if rule.scope == "root" and depth > 0:
-                continue
-            pattern = _matches(directories[depth], rule.patterns)
-            if pattern is not None:
-                reason = f"under {prefix}/, which matches {pattern!r}: {rule.reason}"
-                yield _Candidate(depth, rank, Assignment(rule.role, reason))
-        if prefix in nested:
-            reason = f"under {prefix}/, which " + NESTED_LICENSE_REASON.format(license=nested[prefix])
-            yield _Candidate(depth, len(DIRECTORY_RULES), Assignment("unclear", reason))
-
-
-def assign(paths: Collection[str], submodules: Collection[str] = ()) -> dict[str, Assignment]:
-    """Return the role of every file of a snapshot, given all its file paths and its submodule paths."""
-    nested: dict[str, str] = {}
-    for path in sorted(paths):
-        if is_license_file(path):
-            owner = _license_owner(path)
-            if owner:
-                nested.setdefault(owner, path)
+def assign(
+    paths: Collection[str], submodules: Collection[str], roles_file: RolesFile, license_files: LicenseFiles
+) -> dict[str, Assignment]:
+    """Return the role of every file of a tree, given the paths of all its regular files and its submodules."""
+    tree = _Tree(paths, submodules, license_files)
     result: dict[str, Assignment] = {}
     for path in paths:
-        *directories, name = path.split("/")
-        candidates = list(_directory_candidates(tuple(directories), submodules, nested))
-        if candidates:
-            result[path] = min(candidates, key=lambda c: (c.depth, c.rank)).assignment
-            continue
-        result[path] = _file_assignment(name, at_root=not directories)
+        for rule in reversed(roles_file.rules):
+            reason = _reason(rule, path, tree)
+            if reason is not None:
+                result[path] = Assignment(rule.role, reason)
+                break
+        else:
+            at_root = "/" not in path
+            reason = "at the root of the tree" if at_root else "under no directory whose location gives it another role"
+            result[path] = Assignment("project", reason)
     return result
-
-
-def _file_assignment(name: str, at_root: bool) -> Assignment:
-    for rule in FILE_RULES:
-        pattern = _matches(name, rule.patterns)
-        if pattern is not None:
-            return Assignment(rule.role, f"named {name!r}, which matches {pattern!r}: {rule.reason}")
-    if at_root:
-        return Assignment("project", "at the root of the tree")
-    return Assignment("project", "under no directory whose location gives it another role")

@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from license_classification import canonical, cli, sourcedata, sourceformats
+from license_classification import canonical, cli, configs, sourcedata, sourceformats
 from license_classification import ruleset as rs
 from license_classification.validate import validate_ruleset
 from tests import helpers
@@ -270,7 +270,7 @@ def test_fetch_replaces_a_corrupted_cached_file(tmp_path: Path, server: _Server)
     ruleset, _ = _fixture_ruleset(server.url)
     [osadl] = [f for f in sourcedata.fetch(ruleset, tmp_path) if f.source == "osadl"]
     osadl.path.write_bytes(b"corrupted")
-    with pytest.raises(sourcedata.SourceDataUnavailable, match="does not match"):
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="no copy of .* with its pinned SHA-256"):
         sourcedata.open_index(ruleset, tmp_path)
     outcomes = {f.url: f.outcome for f in sourcedata.fetch(ruleset, tmp_path)}
     assert outcomes[osadl.url] == "downloaded"
@@ -322,7 +322,7 @@ def test_an_unreadable_cached_file_is_unavailable_data(
         document = ruleset.to_json()
         document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
         canonical.write(path, document)
-        assert cli.main(["--cache-dir", str(cache), "validate", str(path)]) == cli.EXIT_UNAVAILABLE
+        assert cli.main(["--cache-dir", str(cache), "validate", "--ruleset", str(path)]) == cli.EXIT_UNAVAILABLE
         assert "cannot be read" in capsys.readouterr().err
     finally:
         unreadable.chmod(0o644)
@@ -384,7 +384,7 @@ def test_a_value_that_is_not_a_string_makes_the_data_unavailable(
     document = ruleset.to_json()
     document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
     canonical.write(path, document)
-    assert cli.main(["--cache-dir", str(cache), "validate", str(path)]) == cli.EXIT_UNAVAILABLE
+    assert cli.main(["--cache-dir", str(cache), "validate", "--ruleset", str(path)]) == cli.EXIT_UNAVAILABLE
     assert "not a string" in capsys.readouterr().err
 
 
@@ -534,12 +534,13 @@ def test_scancode_skips_null_and_empty_names() -> None:
     }
 
 
-def test_cache_root_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_cache_precedence(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv(sourcedata.CACHE_ENV, str(tmp_path / "from-env"))
-    assert sourcedata.cache_root(tmp_path / "given") == tmp_path / "given"
-    assert sourcedata.cache_root() == tmp_path / "from-env"
-    monkeypatch.delenv(sourcedata.CACHE_ENV)
-    assert sourcedata.cache_root().name == "sources"
+    assert sourcedata.cache(tmp_path / "given") == sourcedata.Root(tmp_path / "given", "option")
+    assert sourcedata.cache() == sourcedata.Root(tmp_path / "from-env", "environment")
+    monkeypatch.setenv(sourcedata.CACHE_ENV, "")
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "xdg-cache"))
+    assert sourcedata.cache() == sourcedata.Root(tmp_path / "xdg-cache" / "license-classification" / "sources", "cache")
 
 
 def test_cache_keeps_versions_apart(tmp_path: Path) -> None:
@@ -563,35 +564,35 @@ def test_cli_fetch_and_validate_use_the_cache_dir(
     cache = tmp_path / "cache"
     ruleset = _prefetched(cache)
     path = _write_ruleset(tmp_path / "ruleset.json", ruleset)
-    assert cli.main(["--cache-dir", str(cache), "fetch", str(path)]) == cli.EXIT_OK
+    assert cli.main(["--cache-dir", str(cache), "fetch", "--ruleset", str(path)]) == cli.EXIT_OK
     assert "osadl: cached" in capsys.readouterr().out
 
     document = ruleset.to_json()
     document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
     canonical.write(path, document)
-    assert cli.main(["--cache-dir", str(cache), "validate", str(path)]) == cli.EXIT_OK
+    assert cli.main(["--cache-dir", str(cache), "validate", "--ruleset", str(path)]) == cli.EXIT_OK
 
     empty = tmp_path / "empty"
-    assert cli.main(["--cache-dir", str(empty), "validate", str(path)]) == cli.EXIT_UNAVAILABLE
+    assert cli.main(["--cache-dir", str(empty), "validate", "--ruleset", str(path)]) == cli.EXIT_UNAVAILABLE
     assert "license-classification fetch" in capsys.readouterr().err
 
 
 def test_cli_fetch_of_an_invalid_ruleset_fails(tmp_path: Path) -> None:
     path = tmp_path / "ruleset.json"
     canonical.write(path, {**helpers.ruleset(), "name": "Not A Name"})
-    assert cli.main(["--cache-dir", str(tmp_path), "fetch", str(path)]) == cli.EXIT_INVALID
+    assert cli.main(["--cache-dir", str(tmp_path), "fetch", "--ruleset", str(path)]) == cli.EXIT_INVALID
 
 
 def test_a_ruleset_argument_is_a_path_and_never_a_name(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.chdir(tmp_path)
-    assert cli.main(["validate", "reference"]) == cli.EXIT_INVALID
-    assert "reference: cannot be read" in capsys.readouterr().err
+    assert cli.main(["validate", "--ruleset", "reference"]) == cli.EXIT_INVALID
+    assert f"{tmp_path / 'reference'}: the ruleset config given with --ruleset does not exist" in capsys.readouterr().err
 
 
 def test_reference_ruleset_is_valid_and_canonical() -> None:
-    path = rs.REFERENCE
+    path = configs.reference("ruleset")
     assert canonical.is_canonical(path.read_bytes())
     reference = rs.read(path)
     assert (reference.name, reference.version, reference.defaults) == ("reference", "1.0.0", ())
@@ -607,7 +608,7 @@ def test_reference_ruleset_is_valid_and_canonical() -> None:
     reason="downloads the reference ruleset's data; set LICENSE_CLASSIFICATION_NETWORK_TESTS=1",
 )
 def test_reference_ruleset_data_downloads_and_answers(tmp_path: Path) -> None:
-    path = rs.REFERENCE
+    path = configs.reference("ruleset")
     reference = rs.read(path)
     sourcedata.fetch(reference, tmp_path)
     index = sourcedata.open_index(reference, tmp_path)

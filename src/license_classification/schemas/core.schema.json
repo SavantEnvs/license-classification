@@ -1,0 +1,27 @@
+{
+  "$id": "https://github.com/savantenvs/license-classification/schemas/core.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The configuration of license-classification's own core: which files of a tree are license files.",
+  "properties": {
+    "license_files": {
+      "description": "Patterns and negated patterns, read in order as the lines of a .gitignore file at the root of the tree: a path that the list would ignore is a license file, and a directory it would ignore is a license directory.",
+      "items": {
+        "description": "A pattern in the format of a .gitignore file, in lowercase, matched without regard to case.",
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "license_files"
+  ],
+  "title": "Core config",
+  "type": "object"
+}

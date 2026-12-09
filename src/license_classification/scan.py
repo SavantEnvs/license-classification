@@ -14,21 +14,13 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from license_classification import __version__, canonical, evidence, roles, schema, spdx, tree
+from license_classification import __version__, canonical, configs, evidence, licensefiles, roles, schema, spdx, tree
 
 SCANCODE = "scancode-toolkit"
 LICENSEE = "licensee"
-PRODUCER = evidence.Tool("license-classification", __version__)
-SCANCODE_OPTIONS = (
-    "--license",
-    "--classify",
-    "--license-clarity-score",
-    "--license-references",
-    "--summary",
-    "--timeout",
-    "600",
-)
-LICENSEE_OPTIONS = ("detect", "--json", "--filesystem", "--confidence", "70")
+PRODUCER = "license-classification"
+SCANCODE_OPTIONS = ("--license", "--classify", "--license-clarity-score", "--license-references", "--summary")
+LICENSEE_OPTIONS = ("detect", "--json", "--filesystem")
 LICENSES_DIRECTORY = "LICENSES"
 
 _EXPRESSION = re.compile(schema.schema("license-evidence")["$defs"]["expression"]["pattern"])
@@ -80,11 +72,32 @@ class SourceTree:
 
 
 @dataclass(frozen=True)
-class ToolOutput:
-    """The parsed JSON output of one scanning tool and the tool's identity."""
+class ScanConfigs:
+    """The configuration files of the components of a scan, each as the JSON value read from it."""
 
-    tool: evidence.Tool
+    core: Mapping[str, Any]
+    roles: Mapping[str, Any]
+    scancode: Mapping[str, Any]
+    licensee: Mapping[str, Any]
+
+    @classmethod
+    def load(cls, options: Mapping[configs.ScanConfigName, Path | None]) -> "ScanConfigs":
+        """Resolve and read every configuration file of a scan, raising configs.ConfigNotFound, OSError, or
+        schema.DocumentError."""
+        return cls(**{name: configs.load(name, options.get(name)) for name in configs.SCAN_CONFIG_NAMES})
+
+
+@dataclass(frozen=True)
+class ToolOutput:
+    """The parsed JSON output of one scanning tool, and the tool with the configuration it ran with."""
+
+    run: evidence.ToolRun
     output: Mapping[str, Any]
+
+    @property
+    def tool(self) -> evidence.Tool:
+        """Return the tool by name and version."""
+        return self.run.tool
 
 
 def scancode_version() -> str:
@@ -98,8 +111,9 @@ def scancode_version() -> str:
         ) from None
 
 
-def run_scancode(source: Path, processes: int) -> ToolOutput:
-    """Run ScanCode Toolkit over a source tree in a separate process and return its output."""
+def run_scancode(source: Path, processes: int, config: Mapping[str, Any]) -> ToolOutput:
+    """Run ScanCode Toolkit over a source tree in a separate process, with the options of its configuration, and
+    return its output."""
     version = scancode_version()
     with tempfile.TemporaryDirectory(prefix="license-classification-") as scratch:
         output = Path(scratch) / "scancode.json"
@@ -109,6 +123,10 @@ def run_scancode(source: Path, processes: int) -> ToolOutput:
             "-m",
             "scancode.cli",
             *SCANCODE_OPTIONS,
+            "--license-score",
+            str(config["license_score"]),
+            "--timeout",
+            str(config["timeout"]),
             "--processes",
             str(processes),
             "--json",
@@ -122,11 +140,12 @@ def run_scancode(source: Path, processes: int) -> ToolOutput:
     if not isinstance(output_data.get("files"), list):
         raise ScanError(f"ScanCode Toolkit failed with exit status {completed.returncode} and wrote no scan results")
     check_scancode_status(completed.returncode, output_data)
-    return ToolOutput(evidence.Tool(SCANCODE, version), output_data)
+    return ToolOutput(evidence.ToolRun(SCANCODE, version, evidence.ConfigRecord(config)), output_data)
 
 
-def run_licensee(source: Path) -> ToolOutput | None:
-    """Run licensee over a source tree and return its output, or None when licensee is not on PATH."""
+def run_licensee(source: Path, config: Mapping[str, Any]) -> ToolOutput | None:
+    """Run licensee over a source tree, with the options of its configuration, and return its output, or None when
+    licensee is not on PATH."""
     executable = shutil.which(LICENSEE)
     if executable is None:
         return None
@@ -134,14 +153,17 @@ def run_licensee(source: Path) -> ToolOutput | None:
     if version.returncode != 0 or not version.stdout.strip():
         raise ScanError(f"{executable} version failed: {version.stderr.strip()}")
     completed = subprocess.run(
-        [executable, *LICENSEE_OPTIONS, str(source.resolve())], capture_output=True, check=False
+        [executable, *LICENSEE_OPTIONS, "--confidence", str(config["confidence"]), str(source.resolve())],
+        capture_output=True,
+        check=False,
     )
     # licensee exits with status 1, and still prints its JSON report, when it finds no license.
     data = _loads(completed.stdout) if completed.returncode in (0, 1) else None
     if not isinstance(data, dict) or "matched_files" not in data:
         message = completed.stderr.decode("utf-8", "replace").strip() or f"exit status {completed.returncode}"
         raise ScanError(f"licensee failed: {message}")
-    return ToolOutput(evidence.Tool(LICENSEE, version.stdout.strip()), cast(dict[str, Any], data))
+    run = evidence.ToolRun(LICENSEE, version.stdout.strip(), evidence.ConfigRecord(config))
+    return ToolOutput(run, cast(dict[str, Any], data))
 
 
 def _loads(data: bytes) -> Any:
@@ -415,8 +437,10 @@ def build_evidence(
     licensee: ToolOutput | None,
     submodules: Sequence[str],
     source: SourceTree,
+    scan_configs: ScanConfigs,
 ) -> evidence.Evidence:
-    """Return the evidence of a snapshot from its tools' outputs, reading file contents from the source tree."""
+    """Return the evidence of a snapshot from its tools' outputs, reading file contents from the source tree and
+    deciding license files and roles by the scan's configuration."""
     files = scancode_files(scancode.output)
     errors = whole_scan_errors(scancode.output)
     if errors:
@@ -426,8 +450,9 @@ def build_evidence(
     rules = _rule_flags(scancode.output)
     detected: dict[tuple[str, str], list[evidence.Detection]] = {}
     relevant: set[str] = set(file_errors)
+    license_files = licensefiles.LicenseFiles(licensefiles.CoreConfig.from_json(scan_configs.core))
     for path, entry in files.items():
-        license_file = roles.is_license_file(path) or bool(entry.get("is_legal"))
+        license_file = license_files.is_license_file(path)
         if license_file:
             relevant.add(path)
         found = _scancode_detections(path, entry, unknown, rules, source, license_file)
@@ -438,12 +463,15 @@ def build_evidence(
         for path, reports in _licensee_reports(licensee.output["matched_files"], files, source).items():
             detected[(path, LICENSEE)] = _unique([d for r in reports for d in _licensee_detections(r, path)])
             relevant.add(path)
-    assignments = roles.assign(files.keys(), submodules)
-    tools = {SCANCODE: scancode.tool} | ({LICENSEE: licensee.tool} if licensee is not None else {})
+    roles_file = roles.RolesFile.from_json(scan_configs.roles)
+    assignments = roles.assign(files.keys(), submodules, roles_file, license_files)
+    runs = [scancode.run] + ([licensee.run] if licensee is not None else [])
+    tools = {run.name: run.tool for run in runs}
     return evidence.Evidence(
         snapshot=snapshot,
-        producer=PRODUCER,
-        tools=tuple(tools.values()),
+        producer=evidence.ToolRun(PRODUCER, __version__, evidence.ConfigRecord(scan_configs.core)),
+        tools=tuple(runs),
+        roles_file=evidence.ConfigRecord(scan_configs.roles),
         files=tuple(
             evidence.File(
                 path=path,
@@ -462,14 +490,18 @@ def build_evidence(
     )
 
 
-def scan(source: Path, commit: str, repository: str | None, processes: int | None = None) -> evidence.Evidence:
-    """Scan a source tree at a commit and return its license evidence, checked against the evidence schema."""
+def scan(
+    source: Path, commit: str, repository: str | None, scan_configs: ScanConfigs, processes: int | None = None
+) -> evidence.Evidence:
+    """Scan a source tree at a commit with the given configuration and return its license evidence, checked against
+    the evidence schema."""
     snapshot = tree.snapshot(source, commit, repository)
-    scancode = run_scancode(source, processes or os.cpu_count() or 1)
-    licensee = run_licensee(source)
+    scancode = run_scancode(source, processes or os.cpu_count() or 1, scan_configs.scancode)
+    licensee = run_licensee(source, scan_configs.licensee)
     if licensee is None:
         print("licensee is not on PATH, so only ScanCode Toolkit scanned the tree", file=sys.stderr)
-    result = build_evidence(snapshot, scancode, licensee, tree.submodules(source), SourceTree(source))
+    submodules = tree.submodules(source)
+    result = build_evidence(snapshot, scancode, licensee, submodules, SourceTree(source), scan_configs)
     document = result.to_json()
     problems = schema.problems("license-evidence", document) or evidence.consistency_problems(document)
     if problems:

@@ -1,4 +1,4 @@
-"""Access to the pinned data of a ruleset's sources, downloaded once into a cache kept by source version."""
+"""Access to the pinned data of a ruleset's sources, kept by source version in a cache and in data directories."""
 
 import hashlib
 import os
@@ -15,7 +15,7 @@ from typing import Literal, Protocol
 
 import platformdirs
 
-from license_classification import __version__, sourceformats
+from license_classification import __version__, configs, sourceformats
 from license_classification.ruleset import Ruleset, Source, SourceFile
 
 CACHE_ENV = "LICENSE_CLASSIFICATION_CACHE_DIR"
@@ -40,14 +40,36 @@ class SourceDataUnavailable(Exception):
     """The data of a ruleset's sources cannot be opened."""
 
 
-def cache_root(override: Path | None = None) -> Path:
-    """Return the cache directory: the override, else the directory named by the environment, else the user cache."""
+RootKind = Literal["option", "environment", "cache", "data"]
+
+
+@dataclass(frozen=True)
+class Root:
+    """A directory that holds the data files of sources, and how it was found."""
+
+    path: Path
+    kind: RootKind
+
+    def render(self) -> str:
+        """Return the line by which the config command shows the directory."""
+        return f"sources: {self.path} ({self.kind})"
+
+
+def cache(override: Path | None = None) -> Root:
+    """Return the cache: the override, else the directory named by the environment, else the user cache."""
     if override is not None:
-        return override
+        return Root(override, "option")
     configured = os.environ.get(CACHE_ENV)
     if configured:
-        return Path(configured)
-    return platformdirs.user_cache_path("license-classification") / "sources"
+        return Root(Path(configured), "environment")
+    return Root(platformdirs.user_cache_path(configs.APPLICATION) / "sources", "cache")
+
+
+def roots(override: Path | None = None) -> list[Root]:
+    """Return every directory that may hold source data, in the order searched: the cache, then the data
+    directories."""
+    data = [Root(directory / configs.APPLICATION / "sources", "data") for directory in configs.data_dirs()]
+    return [cache(override), *data]
 
 
 def _segment(text: str) -> str:
@@ -65,9 +87,10 @@ def _digest(data: bytes) -> str:
 
 
 def _read_verified(path: Path, file: SourceFile) -> bytes | None:
+    """Return the bytes of a copy of a data file when its digest is the pinned one, and None otherwise."""
     try:
         data = path.read_bytes()
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as error:
         raise SourceDataUnavailable(f"{path}: cannot be read: {error.strerror}") from None
@@ -120,16 +143,29 @@ class Fetched:
     outcome: FetchOutcome
 
 
+def _find(source: Source, file: SourceFile, searched: list[Root]) -> tuple[Path, bytes] | None:
+    """Return the first copy of a data file, in the order of the roots, whose digest is the pinned one."""
+    for root in searched:
+        path = cached_path(root.path, source, file)
+        data = _read_verified(path, file)
+        if data is not None:
+            return path, data
+    return None
+
+
 def fetch(ruleset: Ruleset, root: Path | None = None, download: Downloader = download) -> list[Fetched]:
-    """Download every data file of a ruleset's sources that the cache lacks, checking each against its digest."""
-    base = cache_root(root)
+    """Download into the cache every data file of a ruleset's sources that no root holds, checking each against its
+    digest."""
+    searched = roots(root)
+    base = searched[0].path
     result: list[Fetched] = []
     for name, source in sorted(ruleset.sources.items()):
         for file in source.files:
-            path = cached_path(base, source, file)
-            if _read_verified(path, file) is not None:
-                result.append(Fetched(name, file.url, path, "cached"))
+            found = _find(source, file, searched)
+            if found is not None:
+                result.append(Fetched(name, file.url, found[0], "cached"))
                 continue
+            path = cached_path(base, source, file)
             data = download(file.url)
             actual = _digest(data)
             if actual != file.sha256:
@@ -164,18 +200,17 @@ class PinnedIndex:
         return self._entries[source]
 
 
-def _source_data(name: str, source: Source, base: Path) -> tuple[sourceformats.Entries, frozenset[str]]:
+def _source_data(name: str, source: Source, searched: list[Root]) -> tuple[sourceformats.Entries, frozenset[str]]:
     contents: list[bytes] = []
     for file in source.files:
-        path = cached_path(base, source, file)
-        data = _read_verified(path, file)
-        if data is None:
-            state = "does not match its pinned SHA-256" if path.exists() else "is not in the source cache"
+        found = _find(source, file, searched)
+        if found is None:
+            places = ", ".join(str(root.path) for root in searched)
             raise SourceDataUnavailable(
-                f"source {name!r} version {source.version}: {file.url} {state} at {base}; "
-                "run 'license-classification fetch' with this ruleset to download it"
+                f"source {name!r} version {source.version}: no copy of {file.url} with its pinned SHA-256 is in "
+                f"{places}; run 'license-classification fetch' with this ruleset to download it"
             )
-        contents.append(data)
+        contents.append(found[1])
     try:
         entries = sourceformats.read(source.format, contents)
         exceptions = sourceformats.read_exceptions(source.format, contents)
@@ -191,8 +226,8 @@ def _source_data(name: str, source: Source, base: Path) -> tuple[sourceformats.E
 
 
 def open_index(ruleset: Ruleset, root: Path | None = None) -> PinnedIndex:
-    """Return an index over the cached data of a ruleset's sources, each checked against its pinned digest and its
-    declared vocabulary."""
-    base = cache_root(root)
-    data = {name: _source_data(name, source, base) for name, source in ruleset.sources.items()}
+    """Return an index over the local data of a ruleset's sources, each file found in the cache or a data directory
+    and checked against its pinned digest, and each source checked against its declared vocabulary."""
+    searched = roots(root)
+    data = {name: _source_data(name, source, searched) for name, source in ruleset.sources.items()}
     return PinnedIndex({n: d[0] for n, d in data.items()}, {n: d[1] for n, d in data.items()})

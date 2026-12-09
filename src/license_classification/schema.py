@@ -8,11 +8,20 @@ from pathlib import Path
 from typing import Any, Literal
 
 from jsonschema import Draft202012Validator, ValidationError
+from referencing import Registry, Resource
 
 from license_classification import canonical
 
-SchemaName = Literal["license-evidence", "ruleset", "determination"]
-SCHEMA_NAMES: tuple[SchemaName, ...] = ("license-evidence", "ruleset", "determination")
+SchemaName = Literal["license-evidence", "ruleset", "determination", "core", "roles", "scancode", "licensee"]
+SCHEMA_NAMES: tuple[SchemaName, ...] = (
+    "license-evidence",
+    "ruleset",
+    "determination",
+    "core",
+    "roles",
+    "scancode",
+    "licensee",
+)
 
 
 class DocumentError(Exception):
@@ -33,8 +42,17 @@ def schema(name: SchemaName) -> dict[str, Any]:
 
 
 @functools.cache
+def _registry() -> Registry[Any]:
+    """Return the registry of every shipped schema by its id, so that one schema can refer to another."""
+    resources = [(schema(name)["$id"], Resource.from_contents(schema(name))) for name in SCHEMA_NAMES]
+    return Registry[Any]().with_resources(resources)
+
+
+@functools.cache
 def _validator(name: SchemaName) -> Draft202012Validator:
-    return Draft202012Validator(schema(name), format_checker=Draft202012Validator.FORMAT_CHECKER)
+    return Draft202012Validator(
+        schema(name), registry=_registry(), format_checker=Draft202012Validator.FORMAT_CHECKER
+    )
 
 
 def _pointer(parts: Sequence[str | int]) -> str:

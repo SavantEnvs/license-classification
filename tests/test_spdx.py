@@ -123,5 +123,5 @@ def test_a_malformed_default_is_a_document_error(
     document["defaults"].append({**helpers.license_default(license_id), "id": "malformed"})
     path = tmp_path / "ruleset.json"
     canonical.write(path, document)
-    assert cli.main(["validate", str(path)]) == cli.EXIT_INVALID
+    assert cli.main(["validate", "--ruleset", str(path)]) == cli.EXIT_INVALID
     assert "/applies_to" in capsys.readouterr().err
