@@ -8,8 +8,8 @@ from them. The [README](../README.md#why-a-new-tool) gives the short version.
 license-classification was written for an organization that distributes source code to recipients who apply their
 own license policies. That use needs five things at once:
 
-1. Evidence read from the source text of one snapshot, including code bundled into it, rather than from package
-   metadata.
+1. The license that one snapshot declares, read from its own files, its license files, README, and package manifests,
+   rather than from the metadata of a package registry.
 2. For each question asked of a license, an ordered list of published authorities pinned by version, with the source
    and version behind every answer recorded.
 3. The decisions of a ruleset's owner confined to the gaps that the authorities leave, and checked to stay there.
@@ -76,6 +76,8 @@ core, dev, docs, examples, and tests. It does not classify licenses as copyleft 
   decides, and a source with no entry for a license is not applicable. XACML combines only permit and deny decisions,
   so the classes and their ranking are defined by each ruleset; the tool borrows the algorithm and its terms, not the
   policy language.
+- **Declared and discovered.** As in ClearlyDefined, the declared license, which decides, is kept apart from the
+  licenses discovered in the rest of the tree, which a deep scan records and which decide nothing.
 - **Roles.** The roles follow the reasons of ORT's
   [path excludes](https://github.com/oss-review-toolkit/ort/blob/main/model/src/main/kotlin/config/PathExcludeReason.kt),
   as the table in [evidence.md](evidence.md#roles) shows, and they resemble ClearlyDefined's facets.

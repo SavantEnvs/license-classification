@@ -1,15 +1,15 @@
 # Roles files
 
-A roles file tells `license-classification scan` which role each file of a source tree has, from the file's path. The
-role says what part the code plays: `project` for the project's own code, `vendored` for third-party code compiled
-into it, and `build`, `test`, `docs`, `example`, `optional`, `assets`, or `unclear` for the rest. The ruleset then
-decides what each role does to the result: the reference ruleset counts the licenses of `project`, `vendored`, and
-`assets` files, ignores those of tests, documentation, examples, optional components, and build tooling, and leaves
-the result undetermined while any file is `unclear`.
+A roles file tells `license-classification scan --deep` which role each discovered file of a source tree has, from the
+file's path. A discovered file is one that does not declare the project's license, and only a deep scan reads such
+files. The role says what part the code plays: `project` for the project's own code, `vendored` for third-party code
+compiled into it, and `build`, `test`, `docs`, `example`, `optional`, `assets`, or `unclear` for the rest. The roles
+of discovered files never change a determination; `review` uses them to show a reader what was found where. A scan
+that is not deep does not read a roles file, and it gives every declaring file the role `project`.
 
-The tool ships only a roles file with no rules, which makes every file `project`. Which directories are vendored code,
-tests, or unclear is a convention of whoever runs the scans, so the roles file here is an example to copy and evolve,
-not a default.
+The tool ships only a roles file with no rules, which makes every discovered file `project`. Which directories are
+vendored code, tests, or unclear is a convention of whoever runs the scans, so the roles file here is an example to copy
+and evolve, not a default.
 
 ## The format
 
@@ -50,11 +50,11 @@ covers the whole project.
 
 ## The last match wins
 
-A file takes the role of the last rule that matches it, and `project` when none does. Only the order of the rules
-counts. How deep a directory lies does not, and neither does whether the pattern names the file or a directory above
-it. In the example above, `vendor/zlib/tests/infcover.c` is a test file, because `tests/` comes after `vendor/`, while
-`vendor/zlib/CMakeLists.txt` is vendored, because `vendor/` comes after `cmakelists.txt`. Swap the last two rules, and
-the tests of vendored code become vendored too.
+A discovered file takes the role of the last rule that matches it, and `project` when none does. Only the order of the
+rules counts. How deep a directory lies does not, and neither does whether the pattern names the file or a directory
+above it. In the example above, `vendor/zlib/tests/infcover.c` is a test file, because `tests/` comes after `vendor/`,
+while `vendor/zlib/CMakeLists.txt` is vendored, because `vendor/` comes after `cmakelists.txt`. Swap the last two rules,
+and the tests of vendored code become vendored too.
 
 So put fallbacks first and overrides last. [conventional.json](conventional.json) is ordered this way: file names
 such as `Makefile` and `*.png` come first; then the rules that make code `unclear`, a `contrib/` directory or a
@@ -73,13 +73,14 @@ acme-roles.json: valid
 $ license-classification config --roles=acme-roles.json
 ```
 
-Give it to a scan with `--roles=acme-roles.json`, or install it as `~/.config/license-classification/roles.json`
-for one user, or as `/etc/xdg/license-classification/roles.json` for a machine or an image, so that every scan uses
-it. Each scan copies the roles file into the evidence, and each file of the evidence records in `role_reason` the rule
-that gave its role, so a result always shows which convention produced it.
+Give it to a deep scan with `--deep --roles=acme-roles.json`, or install it as
+`~/.config/license-classification/roles.json` for one user, or as `/etc/xdg/license-classification/roles.json` for a
+machine or an image, so that every deep scan uses it. Each deep scan copies the roles file into the evidence, and each
+file of the evidence records in `role_reason` the rule that gave its role, so a result always shows which convention
+produced it.
 
 No location rule is right for every project: a third-party file among the project's own sources has no directory to
 mark it. Where a roles file gives one project's code the wrong role, record the right one in that project's evidence
 with a role reading, `license-classification review --add-reading`, rather than adding a rule for one project.
 [doc/evidence.md](../../doc/evidence.md#roles) describes roles and readings, and
-[doc/specification.md](../../doc/specification.md#10-license-files-and-roles) the exact matching.
+[doc/specification.md](../../doc/specification.md#10-declaring-files-license-files-and-roles) the exact matching.

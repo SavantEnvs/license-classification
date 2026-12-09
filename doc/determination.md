@@ -1,6 +1,8 @@
 # The determination
 
-A determination is the result of applying one ruleset to one license evidence document. `determine` computes it; it
+A determination is the result of applying one ruleset to one license evidence document. It concludes the license
+that the project declares, from the [declaring files](evidence.md#the-declared-view) of the evidence alone: the
+discovered files of a deep scan never change it. `determine` computes it; it
 is never edited, and it can always be computed again. The same evidence and the same ruleset always give a
 byte-identical determination, because both inputs are identified by digest and the output is written in canonical
 form. Its schema is `src/license_classification/schemas/determination.schema.json`. This document explains each
@@ -13,8 +15,8 @@ field; [specification.md](specification.md) defines how each is computed and the
 | `schema_version` | The version of the determination format, currently 1. |
 | `ruleset` | The ruleset applied: its `name`, `version`, and the SHA-256 digest of its canonical form. |
 | `evidence` | The evidence it was applied to: the SHA-256 digest of its canonical form and its `snapshot`. |
-| `licenses` | The answers and class of each license and unknown text found in the counted roles. |
-| `roles` | For each role, the ruleset's treatment of it and which paths have it. |
+| `licenses` | The answers and class of each license and unknown text found in the counted declaring files. |
+| `roles` | For each role, the ruleset's treatment of it and which declaring files have it. |
 | `status` | `determined` or `undetermined`. |
 | `concluded` | The concluded license: an SPDX `expression` and its `class`. |
 | `open_items` | What the evidence and the ruleset leave open, as questions. |
@@ -38,8 +40,8 @@ the ruleset. `license-classification config` shows which file a command would re
 
 ## Licenses
 
-`licenses` has one entry for each license, or license with an exception, and for each unknown text found in the files
-of the counted roles. Each entry names its `subject`, which is `{"kind": "license", "license": ...}` or
+`licenses` has one entry for each license, or license with an exception, and for each unknown text found in the
+counted declaring files. Each entry names its `subject`, which is `{"kind": "license", "license": ...}` or
 `{"kind": "text", "text_sha256": ...}`, lists the `paths` it was found in, gives its `class`, and gives the `answers`
 to the ruleset's questions. An exception found on its own, outside `X WITH Y`, is a clause without a license to modify,
 so it has no entry, and the concluded expression leaves it out.
@@ -56,12 +58,12 @@ Each answer records:
 A question that its `ask_when` condition rules out is not listed. A question that is listed with a `null` answer but
 named by no open item did not affect the class.
 
-The examples that follow are entries for one-line C files, each carrying an `SPDX-License-Identifier` tag, determined
-under the reference ruleset, which asks the sources about a license together with its exception first, and about the
-base license only when no source answers for the pair. The first shows such a pair. Fedora allows `GPL-2.0-only WITH
-Classpath-exception-2.0` and OSADL lists it as `Yes (restricted)`, so both questions are answered by the `pair` walk,
-and the pair is weak copyleft. The Blue Oak Council lists `GPL-2.0-only` as strong copyleft, but the `base` walk that
-would ask it is never taken, so it does not appear:
+The examples that follow are entries for one-line files in a root `LICENSES` directory, each carrying an
+`SPDX-License-Identifier` tag, determined under the reference ruleset, which asks the sources about a license together
+with its exception first, and about the base license only when no source answers for the pair. The first shows such a
+pair. Fedora allows `GPL-2.0-only WITH Classpath-exception-2.0` and OSADL lists it as `Yes (restricted)`, so both
+questions are answered by the `pair` walk, and the pair is weak copyleft. The Blue Oak Council lists `GPL-2.0-only` as
+strong copyleft, but the `base` walk that would ask it is never taken, so it does not appear:
 
 ```json
 {
@@ -78,7 +80,7 @@ would ask it is never taken, so it does not appear:
     }
   },
   "class": "weak",
-  "paths": ["src/f2.c"],
+  "paths": ["LICENSES/f2.txt"],
   "subject": {"kind": "license", "license": "GPL-2.0-only WITH Classpath-exception-2.0"}
 }
 ```
@@ -102,7 +104,7 @@ open-source question is still answered by the `pair` walk:
     }
   },
   "class": "strong",
-  "paths": ["src/f3.c"],
+  "paths": ["LICENSES/f3.txt"],
   "subject": {"kind": "license", "license": "GPL-2.0-or-later WITH Classpath-exception-2.0"}
 }
 ```
@@ -123,7 +125,7 @@ OSI-approved, which the reference ruleset does not map, so the walk moves on, an
     }
   },
   "class": "permissive",
-  "paths": ["src/f4.c"],
+  "paths": ["LICENSES/f4.txt"],
   "subject": {"kind": "license", "license": "CC0-1.0"}
 }
 ```
@@ -143,36 +145,36 @@ A license that is not open source is asked what kind of license it is instead of
     }
   },
   "class": "non-open-source",
-  "paths": ["src/f11.c"],
+  "paths": ["LICENSES/f11.txt"],
   "subject": {"kind": "license", "license": "CC-BY-NC-4.0"}
 }
 ```
 
 ## Roles
 
-`roles` has an entry for every role, whether or not any path has it. `treatment` is the ruleset's treatment of the
-role, `count`, `ignore`, or `undetermined`, and `settled_by` maps each path that has the role to where the role came
-from: the scan, with its reason, or a role reading, by id. A path's role here is its final role, after readings, so a
-path that a reading moved from `unclear` to `vendored` is listed under `vendored`. This entry is from evidence scanned
-with the example roles file `examples/roles/conventional.json`:
+`roles` has an entry for every role, whether or not any declaring file has it. `treatment` is the ruleset's treatment
+of the role, `count`, `ignore`, or `undetermined`, and `settled_by` maps each declaring file that has the role to where
+the role came from: the scan, with its reason, or a role reading, by id. A file's role here is its final role, after
+readings. The scan makes every declaring file `project`, so a file under another role was moved there by a reading,
+such as a README that only mentions a license, recorded as `docs`:
 
 ```json
-"vendored": {
+"docs": {
+  "treatment": "ignore",
+  "settled_by": {"README.md": {"kind": "reading", "reading": "r1"}}
+},
+"project": {
   "treatment": "count",
-  "settled_by": {
-    "lib/zstd/LICENSE": {"kind": "scan", "reason": "under lib/zstd/, a git submodule declared in .gitmodules"},
-    "src/minizip/LICENSE": {"kind": "reading", "reading": "r1"},
-    "vendor/bsdlib/LICENSE": {"kind": "scan", "reason": "under vendor/, which matches 'vendor/': a directory of third-party code"}
-  }
+  "settled_by": {"LICENSE": {"kind": "scan", "reason": "declares the project's license"}}
 }
 ```
 
 ## The concluded license
 
 When nothing is open, the status is `determined`. The concluded expression is then the `AND` of the expressions found
-in the files of the counted roles, with each unknown text named `LicenseRef-sha256-<digest>`, and the concluded class
+in the counted declaring files, with each unknown text named `LicenseRef-sha256-<digest>`, and the concluded class
 combines the classes of its licenses by the ruleset's `and` and `or` rules. Under the reference ruleset, a fixture
-with one file under `MIT OR GPL-3.0-or-later` and one under `LGPL-2.1-or-later` concludes:
+with one declaring file under `MIT OR GPL-3.0-or-later` and one under `LGPL-2.1-or-later` concludes:
 
 ```json
 "concluded": {"class": "weak", "expression": "(GPL-3.0-or-later OR MIT) AND LGPL-2.1-or-later"}
@@ -180,6 +182,11 @@ with one file under `MIT OR GPL-3.0-or-later` and one under `LGPL-2.1-or-later` 
 
 The `OR` takes the less restrictive of permissive MIT and strong GPL-3.0-or-later, which is permissive, and the `AND`
 then takes the more restrictive of permissive and weak, which is weak.
+
+Every declaration is joined with `AND`, the most conservative reading. A project that offers a choice between two
+licenses in two files, `LICENSE-GPL` and `LICENSE-MIT`, therefore concludes `GPL-3.0-only AND MIT`, which is strong
+copyleft, the stricter of the two, until a reader records the choice as a declared reading of both files with the
+expression `GPL-3.0-only OR MIT` ([evidence.md](evidence.md#the-readings)).
 
 When anything that the concluded license depends on is open, the status is `undetermined`, and both `expression` and
 `class` are `null`. An undetermined result is not an error: `determine` exits with status 0, and the open items say
@@ -203,12 +210,16 @@ The items arise in these ways:
   from the authority's `prompt`, for example "Is the license text with SHA-256 57ae6cd7... an open-source license?". A
   declared reading can settle a text; only a default can settle a license.
 - A license or text whose answers match no class rule, with the topic `class`.
-- A path whose role has the treatment `undetermined`, such as `unclear` under the reference ruleset, with the topic
-  `role`, which a role reading settles.
-- A file in a counted role that a tool could not read, with the kind `file`, which a declared reading citing the file
+- A declaring file whose role has the treatment `undetermined`, such as `unclear` under the reference ruleset, with
+  the topic `role`, which a role reading settles. Since the scan makes every declaring file `project`, only a role
+  reading raises such an item.
+- A counted declaring file that a tool could not read, with the kind `file`, which a declared reading citing the file
   settles.
-- No license found in the counted roles at all, with the subject `NONE` and the topic `license`. A reading cannot
-  settle it, so `review` lists it among the items for the ruleset's owner.
+- A project that declares no license, with the subject `NONE` and the topic `license`: no counted declaring file has a
+  counted detection, as when a README only mentions a license. A license found elsewhere in the tree does not fill the
+  gap. Neither a default nor, unless a declaring file was unread, a reading can settle it, so `review` lists it among
+  the items only a new scan can settle: a scan of a snapshot that declares a license, or one under a core config that
+  makes the file that declares it a declaring file.
 
-`review` lists the open items of the determination under the configured ruleset, split into those a reading can settle
-and those only the ruleset's owner can settle.
+`review` lists the open items of the determination under the configured ruleset, split into those a reading can
+settle, those only the ruleset's owner can settle, and those only a new scan can settle.

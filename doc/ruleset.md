@@ -175,13 +175,15 @@ which lists it as strong, decides. A walk answers each question separately: Fedo
 allowed, so its open-source question is answered by the pair walk while its copyleft question falls through to the base
 walk. The determination records which walk produced each answer.
 
-The concluded expression is the `AND` of the expressions found in all files of the counted roles, with each unknown
-text named `LicenseRef-sha256-<digest>`. Its class is the classes of those licenses and texts combined with the `and`
-algorithm, where each `OR` within an expression is first combined with the `or` algorithm.
+The concluded expression is the `AND` of the expressions found in the counted declaring files, with each unknown text
+named `LicenseRef-sha256-<digest>`. Every declaration is joined this way, so a project that offers a choice between two
+licenses in two files, such as `LICENSE-GPL` and `LICENSE-MIT`, takes the stricter class of the two until a declared
+reading records the choice ([evidence.md](evidence.md#the-readings)). Its class is the classes of those licenses and
+texts combined with the `and` algorithm, where each `OR` within an expression is first combined with the `or` algorithm.
 
-`roles` says how the files of each role take part, and it must give every role a treatment:
+`roles` says how the declaring files of each role take part, and it must give every role a treatment:
 
-| Treatment | The files of the role |
+| Treatment | The declaring files of the role |
 | --- | --- |
 | `count` | are counted: their licenses and texts join the concluded license. |
 | `ignore` | are not counted, and the determination lists them under their role as not counted. |
@@ -203,13 +205,10 @@ These are the reference ruleset's treatments:
 }
 ```
 
-The roles themselves come from the evidence: the scan assigns them with a roles file, and role readings replace them
-([evidence.md](evidence.md#roles)). What the treatments mean for a project therefore depends on the roles file it was
-scanned with. Under the reference roles file, which has no rules, every file is `project`, so the concluded license
-covers every license in the tree and its class is the most restrictive among them, and no file is ever `unclear`. Under
-the example roles file `examples/roles/conventional.json`, tests and build scripts drop out, and a directory inside the
-project's code that holds its own license file is `unclear`, which leaves the determination undetermined until someone
-records role readings for it.
+The roles themselves come from the evidence ([evidence.md](evidence.md#roles)). The scan makes every declaring file
+`project`, so under the reference ruleset every declaration counts, and a role reading is what sets one aside, for
+example a README recorded as `docs` because it only mentions a license. The roles that a deep scan gives the other
+files of the tree take no part in a determination.
 
 ## Defaults
 
@@ -228,9 +227,9 @@ A default on a license or on a text answers a question that no authority answers
 of the evidence, identified by its digest, which no published source can ever list, so only a default or a declared
 reading can settle it.
 
-A ruleset holds policy, which applies to every project alike, so no default names a project or a path in one. The
-role of code in a particular project is a fact about that project, and it is specialized in the project's evidence:
-a role reading, added with `review --add-reading`, gives the role of a location, and a file whose role still has the
+A ruleset holds policy, which applies to every project alike, so no default names a project or a path in one. The role
+of code in a particular project is a fact about that project, and it is specialized in the project's evidence: a role
+reading, added with `review --add-reading`, gives the role of a location, and a declaring file whose role still has the
 treatment `undetermined` after the readings is an open item that only another reading settles.
 
 This is the essential property of a ruleset: **a default answers only what no authority answers for its subject.** A
@@ -329,12 +328,12 @@ answers it, with its categories, such as `Non-Commercial` or `Source-available`.
 
 The answers then give each license one class. The classes rank from most to least restrictive: `non-open-source`,
 `maximal`, `network`, `strong`, `weak`, and `permissive`. A license that is not open source is `non-open-source`.
-Otherwise its copyleft answer names its class, and `none` and `public-domain` are both `permissive`. `A AND B` takes
-the more restrictive class of the two, and `A OR B` takes the less restrictive one, since the recipient may choose
-either. It counts the roles `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and
-`optional`, and leaves the determination undetermined while any file is `unclear`. A license with an exception is
-answered by the walks `["pair", "base"]`, as [Combination](#combination) describes. The reference ruleset has no
-defaults, so whatever the authorities leave open stays open.
+Otherwise its copyleft answer names its class, and `none` and `public-domain` are both `permissive`. `A AND B` takes the
+more restrictive class of the two, and `A OR B` takes the less restrictive one, since the recipient may choose either.
+It counts the roles `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and
+leaves the determination undetermined while any declaring file is `unclear`. A license with an exception is answered by
+the walks `["pair", "base"]`, as [Combination](#combination) describes. The reference ruleset has no defaults, so
+whatever the authorities leave open stays open.
 
 These are choices of the reference ruleset, not rules of the tool. Another ruleset can rank the classes differently,
 ask other questions, consult other sources in another order, or treat the roles differently.

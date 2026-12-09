@@ -1,9 +1,10 @@
 # The license evidence
 
-The license evidence, usually `license-evidence.json`, records what was found in one snapshot that bears on its license,
-together with the readings that people recorded about it. A snapshot is the source tree at one commit. What `scan`
-writes depends only on the snapshot, on the versions of the scanning tools and their configs, on the roles file, and on
-the version of license-classification that wrote it (the `producer`) and its core config, never on a ruleset, so a
+The license evidence, usually `license-evidence.json`, records what the files in which one snapshot declares its
+license say, together with the readings that people recorded about it, and, after a deep scan, what was found in the
+rest of the tree. A snapshot is the source tree at one commit. What `scan` writes depends only on the snapshot, on the
+versions of the scanning tools and their configs, on whether the scan was deep and, if it was, on the roles file, and
+on the version of license-classification that wrote it (the `producer`) and its core config, never on a ruleset, so a
 snapshot is scanned once and its evidence is then reinterpreted under as many rulesets as needed. The evidence records
 each of those configs, so nothing it depends on is left out of it. Its schema is
 `src/license_classification/schemas/license-evidence.schema.json`.
@@ -21,8 +22,9 @@ digest identifies it. Determinations cite that digest.
 | `snapshot` | The snapshot the evidence describes. |
 | `producer` | The program that wrote the evidence, with its version and the core config it ran with. |
 | `tools` | The scanning tools that ran, each with its name, its version, and the config it ran with. |
-| `roles_file` | The roles file whose rules gave the files their roles. |
-| `files` | Every license-relevant file, with its digest and role. |
+| `deep` | Whether the scan was deep: `false` when it read only the [declaring files](#the-declared-view), `true` when it also read the rest of the tree. |
+| `roles_file` | Only in a deep scan: the roles file whose rules gave the discovered files their roles. |
+| `files` | Every declaring file, and in a deep scan every other license-relevant file, with its digest and role. |
 | `findings` | The output of each tool for each file. |
 | `readings` | What readers established, in the order they were recorded. |
 
@@ -51,37 +53,45 @@ evidence of a snapshot even when the tools and the configs stay the same, so the
 was written before the change and needs a new scan. `review --add-reading` adds readings but leaves the producer as it
 is, because it does not change what the scan recorded.
 
-The producer also carries its `config`, the core config that decided which files are license files, described under
-[The configs](#the-configs).
+The producer also carries its `config`, the core config that decided which files declare the project's license and
+which are license files, described under [The configs](#the-configs).
 
 ```json
 "producer": {
   "config": {
-    "content": {"license_files": ["licen[cs]e", "...", "!*/", "licenses/", "...", "!*.c", "..."], "schema_version": 1},
-    "sha256": "861b92cf01d2c47b881af187493a4b7ccc5b00115a14af9f2e8b48579c300ebf"
+    "content": {
+      "declaring_files": ["/readme", "/readme[-_.]?*", "!*/", "!*third[-_.]party*", "..."],
+      "license_files": ["licen[cs]e", "...", "!*/", "licenses/", "...", "!*.c", "..."],
+      "manifests": ["/package.json", "...", "!*/"],
+      "schema_version": 1
+    },
+    "sha256": "ce0c77278a4704184889f302ab1193d6a7b0ad95a6796e23c93f5432f5f5d202"
   },
   "name": "license-classification",
   "version": "0.1.0"
 }
 ```
 
-The list is shortened here; the evidence holds the whole file.
+The lists are shortened here; the evidence holds the whole file.
 
 `tools` lists the scanning tools that ran over the snapshot, such as `scancode-toolkit` 33.0.0 and `licensee` 10.1.0,
 each with the `config` it ran with, and has at least one entry. A tool that is not listed did not run, so the absence of
 its findings says nothing about the files. Every finding and file error names a listed tool, by name and version, or the
 evidence is invalid. The producer is not a scanning tool: it is never listed in `tools`, and no finding or error names
-it. `scan` always runs ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`.
+it. `scan` always runs ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`. ScanCode's entry
+also records, as `declared_expression`, the license that ScanCode itself concludes the declaring files declare; no
+determination reads it ([The declared view](#the-declared-view)).
 
 ## The configs
 
-Each component of the scan reads its own config file, and the evidence keeps a copy of every one that the scan used,
-so that a config taken from a default location is never invisible. The tool's own core reads `core.json`, which
-decides which files are license files; ScanCode Toolkit reads `scancode.json`, with the minimum score of a license
-match and the time it may spend on one file; licensee reads `licensee.json`, with its confidence threshold; and the
-role assignment reads `roles.json`, described under [Roles](#roles). The scanner configs are separate from each other,
-from the core config, and from the roles file, because each scanner is a replaceable component that brings its own
-config. Options that do not change the result, such as `--processes`, are not recorded.
+Each component of the scan reads its own config file, and the evidence keeps a copy of every one that the scan used, so
+that a config taken from a default location is never invisible. The tool's own core reads `core.json`, which decides
+which files declare the project's license and which are license files; ScanCode Toolkit reads `scancode.json`, with the
+minimum score of a license match and the time it may spend on one file; licensee reads `licensee.json`, with its
+confidence threshold; and the role assignment of a deep scan reads `roles.json`, described under [Roles](#roles). A scan
+that is not deep does not read `roles.json`, and its evidence has no `roles_file`. The scanner configs are separate from
+each other, from the core config, and from the roles file, because each scanner is a replaceable component that brings
+its own config. Options that do not change the result, such as `--processes`, are not recorded.
 [specification.md](specification.md#11-configuration) lists every member of each file and the order in which the
 locations are searched: the command-line option, then `~/.config/license-classification/`, then
 `/etc/xdg/license-classification/`, then the reference configs inside the package.
@@ -105,6 +115,7 @@ tool's `config`, and the record of the roles file is `roles_file`:
       "content": {"license_score": 0, "schema_version": 1, "timeout": 600},
       "sha256": "75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a"
     },
+    "declared_expression": "MIT",
     "name": "scancode-toolkit",
     "version": "33.0.0"
   }
@@ -133,35 +144,117 @@ The order of the list is the policy, and whoever edits the file controls it: a p
 starts with `!` overrides it, and one placed before it does not. This differs from a roles file, which assigns a value, a role,
 as a `.gitattributes` file does, and so has no `!`; the core config answers yes or no, as a `.gitignore` file does.
 
-The test matters in three places: the evidence lists every license file, whether or not a tool found anything in it;
-an unknown text in a license file is named by the digest of the whole file; and the role assignment can make a
-directory with its own license file `unclear` ([Roles](#roles)). The reference core config covers the English names
+The test matters in four places: a license file that belongs to the root, such as `LICENSE` or `LICENSES/MIT.txt`,
+declares the project's license ([The declared view](#the-declared-view)); a deep scan lists every license file,
+whether or not a tool found anything in it; an unknown text in a license file is named by the digest of the whole
+file; and the role assignment of a deep scan can make a directory with its own license file `unclear`
+([Roles](#roles)). The reference core config covers the English names
 and spellings that projects use, including the words of ScanCode's `is_legal` flag such as `EULA` and `LEGAL`.
 A project with other names adds patterns to a copy of it, with no change to the code. For example, a project that
 ships its copyright notice as `DROITS-D-AUTEUR.txt` inserts the pattern `droits[-_.]d[-_.]auteur*` before the first
 pattern that starts with `!`, so that `droits_d_auteur.py` stays code and no directory of that name becomes a license
-directory, gives the copy with `--core`, and the evidence records the copy.
+directory, gives the copy with `--core`, and the evidence records the copy. The file then declares the project's
+license, since it lies at the root.
 [specification.md](specification.md#102-license-files-and-the-core-config) gives the patterns of the reference core
 config, what they match, and which directory each license file belongs to.
 
+## The declared view
+
+The tool is committed to finding the license that a project declares. Whether the project's files keep to that
+license, or whether code bundled into it carries other terms, is outside that scope. By default, `scan` therefore
+reads only the **declaring files**, the files in which the project declares its license, and a determination
+concludes the license from them alone:
+
+- the license files that belong to the root of the tree: those at the root, such as `LICENSE` and `COPYING.LESSER`,
+  and those in a license directory at the root, such as the `LICENSES/` directory of the
+  [REUSE](https://reuse.software/spec/) layout;
+- the files that the core config's `declaring_files` selects, by default the root's README files;
+- the package manifests that its `manifests` selects, such as a root `package.json` or `Cargo.toml`, of which only the
+  manifest's own license field is read;
+- every file that one of these names, as in "see the file GNU_GPL-2.0", when ScanCode recognizes the reference.
+
+A file or directory that lists the licenses of the components a project bundles is not a declaration: neither a
+directory such as `third-party-licenses/`, nor a root file whose name says so, such as `LICENSE-THIRD-PARTY` or
+`LICENSE-binary`, which the reference core config excludes with negated patterns. A file that mixes the project's
+license with bundled ones, such as a `NOTICE` or a README with a table of components, cannot be told apart by its name,
+so it stays a declaring file and all its licenses count. Nor can a root `licenses/` directory of bundled components be
+told from REUSE's `LICENSES/`, which holds the project's own licenses, so both declare.
+[specification.md](specification.md#103-declaring-files) gives the exact rules and the patterns of the reference core
+config. A project whose declaration lies in a file of another name adds a pattern for it to a copy of the core config,
+as for [license files](#license-files).
+
+Each declaring file records in `declaration` why it is one: the member of the core config that selected it, with the
+pattern that did, or the declaring files that name it.
+
+```json
+{
+  "declaration": {"by": "license_files", "pattern": "licen[cs]e"},
+  "path": "LICENSE",
+  "role": "project",
+  "role_reason": "declares the project's license",
+  "sha256": "af7d839fb80752aa7faf8a512adc9ae09a46e4213099270ba6cb165360ab871a"
+}
+```
+
+```json
+"declaration": {"by": "reference", "referenced_by": ["COPYING"]}
+```
+
+The evidence lists each declaring file's licenses as facts, file by file, in its findings, and the ruleset combines them
+([ruleset.md](ruleset.md#combination)). Nothing in the evidence chooses among them: a manifest's license field is one
+declaration among the others. Of a README, the scan records ScanCode's license detections and not its license clues, as
+for every file, and a detection counts as a declaration only when ScanCode's own rules label it a license notice or a
+license text, by the flags `is_license_notice` and `is_license_text`. A README detection labeled only as a reference, a
+tag, an introduction, or a clue, such as "licensed under the wxWindows Licence", and every detection of licensee, which
+has no labels, is recorded as a fact and does not count. A project that declares only by such a mention declares no
+license. Of a manifest, it records only the license field, as ScanCode's package handler reads it, and not what
+ScanCode's handlers fill in from other files beside the manifest. ScanCode's own conclusion, the
+`declared_license_expression` of its summary, is recorded as the `declared_expression` of ScanCode's entry in `tools`,
+and it decides nothing: ScanCode lets a manifest's license override the license files and joins a choice between two
+licenses with `AND`.
+
+### How the scan reads only the declaring files
+
+`scan` copies the declaring files, at their own paths, into a scratch directory, and runs ScanCode Toolkit and
+licensee over the copy, ScanCode with `--package` so that its package handlers read the manifests. ScanCode's
+`--include` patterns match a name at any depth, so they cannot select the files at the root only, and `--max-depth 1`
+would also read every source file at the root. A declaring file that refers to a file outside the copy, such as
+yasm's `COPYING`, which refers to `GNU_GPL-2.0` at the root, leaves ScanCode's reference unresolved, since ScanCode
+looks the referenced file up in the tree it scans. So after each run, `scan` looks up in the original tree the files
+that the recorded matches name, adds those that are not yet in the copy, and runs ScanCode again, until no new file
+is named. The evidence records the last run. Each run takes a few seconds, most of it ScanCode's start-up.
+
+`--package` needs a package-index cache that ScanCode can load. The cache that ScanCode ships inside its installation
+fails to load, with `re.PatternError: bad escape \z`, and a user who does not own the installation cannot rebuild it
+there. ScanCode builds a fresh one in the directory that `SCANCODE_PACKAGE_INDEX_CACHE` names, so `scan` runs ScanCode
+with that variable, set when it is unset to `license-classification/scancode-package-index` under the user's cache
+directory. The image sets it to a directory that every user may write, where the cache is built when the image is
+built.
+
+A deep scan, `scan --deep`, then runs ScanCode a second time, over the whole tree in place, as a scan of every file
+does. It keeps the results of that run for every file that is not a declaring file: these are the **discovered**
+files and findings. They never change a determination, and `review` shows them. The findings of a declaring file are
+the same whether or not the scan is deep.
+
 ## The files
 
-`files` lists each license-relevant file: a file in which ScanCode found a license or a license-like text, a
-[license file](#license-files) such as `LICENSE`, `COPYING`, or `NOTICE`, a file that licensee examined, and a file that ScanCode could not
-read. A file here is always a regular file of the tree, never a symbolic link; [links and licensee's
-reports](#symbolic-links-and-licensees-reports) explains why and what happens to a tool's report on a link. Each entry
-has these fields:
+`files` lists every declaring file, whether or not a tool found anything in it. A deep scan also lists each other
+license-relevant file: a file in which ScanCode found a license or a license-like text, a [license
+file](#license-files), and a file that ScanCode could not read. A file here is always a regular file of the tree, never
+a symbolic link; [links and licensee's reports](#licensees-reports) explains how licensee's reports are matched to
+files. Each entry has these fields:
 
 | Field | Meaning |
 | --- | --- |
 | `path` | The path relative to the root of the tree. |
 | `sha256` | The SHA-256 digest of the file's bytes. |
 | `role` | The role of the code the file covers, one of `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`. |
-| `role_reason` | Why the file has this role: the rule of the roles file that gave it, or that no rule matched. |
+| `role_reason` | Why the file has this role: that it is a declaring file, the rule of the roles file that gave it, or that no rule matched. |
+| `declaration` | Present only on a declaring file: why it declares the project's license ([The declared view](#the-declared-view)). |
 | `errors` | Present only when a tool could not read the file: each error names the tool and gives its message. |
 
-[Roles](#roles) describes the roles and the rules that assign them. This entry is from the scan of a small fixture
-with the example roles file `examples/roles/conventional.json`:
+[Roles](#roles) describes the roles and the rules that assign them. This entry, of a discovered file, is from a deep
+scan of a small fixture with the example roles file `examples/roles/conventional.json`:
 
 ```json
 {
@@ -172,11 +265,11 @@ with the example roles file `examples/roles/conventional.json`:
 }
 ```
 
-A file that ScanCode could not read is still listed, with ScanCode's error. ScanCode fails on a single file when, for
-example, its text extraction raises an exception on a malformed PDF, or when the file takes longer than the scan's
-timeout. The error's message is ScanCode's, on one line and without the Python traceback, because the traceback
-names the paths and the Python version of the installation, which would make the evidence depend on where the scan
-ran:
+A file that ScanCode could not read is still listed, with ScanCode's error. This entry is from a deep scan. ScanCode
+fails on a single file when, for example, its text extraction raises an exception on a malformed PDF, or when the file
+takes longer than the scan's timeout. The error's message is ScanCode's, on one line and without the Python traceback,
+because the traceback names the paths and the Python version of the installation, which would make the evidence depend
+on where the scan ran:
 
 ```json
 {
@@ -193,9 +286,9 @@ ran:
 }
 ```
 
-The file's findings are missing or incomplete, so when its role is counted, the determination leaves its
-license open, with an open item of kind `file`, until a declared reading states it. `review` lists the file among
-the files a tool could not read.
+The file's findings are missing or incomplete. When it is a declaring file whose role is counted, the determination
+leaves its license open, with an open item of kind `file`, until a declared reading states it, and `review` lists the
+file among the files a tool could not read.
 
 ScanCode exits with a nonzero status both when it fails on single files and when it fails as a whole, so `scan` tells
 the two apart from ScanCode's output rather than from its exit status. ScanCode lists every error in the headers of
@@ -204,36 +297,27 @@ entry. `scan` records the errors of single files and continues. It fails with ex
 output, when the headers hold any other error, such as one of a directory or one that names no path, and when
 ScanCode exits with a nonzero status without naming a file it failed on.
 
-### Symbolic links and licensee's reports
+### licensee's reports
 
 Git records a symbolic link as the path it points to, not as the contents of a file, and ScanCode does not follow
-links, so the evidence lists only regular files, by their own paths. licensee does follow links, and it reports a file
-by its name alone, without its directory, because it examines only the root of the tree and a `LICENSES` directory
-there, as the [REUSE](https://reuse.software/spec/) layout puts license texts in `LICENSES/MIT.txt` and the like.
-`scan` therefore finds the file of each of licensee's reports as follows:
+links, so the evidence lists only regular files, by their own paths. A link is never a declaring file, and the copy of
+the declaring files that licensee reads holds no links. licensee reports a file by its name alone, without its
+directory, because it examines only the root of the tree and a `LICENSES` directory there, so `scan` looks the name
+up at the root and under `LICENSES/`. When only one of the two is a file, the report is about it. When both are, the
+report is about the one whose contents are the text that licensee reports it read. When both have that text, the
+report is about both only if licensee reported the name twice; otherwise, and when neither has that text, `scan`
+cannot tell which file licensee read, so it records no finding of licensee for either and says so on standard error.
+Both files are still scanned by ScanCode under their own paths.
 
-1. The name is looked up at the root and under `LICENSES/`. When only one of the two is a file, the report is about it.
-   When both are, the report is about the one whose contents are the text that licensee reports it read. When both
-   have that text, the report is about both only if licensee reported the name twice; otherwise, and when neither has
-   that text, `scan` cannot tell which file licensee read, so it records no finding of licensee for either and says
-   so on standard error. Both files are still scanned by ScanCode under their own paths.
-2. When the file is a symbolic link, or lies under one, the report is recorded as licensee's finding for the regular
-   file that the link leads to, when that file is in the tree. For example, when `LICENSE` is a link to `COPYING`,
-   licensee's reports on both are recorded as one finding for `COPYING`, with the detections of both. A link that
-   leads out of the tree, or to no file, gives no finding, again with a note on standard error, because the file it
-   leads to is not part of the snapshot.
-
-A report on a name that is not in the tree at all, and a report on a regular file of the tree that ScanCode did not
-scan, mean that the two tools saw different trees, and `scan` fails with exit status 2. `scan` runs licensee with
-`--filesystem`, so that licensee reads the files of the tree rather than the objects of a git repository at its
-root.
+A report on a name that is not in the copy, which means that the two tools saw different trees, makes `scan` fail
+with exit status 2. `scan` runs licensee with `--filesystem`, so that licensee reads the files of the copy rather than
+the objects of a git repository.
 
 ## Roles
 
-Not every license in a source tree applies to the program built from it. A test helper under the GPL does not make a
-permissive library copyleft, but a vendored copy of a GPL library compiled into it does. Each file therefore carries
-the role of the code it covers. The roles follow the reasons of the path excludes of the
-[OSS Review Toolkit (ORT)](https://oss-review-toolkit.org/):
+Each file carries the role of the code it covers. A test helper under the GPL plays another part than a vendored copy of
+a GPL library compiled into the program, and the role records which part it plays. The roles follow the reasons of the
+path excludes of the [OSS Review Toolkit (ORT)](https://oss-review-toolkit.org/):
 
 | Role | Meaning | ORT's path-exclude reason |
 | --- | --- | --- |
@@ -247,35 +331,39 @@ the role of the code it covers. The roles follow the reasons of the path exclude
 | `assets` | Fonts, images, sounds, and other data files. | `DATA_FILE_OF` |
 | `unclear` | Code whose role the location does not decide. | |
 
-The scan gives each file a role, and the ruleset decides what each role does to the determination. For every role, a
-ruleset gives one of three treatments: `count`, whose licenses join the concluded license; `ignore`, which is recorded
-as not counted; and `undetermined`, which leaves the determination undetermined, with an open item for each file of
-that role, until a role reading gives the file another role. The reference ruleset counts `project`, `vendored`, and
-`assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and gives `unclear` the treatment
-`undetermined`.
+The scan gives every declaring file the role `project`, and only a role reading changes it. The ruleset decides what
+the role of a declaring file does to the determination, with one of three treatments: `count`, whose licenses join
+the concluded license; `ignore`, which is recorded as not counted; and `undetermined`, which leaves the determination
+undetermined, with an open item for the file, until a role reading gives it another role. The reference ruleset counts
+`project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and gives `unclear`
+the treatment `undetermined`. So every declaration counts unless a reader records otherwise: a README that only
+mentions a license, such as one that says it is not under the GPL, is set aside with a role reading that records it
+as `docs`, because a declared reading can restate a file's license but never remove a detected one.
+
+The discovered files of a deep scan get their roles from a roles file, as below. Those roles take no part in a
+determination; `review` uses them to show what was found where.
 
 ### The roles file
 
-The scan assigns roles by location, with the rules of a roles file, `roles.json`. A roles file holds one ordered list
-of rules, and each rule gives a `role` with a `reason`. Most rules have a `pattern` in the format of a `.gitignore`
-file, matched without regard to case: `vendor/` matches every directory named `vendor`, at any depth, and with it every
-file under it; `/scripts/`, with a leading `/`, matches only the directory `scripts` at the root of the tree; and
-`*.png` matches every file whose name ends in `.png`. Two rules have no pattern and a `kind` instead: `submodule`
-matches the files under a git submodule that `.gitmodules` declares, and `license-file` matches the files under a
-directory with its own [license file](#license-files), held directly or in a license directory such as
+A deep scan assigns the roles of the discovered files by location, with the rules of a roles file, `roles.json`. A roles
+file holds one ordered list of rules, and each rule gives a `role` with a `reason`. Most rules have a `pattern` in the
+format of a `.gitignore` file, matched without regard to case: `vendor/` matches every directory named `vendor`, at any
+depth, and with it every file under it; `/scripts/`, with a leading `/`, matches only the directory `scripts` at the
+root of the tree; and `*.png` matches every file whose name ends in `.png`. Two rules have no pattern and a `kind`
+instead: `submodule` matches the files under a git submodule that `.gitmodules` declares, and `license-file` matches the
+files under a directory with its own [license file](#license-files), held directly or in a license directory such as
 `src/minizip/LICENSES/`. A rule cannot negate a pattern with `!`, as the core config can.
 
-A file takes the role of the **last** rule that matches it, as in a `.gitattributes` file, and is `project` when no
-rule matches. Only the order of the rules decides, not how deep the matched directory lies: with the rule `tests/`
-before `vendor/`, the file `tests/vendor/helper.c` is vendored, and with `vendor/` before `tests/`, it is a test file,
-and so is `vendor/zlib/tests/infcover.c`. Each file's `role_reason` states the rule that applied, for example `under
-vendor/, which matches 'vendor/': a directory of third-party code`.
-[specification.md](specification.md#10-license-files-and-roles) defines the format and the matching precisely.
+A discovered file takes the role of the **last** rule that matches it, as in a `.gitattributes` file, and is `project`
+when no rule matches. Only the order of the rules decides, not how deep the matched directory lies: with the rule
+`tests/` before `vendor/`, the file `tests/vendor/helper.c` is vendored, and with `vendor/` before `tests/`, it is a
+test file, and so is `vendor/zlib/tests/infcover.c`. Each file's `role_reason` states the rule that applied, for example
+`under vendor/, which matches 'vendor/': a directory of third-party code`.
+[specification.md](specification.md#10-declaring-files-license-files-and-roles) defines the format and the matching
+precisely.
 
-The **reference roles file**, the default, has no rules, so every file is `project`. Under the reference ruleset, the
-concluded license then covers every license found anywhere in the tree, its class is the most restrictive among them,
-and no role leaves the determination undetermined. This is the most conservative result, and it needs no judgment
-about which directories matter. It is the only roles file that ships with the tool.
+The **reference roles file**, the default, has no rules, so every discovered file is `project`. It is the only roles
+file that ships with the tool.
 
 Which directories a team treats as vendored, as tests, or as unclear is that team's convention, and it evolves with
 the projects the team takes in. The repository holds an example to start from, `examples/roles/conventional.json`,
@@ -311,17 +399,15 @@ library are tests. A few names, such as `scripts` and `ci`, count only at the to
 directory with such a name often holds code the project ships. A license file in a [license directory](#license-files)
 belongs to the directory that contains the license directory, so `src/minizip/LICENSES/Zlib.txt` makes `src/minizip/`
 `unclear`, while a license file at the root, or in a license directory at the root such as
-`LICENSES/`, covers the whole project and makes nothing `unclear`. Under the reference ruleset, this roles
-file therefore drops tests and build scripts out of the concluded license, and a nested license file leaves the
-project undetermined until someone records role readings for that directory.
+`LICENSES/`, covers the whole project and makes nothing `unclear`.
 
 ### What location cannot decide
 
 Location cannot decide everything. Some projects bundle a single third-party file among their own files, with no
 directory or license file to mark it. jq's `src/jv_dtoa.c`, for example, is David M. Gay's `dtoa.c`, copyright Lucent
-Technologies, and it sits next to jq's own sources in `src/`, so the scan gives it the `project` role. Its license is
-still found and counted, because ScanCode reads the file's header and detects the `dtoa` license, but its role is
-wrong for anyone who needs to know which code is bundled, for example in order to remove or replace it. Only someone
+Technologies, and it sits next to jq's own sources in `src/`, so a deep scan gives it the `project` role. Its license
+is still found, because ScanCode reads the file's header and detects the `dtoa` license, but its role is wrong for
+anyone who needs to know which code is bundled, for example in order to remove or replace it. Only someone
 who reads the file can tell, and that reader records it in a role reading.
 
 Role readings are the way to specialize the roles of one project. A roles file and a ruleset apply to every project
@@ -331,9 +417,11 @@ the wrong role, or leaves it `unclear`, a reader records the right role in that 
 
 ## The findings
 
-`findings` holds the raw output of each tool for each file, one finding per tool and file. A finding has the `path`,
-the `tool` with its version, and a list of `detections`. An empty list means that the tool examined the file and
-named no license, as licensee does when it reports `NOASSERTION`.
+`findings` holds the raw output of each tool for each file, one finding per tool and file. The findings of a declaring
+file are its declarations, and those of a discovered file are discovered findings, which no determination reads. Of a
+manifest, a finding holds only the detections of its license field. A finding has the `path`, the `tool` with its
+version, and a list of `detections`. An empty list means that the tool examined the file and named no license, as
+licensee does when it reports `NOASSERTION`.
 
 A detection is one of two kinds:
 
@@ -410,19 +498,23 @@ that no other reading supersedes is active.
 How readings take effect:
 
 - For each path, the active role reading with the most specific location covering it gives its role. Among equally
-  specific ones, the reading with the latest `date` wins, and among those with the same date, the one recorded last. The role reading replaces the role the scan inferred.
-- An active declared reading applies to each file it cites that lies within its scope. Its expression replaces the
-  licenses and unknown texts found in the file, but only when the expression names every license that a tool
-  detected there, so a reading can restate or complete what the tools found but cannot remove a license they found.
-  It also states the license of a file that a tool could not read. When several declared readings apply to one file,
-  only the one with the latest `date`, or the last recorded among those with the same date, is tried, and when it omits a detected license, no older one is tried in its place; `review` lists
-  such a reading with the licenses it omits.
+  specific ones, the reading with the latest `date` wins, and among those with the same date, the one recorded last.
+  The role reading replaces the role the scan gave. On a declaring file, it decides whether the file counts; on a
+  discovered file, it changes only the role that `review` shows.
+- An active declared reading applies to each declaring file it cites that lies within its scope. Its expression replaces
+  the licenses and unknown texts found in the file, but only when the expression names every license that a tool
+  detected there, so a reading can restate or complete what the tools found but cannot remove a license they found. It
+  also states the license of a file that a tool could not read. When several declared readings apply to one file, only
+  the one with the latest `date`, or the last recorded among those with the same date, is tried, and when it omits a
+  detected license, no older one is tried in its place; `review` lists such a reading with the licenses it omits. A
+  reading that cites several declaring files can state a choice that the files make together: cited on `LICENSE-GPL` and
+  `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the `AND` that the two files would otherwise give.
 - A note reading has no effect on a determination.
 
 `review --add-reading` refuses a reading that fails the schema, reuses an id, cites a file that the evidence does not
-list, covers no file of the evidence, or supersedes a reading that is already superseded. Only the first two make the
-evidence invalid. The other three are checks that `review` makes to catch a reader's mistake, and evidence that holds
-such a reading is still valid. The walk-through in
+list, covers no file of the evidence, supersedes a reading that is already superseded, or is a declared reading that
+cites no declaring file. Only the first two make the evidence invalid. The other four are checks that `review` makes to
+catch a reader's mistake, and evidence that holds such a reading is still valid. The walk-through in
 [review.md](review.md) records readings against a fixture project.
 
 A new scan writes evidence without readings. Readings rest on the files of one snapshot, so the readings for a new

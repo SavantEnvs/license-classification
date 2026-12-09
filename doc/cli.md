@@ -7,7 +7,7 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 
 | Command | What it does |
 | --- | --- |
-| `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--core=FILE] [--roles=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree, by default to `license-evidence.json`. |
+| `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--core=FILE] [--scancode=FILE] [--licensee=FILE] [--deep [--roles=FILE]]` | Writes the evidence of a source tree, by default to `license-evidence.json`: of its declaring files, and with `--deep` of the whole tree. |
 | `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
 | `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader and which open items of the determination under the ruleset a reading can settle. |
 | `review EVIDENCE --add-reading=FILE [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given. |
@@ -17,30 +17,32 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 
 ## Configuration
 
-Each component reads its own config file: the ruleset reads `ruleset.json`, the tool's own core reads `core.json`,
-which decides which files are license files, the role assignment of `scan` reads `roles.json`, ScanCode Toolkit reads
-`scancode.json`, and licensee reads `licensee.json`. Each file is found at the first of these locations where it
-exists:
+Each component reads its own config file: the ruleset reads `ruleset.json`, the tool's own core reads `core.json`, which
+decides which files declare the project's license and which are license files, the role assignment of `scan --deep`
+reads `roles.json`, ScanCode Toolkit reads `scancode.json`, and licensee reads `licensee.json`. Each file is found at
+the first of these locations where it exists:
 
 1. the path given by the option `--ruleset`, `--core`, `--roles`, `--scancode`, or `--licensee`;
 2. `~/.config/license-classification/`, or `$XDG_CONFIG_HOME/license-classification/` when that variable is set;
 3. `license-classification/` under each directory of `$XDG_CONFIG_DIRS`, which is `/etc/xdg` unless set;
 4. the reference configs inside the installed package, in `license_classification/configs/`.
 
-A file found at a location is used even when it is invalid: the command then fails with status 1 instead of falling
-back to the next location, and so does an option that names a missing file. The evidence keeps a copy of the core
-config, of the roles file, and of each scanning tool's config, and the determination records the ruleset's name,
-version, and digest, so a config taken from a default location always shows in the result. Both record a config by
+A file found at a location is used even when it is invalid: the command then fails with status 1 instead of falling back
+to the next location, and so does an option that names a missing file. The evidence keeps a copy of the core config, of
+each scanning tool's config, and, after a deep scan, of the roles file, and the determination records the ruleset's
+name, version, and digest, so a config taken from a default location always shows in the result. Both record a config by
 its content, never by the path at which it was found, so the same configs give the same bytes on every machine.
 [specification.md](specification.md#11-configuration) gives every member of each file and the exact rules.
 
 The reference configs are the reference ruleset; a core config whose patterns match the conventional names of license
-files, such as `LICENSE`, `COPYING`, and `NOTICE`, and leave out source files such as `license.py`; a roles file with
-no rules, which makes every file `project`; `scancode.json` with a minimum license score of 0 and a timeout of 600
-seconds per file; and `licensee.json` with a confidence threshold of 70. No other roles file ships with the tool. The
-repository has an example, `examples/roles/conventional.json`, which assigns roles by the names that projects
-conventionally use, such as `vendor/` and `tests/` ([evidence.md](evidence.md#roles)). To use it, copy it from a
-checkout of the repository, and give it with `--roles` or install it as `~/.config/license-classification/roles.json`.
+files, such as `LICENSE`, `COPYING`, and `NOTICE`, and leave out source files such as `license.py`, and which takes the
+root's license files, README files, and package manifests as the files that declare the project's license; a roles file
+with no rules, which makes every discovered file `project`; `scancode.json` with a minimum license score of 0 and a
+timeout of 600 seconds per file; and `licensee.json` with a confidence threshold of 70. No other roles file ships with
+the tool. The repository has an example, `examples/roles/conventional.json`, which assigns roles by the names that
+projects conventionally use, such as `vendor/` and `tests/` ([evidence.md](evidence.md#roles)). To use it in a deep
+scan, copy it from a checkout of the repository, and give it with `--roles` or install it as
+`~/.config/license-classification/roles.json`.
 
 `config` shows where each file a command would use is, with the step that found it in parentheses: `option`, `user`,
 `system`, or `package`. Its last lines are the places the source data is read from, in order: the cache and then the
@@ -63,11 +65,17 @@ Options that do not change the result, such as `--processes` and `--cache-dir`, 
 `scan` accepts a git checkout or a plain directory. A checkout must be clean and at the given commit: scan refuses a
 checkout with modified, untracked, or ignored files. The repository defaults to the checkout's `origin` remote, with
 any credentials removed from the URL. For a plain directory, the commit must be a full object id, and `--repository`
-is required. `scan` always runs ScanCode Toolkit, which the `scan` extra of the package installs, and it also runs
-licensee when `licensee` is on the `PATH`. ScanCode prints its progress to standard error. A file that ScanCode fails
-on is recorded in the evidence with ScanCode's error, and the scan continues; [evidence.md](evidence.md#the-files)
-says when a ScanCode failure fails the scan instead and how licensee's reports on links and on `LICENSES/` are
-recorded.
+is required. By default `scan` reads only the files that declare the project's license, such as `LICENSE`, the
+README, and the license field of a `package.json`, and takes a few seconds whatever the size of the tree. With
+`--deep`, it also reads every other file, as discovered findings that never change a determination; only then does it
+read the roles file, and `--roles` without `--deep` is a usage error ([evidence.md](evidence.md#the-declared-view)).
+`scan` always runs ScanCode Toolkit, which the `scan` extra of the package installs, and it also runs licensee over
+the declaring files when `licensee` is on the `PATH`. ScanCode prints its progress to standard error. ScanCode needs a
+package-index cache that it can write; `scan` gives it the directory named by `SCANCODE_PACKAGE_INDEX_CACHE`, or
+`license-classification/scancode-package-index` under the user's cache directory when that variable is unset. A file
+that ScanCode fails on is recorded in the evidence with ScanCode's error, and the scan continues;
+[evidence.md](evidence.md#the-files) says when a ScanCode failure fails the scan instead and how licensee's reports
+on `LICENSES/` are recorded.
 
 `determine` never downloads anything. It reads the data of the ruleset's sources from the cache, which `fetch` fills,
 and then from the data directories, `license-classification/sources` under each directory of `$XDG_DATA_DIRS`
@@ -101,17 +109,18 @@ that do not go together, such as `review --add-reading` with `--json`.
 
 The image `ghcr.io/savantenvs/license-classification:<version>` contains the tool, ScanCode Toolkit, licensee, the
 reference configs in `/etc/xdg/license-classification/`, and the data of the reference ruleset's sources in
-`/usr/share/license-classification/sources`, a data directory, so `scan` and `determine` with the reference ruleset
-run in it without network access. The data's
-notices and attributions are at `/usr/share/doc/license-classification/reference.NOTICE`. Its entry
-point is `license-classification`. Run it as the user who owns the checkout, because git refuses to read a repository
-that another user owns, and mount the working directory at the same path:
+`/usr/share/license-classification/sources`, a data directory, so `scan` and `determine` with the reference ruleset run
+in it without network access. It sets `SCANCODE_PACKAGE_INDEX_CACHE` to a directory that every user may write, where
+ScanCode's package-index cache is built when the image is built. The data's notices and attributions are at
+`/usr/share/doc/license-classification/reference.NOTICE`. Its entry point is `license-classification`. Run it as the
+user who owns the checkout, because git refuses to read a repository that another user owns, and mount the working
+directory at the same path:
 
 ```console
 $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
     ghcr.io/savantenvs/license-classification:0.1.0 \
     scan --commit="$(git -C cJSON rev-parse HEAD)" --output=cjson.evidence.json cJSON
-cjson.evidence.json: 63 files, 65 findings
+cjson.evidence.json: 2 files, 4 findings
 $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
     ghcr.io/savantenvs/license-classification:0.1.0 \
     determine --output=cjson.determination.json cjson.evidence.json
@@ -163,7 +172,6 @@ inputs, none of them required:
 | `repository` | the URL of the workflow's repository | The repository recorded in the evidence. |
 | `ruleset` | the image's reference ruleset | The path of the ruleset file to apply, relative to the workspace. |
 | `core` | the image's reference `core.json` | The path of the core config for the scan, relative to the workspace. |
-| `roles` | the image's reference roles file | The path of the roles file for the scan, relative to the workspace. |
 | `scancode` | the image's reference `scancode.json` | The path of ScanCode Toolkit's config, relative to the workspace. |
 | `licensee` | the image's reference `licensee.json` | The path of licensee's config, relative to the workspace. |
 | `evidence` | `license-evidence.json` | Where to write the evidence, relative to the workspace. |
@@ -171,9 +179,8 @@ inputs, none of them required:
 | `image` | `ghcr.io/savantenvs/license-classification:0.1.0` | The image to run. |
 
 Every path must stay inside the workspace. The tree must be a clean checkout, so the action runs before any step that
-builds in it or writes into it, and a config file must not lie inside the scanned tree unless it is committed there. To scan with roles by
-convention, commit a copy of `examples/roles/conventional.json` of this repository to your own, for example as
-`.github/license-roles.json`, and give it as `roles: source/.github/license-roles.json`.
+builds in it or writes into it, and a config file must not lie inside the scanned tree unless it is committed there.
+The action scans the declaring files only; it does not run a deep scan.
 
 The action sets five outputs. `evidence` and `determination` are the absolute paths of the two files. `status` is
 `determined` or `undetermined`. `expression` and `class` are the concluded SPDX license expression and class, and
