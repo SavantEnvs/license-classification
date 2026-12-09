@@ -23,7 +23,10 @@ reference ruleset is `src/license_classification/rulesets/reference.json` in a c
 checkout with modified, untracked, or ignored files. The repository defaults to the checkout's `origin` remote, with
 any credentials removed from the URL. For a plain directory, the commit must be a full object id, and `--repository`
 is required. `scan` always runs ScanCode Toolkit, which the `scan` extra of the package installs, and it also runs
-licensee when `licensee` is on the `PATH`. ScanCode prints its progress to standard error.
+licensee when `licensee` is on the `PATH`. ScanCode prints its progress to standard error. A file that ScanCode fails
+on is recorded in the evidence with ScanCode's error, and the scan continues; [evidence.md](evidence.md#the-files)
+says when a ScanCode failure fails the scan instead and how licensee's reports on links and on `LICENSES/` are
+recorded.
 
 `determine` never downloads anything. It reads the data of the ruleset's sources from the cache, which `fetch` fills.
 The global option `--cache-dir`, or the environment variable `LICENSE_CLASSIFICATION_CACHE_DIR`, sets where the cache
@@ -41,7 +44,7 @@ All commands share these exit statuses:
 | --- | --- |
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
 | 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a ruleset that fails validation, or a tree that is not the snapshot it is claimed to be. |
-| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit or licensee failed, a source's data is not in the cache or does not match its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
+| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that ScanCode did not scan, a source's data is not in the cache or does not match its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
 | 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
 
 A usage error on the command line also exits with status 2, as is usual for Python's argument parser. So do options

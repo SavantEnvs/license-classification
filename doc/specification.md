@@ -203,7 +203,10 @@ evidence document `E` has:
 - a snapshot `E.snap`, with a `repository`, a `commit`, and a `tree`;
 - a set of files `E.files`; each file `f` has a path `f.path`, unique within the evidence, a role `f.role` with its
   reason `f.reason`, and a sequence of errors `f.errors`, each naming a tool that could not read the file, which is
-  empty when the file's `errors` member is absent. Several errors may name the same tool;
+  empty when the file's `errors` member is absent. Several errors may name the same tool. `scan` records a regular
+  file of the tree under its own path, never a symbolic link, and it records an error when a tool failed on that one
+  file, such as ScanCode on a malformed PDF; an error of the scan as a whole writes no evidence
+  ([evidence.md](evidence.md#the-files));
 - a producer `E.producer`, with a name and a version: the program that wrote the evidence by running the scanning
   tools and turning their output into files and findings. `scan` records itself, `license-classification`, with the
   version of its package. The producer has no effect on section 6. It records which code wrote the evidence, so that

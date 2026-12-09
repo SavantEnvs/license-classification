@@ -70,7 +70,9 @@ ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`.
 
 `files` lists each license-relevant file: a file in which ScanCode found a license or a license-like text, a license
 file such as `LICENSE`, `COPYING`, or `NOTICE`, a file that licensee examined, and a file that ScanCode could not
-read. Each entry has these fields:
+read. A file here is always a regular file of the tree, never a symbolic link; [links and licensee's
+reports](#symbolic-links-and-licensees-reports) explains why and what happens to a tool's report on a link. Each entry
+has these fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -91,9 +93,61 @@ read. Each entry has these fields:
 }
 ```
 
-A file that ScanCode could not read is still listed, with ScanCode's error. Its findings are missing or incomplete,
-so when the file is in a counted role, the determination leaves its license open until a declared reading states it.
-An error that ScanCode reports for the scan as a whole, rather than for one file, fails the scan with exit status 2.
+A file that ScanCode could not read is still listed, with ScanCode's error. ScanCode fails on a single file when, for
+example, its text extraction raises an exception on a malformed PDF, or when the file takes longer than the scan's
+timeout. The error's message is ScanCode's, on one line and without the Python traceback, because the traceback
+names the paths and the Python version of the installation, which would make the evidence depend on where the scan
+ran:
+
+```json
+{
+  "errors": [
+    {
+      "message": "ERROR: for scanner: licenses: ERROR: Unknown error: TypeError: 'NoneType' object is not iterable",
+      "tool": {"name": "scancode-toolkit", "version": "33.0.0"}
+    }
+  ],
+  "path": "crash-122.pdf",
+  "role": "project",
+  "role_reason": "at the root of the tree",
+  "sha256": "db9ffdd05205b21068e0b00af8618ed52ef35a78e8096eee6452ed0451b3684b"
+}
+```
+
+The file's findings are missing or incomplete, so when the file is in a counted role, the determination leaves its
+license open, with an open item of kind `file`, until a declared reading states it. `review` lists the file among
+the files a tool could not read.
+
+ScanCode exits with a nonzero status both when it fails on single files and when it fails as a whole, so `scan` tells
+the two apart from ScanCode's output rather than from its exit status. ScanCode lists every error in the headers of
+its output, and an error of a single file appears there as `Path: <path>`, with the error itself on that file's
+entry. `scan` records the errors of single files and continues. It fails with exit status 2 when ScanCode wrote no
+output, when the headers hold any other error, such as one of a directory or one that names no path, and when
+ScanCode exits with a nonzero status without naming a file it failed on.
+
+### Symbolic links and licensee's reports
+
+Git records a symbolic link as the path it points to, not as the contents of a file, and ScanCode does not follow
+links, so the evidence lists only regular files, by their own paths. licensee does follow links, and it reports a file
+by its name alone, without its directory, because it examines only the root of the tree and a `LICENSES` directory
+there, as the [REUSE](https://reuse.software/spec/) layout puts license texts in `LICENSES/MIT.txt` and the like.
+`scan` therefore finds the file of each of licensee's reports as follows:
+
+1. The name is looked up at the root and under `LICENSES/`. When only one of the two is a file, the report is about it.
+   When both are, the report is about the one whose contents are the text that licensee reports it read. When both
+   have that text, the report is about both only if licensee reported the name twice; otherwise, and when neither has
+   that text, `scan` cannot tell which file licensee read, so it records no finding of licensee for either and says
+   so on standard error. Both files are still scanned by ScanCode under their own paths.
+2. When the file is a symbolic link, or lies under one, the report is recorded as licensee's finding for the regular
+   file that the link leads to, when that file is in the tree. For example, when `LICENSE` is a link to `COPYING`,
+   licensee's reports on both are recorded as one finding for `COPYING`, with the detections of both. A link that
+   leads out of the tree, or to no file, gives no finding, again with a note on standard error, because the file it
+   leads to is not part of the snapshot.
+
+A report on a name that is not in the tree at all, and a report on a regular file of the tree that ScanCode did not
+scan, mean that the two tools saw different trees, and `scan` fails with exit status 2. `scan` runs licensee with
+`--filesystem`, so that licensee reads the files of the tree rather than the objects of a git repository at its
+root.
 
 ## Roles
 
