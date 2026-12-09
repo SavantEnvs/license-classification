@@ -382,23 +382,32 @@ def test_determination_is_byte_identical_for_reordered_input(tmp_path: Path) -> 
 
 def test_evidence_lists_the_tools_that_ran() -> None:
     document = helpers.evidence()
-    document["tools"] = [{"name": "scancode-toolkit", "version": "33.0.0"}]
-    assert schema.problems("license-evidence", document) == []
-    assert evidence.consistency_problems(document) == []
-    loaded = evidence.Evidence.from_json(document)
-    assert loaded.to_json() == document
-    assert "tools" not in evidence.Evidence.from_json(helpers.evidence()).to_json()
+    assert evidence.Evidence.from_json(document).to_json() == document
     document["tools"] = [{"name": "scancode-toolkit", "version": "32.0.0"}]
     assert evidence.consistency_problems(document) == [
         "/findings/0: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
         "/findings/1: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
     ]
+    document["tools"] = []
+    assert schema.problems("license-evidence", document) != []
+    del document["tools"]
+    assert schema.problems("license-evidence", document) != []
+
+
+def test_evidence_names_its_producer_apart_from_the_tools() -> None:
+    document = helpers.evidence()
+    assert evidence.Evidence.from_json(document).producer == evidence.Tool("license-classification", "0.1.0")
+    document["tools"].append(dict(helpers.PRODUCER))
+    assert evidence.consistency_problems(document) == [
+        "/tools/1: 'license-classification' is the producer of the evidence, not a scanning tool"
+    ]
+    del document["producer"]
+    assert schema.problems("license-evidence", document) != []
 
 
 def test_evidence_records_the_errors_of_tools_that_could_not_read_a_file() -> None:
     document = helpers.evidence()
-    tool = {"name": "scancode-toolkit", "version": "33.0.0"}
-    document["tools"] = [tool]
+    tool = dict(helpers.SCANCODE)
     document["files"][1]["errors"] = [{"tool": tool, "message": "timeout"}]
     assert schema.problems("license-evidence", document) == []
     assert evidence.consistency_problems(document) == []

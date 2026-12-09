@@ -4,6 +4,7 @@ from typing import Any
 
 import pytest
 
+import license_classification
 from license_classification import evidence, scan, schema
 
 SNAPSHOT = evidence.Snapshot("https://example.org/tiny", "0" * 40, "1" * 40)
@@ -103,6 +104,7 @@ def test_a_detection_keeps_scancodes_spdx_expression_and_scores() -> None:
         }
     ]
     assert document["tools"] == [{"name": "scancode-toolkit", "version": "33.0.0"}]
+    assert document["producer"] == {"name": "license-classification", "version": license_classification.__version__}
 
 
 def test_a_dual_license_expression_is_kept_whole() -> None:

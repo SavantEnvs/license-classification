@@ -19,6 +19,8 @@ SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
 
 def _with_licensee(document: dict[str, Any], path: str, detections: list[dict[str, Any]]) -> dict[str, Any]:
     document["findings"].append({"path": path, "tool": LICENSEE, "detections": detections})
+    if LICENSEE not in document["tools"]:
+        document["tools"].append(LICENSEE)
     return document
 
 
@@ -305,6 +307,13 @@ def test_a_reading_of_the_same_date_may_supersede() -> None:
     data = reading("r2", "note", "2026-12-01", ["LICENSE"], supersedes=["r1"])
     added = review.add_reading(ev.Evidence.from_json(document), data, "reading.json")
     assert [r.id for r in added.readings] == ["r1", "r2"]
+
+
+def test_a_reading_keeps_the_producer_of_the_evidence() -> None:
+    document = sample()
+    document["producer"] = {"name": "license-classification", "version": "0.0.1"}
+    added = review.add_reading(ev.Evidence.from_json(document), reading("r1", "note", "2026-12-01", ["LICENSE"]), "r.json")
+    assert added.producer == ev.Tool("license-classification", "0.0.1")
 
 
 def test_cli_adds_a_reading_to_another_file_or_from_standard_input(

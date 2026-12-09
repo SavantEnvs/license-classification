@@ -135,11 +135,21 @@
       }
     }
   ],
+  "producer": {
+    "name": "license-classification",
+    "version": "0.1.0"
+  },
   "readings": [],
   "schema_version": 1,
   "snapshot": {
     "commit": "0123456789abcdef0123456789abcdef01234567",
     "repository": "https://github.com/example/widget",
     "tree": "89abcdef0123456789abcdef0123456789abcdef"
-  }
+  },
+  "tools": [
+    {
+      "name": "scancode-toolkit",
+      "version": "33.0.0"
+    }
+  ]
 }

@@ -14,10 +14,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from license_classification import canonical, evidence, roles, schema, spdx, tree
+from license_classification import __version__, canonical, evidence, roles, schema, spdx, tree
 
 SCANCODE = "scancode-toolkit"
 LICENSEE = "licensee"
+PRODUCER = evidence.Tool("license-classification", __version__)
 SCANCODE_OPTIONS = (
     "--license",
     "--classify",
@@ -335,6 +336,8 @@ def build_evidence(
     tools = {SCANCODE: scancode.tool} | ({LICENSEE: licensee.tool} if licensee is not None else {})
     return evidence.Evidence(
         snapshot=snapshot,
+        producer=PRODUCER,
+        tools=tuple(tools.values()),
         files=tuple(
             evidence.File(
                 path=path,
@@ -350,7 +353,6 @@ def build_evidence(
             for (path, name), found in sorted(detected.items())
         ),
         readings=(),
-        tools=tuple(tools.values()),
     )
 
 

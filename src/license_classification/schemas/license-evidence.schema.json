@@ -349,6 +349,7 @@
     },
     "tool": {
       "additionalProperties": false,
+      "description": "A program, by name and version.",
       "properties": {
         "name": {
           "$ref": "#/$defs/name"
@@ -368,7 +369,7 @@
   "$id": "https://github.com/savantenvs/license-classification/schemas/license-evidence.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot and the versions of the scanning tools.",
+  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot, the versions of the scanning tools, and the version of the program that produced it.",
   "properties": {
     "files": {
       "items": {
@@ -381,6 +382,10 @@
         "$ref": "#/$defs/finding"
       },
       "type": "array"
+    },
+    "producer": {
+      "$ref": "#/$defs/tool",
+      "description": "The program that produced the evidence, by running the scanning tools and turning their output into files and findings, with its version. It is not a scanning tool, so no finding or file error names it."
     },
     "readings": {
       "items": {
@@ -395,16 +400,19 @@
       "$ref": "#/$defs/snapshot"
     },
     "tools": {
-      "description": "The scanning tools that ran over the snapshot, with their versions. A tool that is not listed did not run, so the absence of its findings says nothing about the files.",
+      "description": "The scanning tools that ran over the snapshot, with their versions, at least one. A tool that is not listed did not run, so the absence of its findings says nothing about the files.",
       "items": {
         "$ref": "#/$defs/tool"
       },
+      "minItems": 1,
       "type": "array"
     }
   },
   "required": [
     "schema_version",
     "snapshot",
+    "producer",
+    "tools",
     "files",
     "findings",
     "readings"

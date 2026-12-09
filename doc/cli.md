@@ -66,8 +66,9 @@ $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD"
     --output=cjson.determination.json cjson.evidence.json
 ```
 
-A scan in the image and a scan on a host with the same tool versions write byte-identical evidence, and so do the
-determinations. To build the image from a clone, run `docker build -t license-classification .`.
+A scan in the image and a scan on a host with the same versions of license-classification and of the scanning tools
+write byte-identical evidence, and so do the determinations. To build the image from a clone, run
+`docker build -t license-classification .`.
 
 ## The GitHub Action
 

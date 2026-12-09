@@ -1,8 +1,8 @@
 # The license evidence
 
 The license evidence, usually `license-evidence.json`, records the facts about one snapshot that bear on its license.
-A snapshot is the source tree at one commit. The evidence depends only on the snapshot and on the versions of the
-scanning tools, never on a ruleset, so a snapshot is scanned once and its evidence is then reinterpreted under as many
+A snapshot is the source tree at one commit. The evidence depends only on the snapshot, on the versions of the
+scanning tools, and on the version of license-classification that wrote it, never on a ruleset, so a snapshot is scanned once and its evidence is then reinterpreted under as many
 rulesets as needed. Its schema is `src/license_classification/schemas/license-evidence.schema.json`.
 
 `scan` writes the evidence. `review --add-reading` appends readings to it. Nothing else changes it, and every command
@@ -16,6 +16,7 @@ digest identifies it. Determinations cite that digest.
 | --- | --- |
 | `schema_version` | The version of the evidence format, currently 1. |
 | `snapshot` | The snapshot the evidence describes. |
+| `producer` | The program that wrote the evidence, with its version. |
 | `tools` | The scanning tools that ran, each with its name and version. |
 | `files` | Every license-relevant file, with its digest and role. |
 | `findings` | The output of each tool for each file. |
@@ -37,14 +38,31 @@ same tree, whatever the commit is called.
 }
 ```
 
-## The tools
+## The producer and the tools
 
-`tools` lists the scanning tools that ran over the snapshot, such as `scancode-toolkit` 33.0.0 and `licensee`
-10.1.0. The member is optional and may be empty. When it is present, a tool that is not listed did not run, so the
-absence of its findings says nothing about the files, and every finding and file error must name a listed tool, by name
-and version, or the evidence is invalid. When it is absent, the evidence says nothing about which tools ran, and
-findings and errors are not checked against it. `scan` always writes `tools`; it always runs ScanCode Toolkit, and it
-runs licensee only when licensee is on the `PATH`.
+`producer` names the program that wrote the evidence: the code that ran the scanning tools, read their output, and
+chose the files, their roles, and the findings. `scan` records itself as `license-classification` with the version of
+its package. A change to the scanner, such as a new role rule or a different reading of ScanCode's output, can change
+the evidence of a snapshot even when the tools stay the same, so the producer's version shows which evidence was
+written before the change and needs a new scan. `review --add-reading` adds readings but leaves the producer as it is,
+because it does not change what the scan recorded.
+
+```json
+"producer": {"name": "license-classification", "version": "0.1.0"}
+```
+
+`tools` lists the scanning tools that ran over the snapshot, such as `scancode-toolkit` 33.0.0 and `licensee` 10.1.0,
+and has at least one entry. A tool that is not listed did not run, so the absence of its findings says nothing about
+the files. Every finding and file error names a listed tool, by name and version, or the evidence is invalid. The
+producer is not a scanning tool: it is never listed in `tools`, and no finding or error names it. `scan` always runs
+ScanCode Toolkit, and it runs licensee only when licensee is on the `PATH`.
+
+```json
+"tools": [
+  {"name": "licensee", "version": "10.1.0"},
+  {"name": "scancode-toolkit", "version": "33.0.0"}
+]
+```
 
 ## The files
 

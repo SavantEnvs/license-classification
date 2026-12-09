@@ -6,6 +6,8 @@ SHA_A = "a" * 64
 SHA_B = "b" * 64
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 TREE = "89abcdef0123456789abcdef0123456789abcdef"
+PRODUCER = {"name": "license-classification", "version": "0.1.0"}
+SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
 
 
 def evidence() -> dict[str, Any]:
@@ -13,6 +15,8 @@ def evidence() -> dict[str, Any]:
     return {
         "schema_version": 1,
         "snapshot": {"repository": "https://github.com/example/project", "commit": COMMIT, "tree": TREE},
+        "producer": dict(PRODUCER),
+        "tools": [dict(SCANCODE)],
         "files": [
             {"path": "LICENSE", "sha256": SHA_A, "role": "project", "role_reason": "at the root of the tree"},
             {

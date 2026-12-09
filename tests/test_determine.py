@@ -156,6 +156,8 @@ def evidence(files: Mapping[str, tuple[str, Sequence[Detection]]], readings: Seq
     return {
         "schema_version": 1,
         "snapshot": {"repository": REPOSITORY, "commit": helpers.COMMIT, "tree": helpers.TREE},
+        "producer": dict(helpers.PRODUCER),
+        "tools": [dict(helpers.SCANCODE)],
         "files": file_docs,
         "findings": findings,
         "readings": list(readings),

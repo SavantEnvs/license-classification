@@ -204,7 +204,12 @@ evidence document `E` has:
 - a set of files `E.files`; each file `f` has a path `f.path`, unique within the evidence, a role `f.role` with its
   reason `f.reason`, and a sequence of errors `f.errors`, each naming a tool that could not read the file, which is
   empty when the file's `errors` member is absent. Several errors may name the same tool;
-- an optional set of tools `E.tools`, each with a name and a version;
+- a producer `E.producer`, with a name and a version: the program that wrote the evidence by running the scanning
+  tools and turning their output into files and findings. `scan` records itself, `license-classification`, with the
+  version of its package. The producer has no effect on section 6. It records which code wrote the evidence, so that
+  evidence written before a change to the scanner can be found and scanned again;
+- a nonempty set of tools `E.tools`, the scanning tools that ran, each with a name and a version. A tool that is not
+  in `E.tools` did not run, so the absence of its findings says nothing about the files;
 - a set of findings; each finding names a path, a tool, and a sequence of detections, and each detection is either a
   license detection with an expression or an unknown detection with a text digest. An unknown detection is a text that
   looks like a license but matches no published license, named by the SHA-256 digest of the text, 64 lowercase
@@ -224,6 +229,8 @@ These schema rules are easy to miss:
 
 - No object of the evidence has a member that the schema does not define for it. For a reading, that means a member
   of another kind: a note with a `path`, or a role reading with a `scope`, is invalid.
+- `producer` and `tools` are required, and `tools` has at least one item: every file of the evidence is one that a
+  scanning tool found license-relevant, so evidence that no tool produced has nothing to record.
 - A file's `errors`, when present, has at least one item, so a file that no tool failed to read leaves the member
   out.
 - A detection's `license_flags`, when present, has at least one item and no flag twice.
@@ -237,9 +244,8 @@ These schema rules are easy to miss:
 The conditions that the schema cannot express are these:
 
 1. No two files have the same path.
-2. `tools` is optional, and it may be empty. When it is absent, no check is made against it. When it is present, even
-   as `[]`, no two tools have the same name, and the tool, by name and version, of every file error and every finding
-   is in `tools`.
+2. No two tools have the same name, no tool has the name of the producer, and the tool, by name and version, of every
+   file error and every finding is in `tools`. So no finding or file error names the producer.
 3. Every finding's path is the path of a file, and no two findings have the same path and tool name.
 4. The `license_flags` of every detection are strictly increasing in ScanCode's order, which is `is_license_text`,
    `is_license_notice`, `is_license_reference`, `is_license_tag`, `is_license_intro`, `is_license_clue`. So a repeated
@@ -977,9 +983,10 @@ ruleset keeps its order, so reordering the elements of any array changes the dig
 or changing whitespace does not. Section 8.2 says which array orders also change the determination itself.
 
 **The evidence digest** is the digest of the evidence with three of its arrays sorted: `H(E) = sha256(canon(E'))`, where
-`E'` is `E` with `files` sorted by `path`, `findings` sorted by (`path`, `tool.name`), and `tools`, when present, sorted
-by `name`, all in code-point order. Every other array, including `readings`, `detections`, `errors`, and
-`license_flags`, keeps its recorded order.
+`E'` is `E` with `files` sorted by `path`, `findings` sorted by (`path`, `tool.name`), and `tools` sorted by `name`, all
+in code-point order. Every other array, including `readings`, `detections`, `errors`, and `license_flags`, keeps its
+recorded order. The producer and the versions of the tools are part of `E`, so two versions of the producer that write
+the same files and findings for a snapshot still write evidence with different digests.
 
 The determination itself carries no digest. Its bytes are `canon(Det(E, R))`.
 
@@ -1138,9 +1145,8 @@ A second ruleset, `osadl-first`, is the reference ruleset with `osadl` moved to 
 }
 ```
 
-The two determinations share their `evidence` member,
-`72f9d647a34a99d72a5fd6e26134d461e026d494d07484d27b187cd21389b1ea`, and differ in their ruleset digests: this is
-reinterpretation (8.3).
+The two determinations share their `evidence` member, which holds the same digest `H(E)`, and differ in their ruleset
+digests: this is reinterpretation (8.3).
 
 ### 9.3 A conjunction and a disjunction
 

@@ -58,6 +58,6 @@ def test_scan_writes_valid_deterministic_evidence(tmp_path: Path) -> None:
     weird = [f for f in document.findings if f.path == "extras/weird/LICENSE"][0].detections
     digest = hashlib.sha256((FIXTURE / "extras/weird/LICENSE").read_bytes()).hexdigest()
     assert weird == (evidence.UnknownDetection(digest, {}),)
-    tools = {t.name for t in document.tools or ()}
+    tools = {t.name for t in document.tools}
     assert "scancode-toolkit" in tools
     assert ("licensee" in tools) == (shutil.which("licensee") is not None)
