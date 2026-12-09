@@ -284,9 +284,11 @@ Abstractly, a ruleset `R` has:
 
 The `license` string has an exact form, which the ruleset schema checks: one name over `A–Z a–z 0–9 . + -`,
 optionally followed by ` WITH ` and a second such name, where `WITH` is in capitals with exactly one space on each
-side. So `X with Y` and `X  WITH Y` fail the schema. The string is not split into tokens; it is the subject as
-written. Rule 5 of section 5.3 adds that neither name is a keyword. Two subjects are equal when they have the same type
-and equal strings, compared exactly. Section 5.3 says which defaults are well typed.
+side. Neither name may begin with `DocumentRef-` or `AdditionRef-`, or with `LicenseRef-` other than
+`LicenseRef-scancode-`, the same exclusions that section 3.2 states for evidence. So `X with Y`, `X  WITH Y`, and
+`LicenseRef-mine` fail the schema. The string is not split into tokens; it is the subject as written. Rule 5 of
+section 5.3 adds that neither name is a keyword. Two subjects are equal when they have the same type and equal
+strings, compared exactly. Section 5.3 says which defaults are well typed.
 
 ## 4. Source data
 
