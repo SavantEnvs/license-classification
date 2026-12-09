@@ -196,7 +196,8 @@ All commands share these exit statuses:
 | 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit or licensee failed, a source's data is not in the cache or does not match its pinned digest, or a download or a write to the cache failed. |
 | 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
 
-A usage error on the command line also exits with status 2, as is usual for Python's argument parser.
+A usage error on the command line also exits with status 2, as is usual for Python's argument parser. So do options
+that do not go together, such as `review --add-reading` with `--json`.
 
 ## The three documents
 

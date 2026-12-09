@@ -344,10 +344,10 @@ def test_cli_refuses_an_invalid_reading_and_leaves_the_evidence(
 
 @pytest.mark.parametrize(
     "extra",
-    [["--add-reading", "r.json", "--json"], ["--add-reading", "r.json", "--ruleset", "reference"], ["-o", "out.json"]],
+    [["--add-reading", "r.json", "--json"], ["--add-reading", "r.json", "--ruleset", "ruleset.json"], ["-o", "out.json"]],
 )
 def test_cli_refuses_options_that_do_not_go_together(extra: list[str], unclear_evidence: Path) -> None:
-    assert cli.main(["review", str(unclear_evidence), *extra]) == cli.EXIT_INVALID
+    assert cli.main(["review", str(unclear_evidence), *extra]) == cli.EXIT_USAGE == 2
 
 
 def test_cli_lists_as_text_and_as_canonical_json(

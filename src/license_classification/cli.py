@@ -15,6 +15,7 @@ EXIT_OK = 0
 EXIT_INVALID = 1
 EXIT_UNAVAILABLE = 2
 EXIT_INTERNAL = 3
+EXIT_USAGE = 2
 
 
 def _scan(args: argparse.Namespace) -> int:
@@ -103,11 +104,11 @@ def _review(args: argparse.Namespace) -> int:
     if args.add_reading is not None:
         if args.ruleset is not None or args.json:
             print("license-classification review: --add-reading takes neither --ruleset nor --json", file=sys.stderr)
-            return EXIT_INVALID
+            return EXIT_USAGE
         return _add_reading(args)
     if args.output is not None:
         print("license-classification review: -o is only for --add-reading", file=sys.stderr)
-        return EXIT_INVALID
+        return EXIT_USAGE
     try:
         evidence = ev.read(args.evidence)
     except (OSError, schema.DocumentError) as error:
