@@ -57,10 +57,12 @@ With pip, `pip install '.[scan]'` installs the same into the active environment.
 `gem install licensee -v 10.1.0` installs the version that the image carries. Without licensee, scan runs ScanCode
 alone, and the evidence lists only ScanCode among the tools that ran.
 
-A ruleset reads the data of its sources from a local cache, which `fetch` fills once:
+Every command that applies a ruleset takes the path of its file; there is no default ruleset. The reference ruleset
+is at `src/license_classification/rulesets/reference.json` in a clone, and at `rulesets/reference.json` inside the installed `license_classification` package. A
+ruleset reads the data of its sources from a local cache, which `fetch` fills once:
 
 ```console
-$ license-classification fetch reference
+$ license-classification fetch src/license_classification/rulesets/reference.json
 blue-oak-copyleft: downloaded https://web.archive.org/web/20260611041939id_/https://blueoakcouncil.org/copyleft.json -> ...
 ...
 spdx: downloaded https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/json/exceptions.json -> ...
@@ -73,15 +75,16 @@ $ git clone --quiet https://github.com/DaveGamble/cJSON
 $ git -C cJSON checkout --quiet 6d9f2443ab071f86e5d9b43025a40929ec41c46c
 $ license-classification scan --commit="$(git -C cJSON rev-parse HEAD)" --output=cjson.evidence.json cJSON
 cjson.evidence.json: 63 files, 65 findings
-$ license-classification determine --ruleset=reference --output=cjson.determination.json cjson.evidence.json
+$ license-classification determine --ruleset=src/license_classification/rulesets/reference.json \
+    --output=cjson.determination.json cjson.evidence.json
 ```
 
 The determination concludes `MIT`, in the class `permissive`, with no open items.
 
 ### The image
 
-The image `ghcr.io/savantenvs/license-classification:<version>` contains the tool, ScanCode Toolkit, licensee, and
-the data of the reference ruleset's sources, so scan and determine run in it without network access. Run the image
+The image `ghcr.io/savantenvs/license-classification:<version>` contains the tool, ScanCode Toolkit, licensee, the
+reference ruleset at `/usr/share/license-classification/rulesets/reference.json`, and the data of its sources, so scan and determine run in it without network access. Run the image
 as the user who owns the checkout, because git refuses to read a repository that another user owns:
 
 ```console
@@ -91,7 +94,8 @@ $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD"
 cjson.evidence.json: 63 files, 65 findings
 $ docker run --rm --network none --user "$(id -u):$(id -g)" --volume "$PWD:$PWD" --workdir "$PWD" \
     ghcr.io/savantenvs/license-classification:0.1.0 \
-    determine --ruleset=reference --output=cjson.determination.json cjson.evidence.json
+    determine --ruleset=/usr/share/license-classification/rulesets/reference.json \
+    --output=cjson.determination.json cjson.evidence.json
 ```
 
 A scan in the image and a scan on a host with the same tool versions write byte-identical evidence, and so do the
@@ -120,8 +124,11 @@ jobs:
           persist-credentials: false
       # Scan refuses a tree with modified, untracked, or ignored files, so this step runs before any step
       # that builds in or writes into the checkout.
+      # The ruleset is a file of the checkout, such as a copy of the reference ruleset.
       - id: licenses
         uses: savantenvs/license-classification@v0.1.0
+        with:
+          ruleset: licenses/ruleset.json
       - uses: actions/upload-artifact@v7
         with:
           name: licenses
@@ -139,14 +146,14 @@ jobs:
           test "$CLASS" = permissive
 ```
 
-The action takes these inputs, all optional:
+The action takes these inputs, of which only `ruleset` is required:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
 | `path` | `.` | The source tree to scan, relative to the workspace. |
 | `commit` | `${{ github.sha }}` | The commit the tree is checked out at. |
 | `repository` | the URL of the workflow's repository | The repository recorded in the evidence. |
-| `ruleset` | `reference` | The name of a shipped ruleset, or the path of a ruleset file in the workspace. |
+| `ruleset` | none | The path of the ruleset file to apply, relative to the workspace. |
 | `evidence` | `license-evidence.json` | Where to write the evidence, relative to the workspace. |
 | `determination` | `license-determination.json` | Where to write the determination, relative to the workspace. |
 | `image` | `ghcr.io/savantenvs/license-classification:0.1.0` | The image to run. |
@@ -157,16 +164,15 @@ both are empty when the status is `undetermined`. The action fails only when a c
 license is a result, not a failure, so a workflow that requires a determined license checks `status` itself, as the
 example does.
 
-With a shipped ruleset, the action runs without network access. With a ruleset file from the workspace, it downloads
-the data of those of the ruleset's sources that the image does not already carry.
+The action downloads the data of those of the ruleset's sources that the image does not already carry, so a ruleset
+whose sources are those of the reference ruleset needs no network access beyond pulling the image.
 
 ## Commands
 
 Every command writes its documents in canonical form: UTF-8 JSON with sorted keys, two-space indentation, no
 floating-point numbers, and a trailing newline. The global option `--cache-dir`, or the environment variable
 `LICENSE_CLASSIFICATION_CACHE_DIR`, sets where the data of rulesets' sources is cached; by default it is the user's
-cache directory. A ruleset argument is either the name of a shipped ruleset, such as `reference`, or the path of a
-ruleset file.
+cache directory. A ruleset argument is always the path of a ruleset file.
 
 | Command | What it does |
 | --- | --- |
@@ -376,7 +382,7 @@ determination's open items into those a reading can settle and those only the ru
 they ask how to classify a license that no authority classifies. Here is the review of a small fixture project:
 
 ```console
-$ license-classification review --ruleset=reference tiny.evidence.json
+$ license-classification review --ruleset=src/license_classification/rulesets/reference.json tiny.evidence.json
 Evidence of https://github.com/example/tiny.git at d4197ad5bc1f4569c32285621c4f62faf0bf688e
 
 Paths whose role the scan left unclear: 2
@@ -420,7 +426,7 @@ scan writes evidence without readings, and the readings for a new snapshot are r
 
 ## The reference ruleset
 
-The reference ruleset, `src/license_classification/rulesets/reference.json`, version 1.0.0, is an example and a
+The reference ruleset, `src/license_classification/rulesets/reference.json`, version 1.0.0, which the image carries at `/usr/share/license-classification/rulesets/reference.json`, is an example and a
 baseline. It shows how a ruleset is written, and it gives an answer that anyone can reproduce. It is not a
 recommendation, and it is not legal advice. Customers bring their own rulesets, which their legal teams write or
 translate from their contracts, and those rulesets are not kept in this repository.
@@ -638,7 +644,7 @@ Two pytest markers select tests that are skipped by default:
   $ docker run --rm --network none license-classification:test
   ```
 
-The schemas are in `src/license_classification/schemas/`, the shipped rulesets in
+The schemas are in `src/license_classification/schemas/`, the reference ruleset in
 `src/license_classification/rulesets/`, and the role rules in `src/license_classification/roles.py`.
 
 ## Releasing

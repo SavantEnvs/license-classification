@@ -1,7 +1,6 @@
 """A ruleset: the sources it consults, the authorities that answer each question, how answers combine, and the
 defaults its owner gives where no authority answers."""
 
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +13,8 @@ SCHEMA_VERSION = 1
 AUTHORITIES = "authorities"
 DEFAULTS = "defaults"
 WILDCARD = "*"
-SHIPPED = Path(__file__).parent / "rulesets"
+REFERENCE = Path(__file__).parent / "rulesets" / "reference.json"
+"""The reference ruleset, which ships with the package as an example and a starting point."""
 
 Walk = Literal["pair", "base"]
 SourceFormat = Literal[
@@ -436,15 +436,3 @@ def read(path: Path) -> Ruleset:
     if found:
         raise RulesetError(str(path), found)
     return ruleset
-
-
-def shipped() -> list[str]:
-    """Return the names of the rulesets shipped with the package."""
-    return sorted(path.stem for path in SHIPPED.glob("*.json"))
-
-
-def locate(argument: str) -> Path:
-    """Return the file a ruleset argument names: a shipped ruleset by its name, such as 'reference', or else a path."""
-    if re.fullmatch(r"[a-z0-9][a-z0-9_-]*", argument) and (SHIPPED / f"{argument}.json").is_file():
-        return SHIPPED / f"{argument}.json"
-    return Path(argument)

@@ -20,9 +20,9 @@ inputs:
     default: ${{ github.server_url }}/${{ github.repository }}
   ruleset:
     description: >-
-      The ruleset to apply: the name of a shipped ruleset, such as reference, whose source data the image carries,
-      or the path of a ruleset file in the workspace, whose source data the action downloads.
-    default: reference
+      The path of the ruleset file to apply, relative to the workspace. The action downloads the data of those of
+      its sources that the image does not already carry.
+    required: true
   evidence:
     description: Where to write the license evidence, relative to the workspace.
     default: license-evidence.json

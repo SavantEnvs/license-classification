@@ -27,6 +27,8 @@ evidence=$(inside_workspace "$INPUT_EVIDENCE") || fail "the evidence input leave
 determination=$(inside_workspace "$INPUT_DETERMINATION") \
     || fail "the determination input leaves the workspace: $INPUT_DETERMINATION"
 [ -d "$tree" ] || fail "the path input does not name a directory: $INPUT_PATH"
+ruleset=$(inside_workspace "$INPUT_RULESET") || fail "the ruleset input leaves the workspace: $INPUT_RULESET"
+[ -f "$ruleset" ] || fail "the ruleset input does not name a file: $INPUT_RULESET"
 mkdir -p -- "$(dirname -- "$evidence")" "$(dirname -- "$determination")"
 
 run=(docker run --rm --user "$(id -u):$(id -g)" --volume "$workspace:$workspace" --workdir "$workspace")
@@ -38,21 +40,15 @@ docker image inspect -- "$INPUT_IMAGE" >/dev/null 2>&1 || docker pull --quiet --
 "${offline[@]}" -- "$INPUT_IMAGE" scan --commit="$INPUT_COMMIT" --repository="$INPUT_REPOSITORY" \
     --output="$evidence" -- "$tree" || fail "scan failed"
 
-if [[ "$INPUT_RULESET" =~ ^[a-z0-9][a-z0-9_-]*$ ]] && [ ! -e "$workspace/$INPUT_RULESET" ]; then
-    "${offline[@]}" -- "$INPUT_IMAGE" determine --ruleset="$INPUT_RULESET" --output="$determination" -- "$evidence" \
-        || fail "determine failed"
-else
-    ruleset=$(inside_workspace "$INPUT_RULESET") || fail "the ruleset input leaves the workspace: $INPUT_RULESET"
-    cache="$RUNNER_TEMP/license-classification-sources"
-    mkdir -p -- "$cache"
-    cached=(--volume "$cache:$cache" --env "LICENSE_CLASSIFICATION_CACHE_DIR=$cache")
-    # Seeds the cache with the data the image carries, so that only sources the image lacks are downloaded.
-    "${offline[@]}" "${cached[@]}" --entrypoint cp -- "$INPUT_IMAGE" -R /usr/share/license-classification/sources/. "$cache/" \
-        || fail "cannot copy the source data of the image"
-    "${run[@]}" "${cached[@]}" -- "$INPUT_IMAGE" fetch -- "$ruleset" || fail "fetch failed"
-    "${offline[@]}" "${cached[@]}" -- "$INPUT_IMAGE" determine --ruleset="$ruleset" --output="$determination" \
-        -- "$evidence" || fail "determine failed"
-fi
+cache="$RUNNER_TEMP/license-classification-sources"
+mkdir -p -- "$cache"
+cached=(--volume "$cache:$cache" --env "LICENSE_CLASSIFICATION_CACHE_DIR=$cache")
+# Seeds the cache with the data the image carries, so that only sources the image lacks are downloaded.
+"${offline[@]}" "${cached[@]}" --entrypoint cp -- "$INPUT_IMAGE" -R /usr/share/license-classification/sources/. "$cache/" \
+    || fail "cannot copy the source data of the image"
+"${run[@]}" "${cached[@]}" -- "$INPUT_IMAGE" fetch -- "$ruleset" || fail "fetch failed"
+"${offline[@]}" "${cached[@]}" -- "$INPUT_IMAGE" determine --ruleset="$ruleset" --output="$determination" \
+    -- "$evidence" || fail "determine failed"
 
 {
     echo "evidence=$evidence"

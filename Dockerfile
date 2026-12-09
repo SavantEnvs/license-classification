@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
-# The image ghcr.io/savantenvs/license-classification: the command-line tool with ScanCode Toolkit, licensee, and
-# the data of the reference ruleset's sources, so that scan and determine run without network access.
+# The image ghcr.io/savantenvs/license-classification: the command-line tool with ScanCode Toolkit, licensee, the
+# reference ruleset at /usr/share/license-classification/rulesets/reference.json, and the data of its sources, so
+# that scan and determine run without network access.
 
 ARG PYTHON_IMAGE=python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 ARG UV_IMAGE=ghcr.io/astral-sh/uv:0.9.7@sha256:ba4857bf2a068e9bc0e64eed8563b065908a4cd6bfb66b531a9c424c8e25e142
@@ -25,9 +26,10 @@ COPY src ./src
 RUN uv sync --frozen --no-dev --extra scan --no-editable
 ENV PATH=/opt/license-classification/bin:$PATH \
     LICENSE_CLASSIFICATION_CACHE_DIR=/usr/share/license-classification/sources
+COPY src/license_classification/rulesets/reference.json /usr/share/license-classification/rulesets/reference.json
 # ScanCode builds its license index on first use; building it here keeps every scan from paying for it.
-RUN license-classification fetch reference \
-    && license-classification validate reference \
+RUN license-classification fetch /usr/share/license-classification/rulesets/reference.json \
+    && license-classification validate /usr/share/license-classification/rulesets/reference.json \
     && mkdir /tmp/warm && echo 'SPDX-License-Identifier: MIT' > /tmp/warm/a.c \
     && scancode --license --quiet --json /tmp/warm.json /tmp/warm \
     && rm -rf /tmp/warm /tmp/warm.json

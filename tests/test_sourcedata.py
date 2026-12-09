@@ -379,15 +379,16 @@ def test_cli_fetch_of_an_invalid_ruleset_fails(tmp_path: Path) -> None:
     assert cli.main(["--cache-dir", str(tmp_path), "fetch", str(path)]) == cli.EXIT_INVALID
 
 
-def test_a_shipped_ruleset_is_located_by_name(tmp_path: Path) -> None:
-    assert "reference" in rs.shipped()
-    assert rs.locate("reference") == rs.SHIPPED / "reference.json"
-    assert rs.locate("reference.json") == Path("reference.json")
-    assert rs.locate(str(tmp_path / "reference")) == tmp_path / "reference"
+def test_a_ruleset_argument_is_a_path_and_never_a_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["validate", "reference"]) == cli.EXIT_INVALID
+    assert "reference: cannot be read" in capsys.readouterr().err
 
 
 def test_reference_ruleset_is_valid_and_canonical() -> None:
-    path = rs.locate("reference")
+    path = rs.REFERENCE
     assert canonical.is_canonical(path.read_bytes())
     reference = rs.read(path)
     assert (reference.name, reference.version, reference.defaults) == ("reference", "1.0.0", ())
@@ -403,7 +404,7 @@ def test_reference_ruleset_is_valid_and_canonical() -> None:
     reason="downloads the reference ruleset's data; set LICENSE_CLASSIFICATION_NETWORK_TESTS=1",
 )
 def test_reference_ruleset_data_downloads_and_answers(tmp_path: Path) -> None:
-    path = rs.locate("reference")
+    path = rs.REFERENCE
     reference = rs.read(path)
     sourcedata.fetch(reference, tmp_path)
     index = sourcedata.open_index(reference, tmp_path)

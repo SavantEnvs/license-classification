@@ -12,8 +12,8 @@ jobs:
   action:
     runs-on: ubuntu-24.04
     steps:
-      # The checkout goes into a subdirectory, so that the files the action writes at the top of the workspace leave
-      # the scanned tree clean for the second run.
+      # The checkout goes into a subdirectory, so that the files the action writes at the top of the workspace stay
+      # out of the scanned tree.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: subject
@@ -24,37 +24,25 @@ jobs:
           context: subject
           load: true
           tags: license-classification:self-test
-      - name: Classify with the shipped reference ruleset
-        id: shipped
-        uses: ./subject
-        with:
-          path: subject
-          image: license-classification:self-test
-      - name: Classify with a ruleset file from the workspace
-        id: file
+      - name: Classify with the reference ruleset from the workspace
+        id: classify
         uses: ./subject
         with:
           path: subject
           ruleset: subject/src/license_classification/rulesets/reference.json
-          evidence: file/license-evidence.json
-          determination: file/license-determination.json
           image: license-classification:self-test
-      - name: Check the outputs
+      - name: Check the outputs and the image's copy of the reference ruleset
         env:
-          SHIPPED_EVIDENCE: ${{ steps.shipped.outputs.evidence }}
-          SHIPPED_DETERMINATION: ${{ steps.shipped.outputs.determination }}
-          SHIPPED_STATUS: ${{ steps.shipped.outputs.status }}
-          SHIPPED_EXPRESSION: ${{ steps.shipped.outputs.expression }}
-          SHIPPED_CLASS: ${{ steps.shipped.outputs.class }}
-          FILE_DETERMINATION: ${{ steps.file.outputs.determination }}
-          FILE_STATUS: ${{ steps.file.outputs.status }}
-          FILE_EXPRESSION: ${{ steps.file.outputs.expression }}
-          FILE_CLASS: ${{ steps.file.outputs.class }}
+          EVIDENCE: ${{ steps.classify.outputs.evidence }}
+          DETERMINATION: ${{ steps.classify.outputs.determination }}
+          STATUS: ${{ steps.classify.outputs.status }}
+          EXPRESSION: ${{ steps.classify.outputs.expression }}
+          CLASS: ${{ steps.classify.outputs.class }}
         run: |
-          test -s "$SHIPPED_EVIDENCE"
-          test -s "$SHIPPED_DETERMINATION"
-          test -s "$FILE_DETERMINATION"
-          case "$SHIPPED_STATUS" in determined | undetermined) ;; *) exit 1 ;; esac
-          echo "status=$SHIPPED_STATUS expression=$SHIPPED_EXPRESSION class=$SHIPPED_CLASS"
-          test "$SHIPPED_STATUS/$SHIPPED_EXPRESSION/$SHIPPED_CLASS" = "$FILE_STATUS/$FILE_EXPRESSION/$FILE_CLASS"
-          cmp "$SHIPPED_DETERMINATION" "$FILE_DETERMINATION"
+          test -s "$EVIDENCE"
+          test -s "$DETERMINATION"
+          case "$STATUS" in determined | undetermined) ;; *) exit 1 ;; esac
+          echo "status=$STATUS expression=$EXPRESSION class=$CLASS"
+          docker run --rm --network none --entrypoint cat license-classification:self-test \
+            /usr/share/license-classification/rulesets/reference.json \
+            | cmp - subject/src/license_classification/rulesets/reference.json

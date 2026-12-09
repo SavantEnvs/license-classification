@@ -801,7 +801,7 @@ network = pytest.mark.skipif(
 def reference_cache(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """Return a cache directory holding the data of the reference ruleset's sources."""
     cache = tmp_path_factory.mktemp("cache")
-    assert cli.main(["--cache-dir", str(cache), "fetch", "reference"]) == cli.EXIT_OK
+    assert cli.main(["--cache-dir", str(cache), "fetch", str(rs.REFERENCE)]) == cli.EXIT_OK
     return cache
 
 
@@ -819,9 +819,9 @@ def test_reference_ruleset_determines_and_reinterprets_evidence(tmp_path: Path, 
         return determination.concluded_class, determination.concluded_expression
 
     expression = "Apache-2.0 WITH LLVM-exception AND BSD-3-Clause AND EPL-1.0 AND MIT"
-    assert concluded("reference") == ("weak", expression)
+    assert concluded(str(rs.REFERENCE)) == ("weak", expression)
 
-    osadl_first = rs.read(rs.locate("reference")).to_json()
+    osadl_first = rs.read(rs.REFERENCE).to_json()
     order = osadl_first["authorities"]["copyleft"]["order"]
     sources = [step["source"] for step in order]
     blue_oak, osadl = sources.index("blue-oak-copyleft"), sources.index("osadl")
@@ -845,7 +845,7 @@ def test_reference_ruleset_classifies_a_pair_by_its_own_entry_before_its_base_li
     path = tmp_path / "evidence.json"
     canonical.write(path, evidence({"LICENSE": ("project", [license_id])}))
     output = tmp_path / "determination.json"
-    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", "reference", "-o", str(output)]
+    argv = ["--cache-dir", str(reference_cache), "determine", str(path), "--ruleset", str(rs.REFERENCE), "-o", str(output)]
     assert cli.main(argv) == cli.EXIT_OK
     entry = subject(json.loads(output.read_text()), license_id)
     copyleft = entry["answers"]["copyleft"]
@@ -858,7 +858,7 @@ def test_reference_ruleset_classifies_a_pair_by_its_own_entry_before_its_base_li
 @network
 def test_reference_ruleset_default_on_a_pair_decides_before_the_base_license(tmp_path: Path, reference_cache: Path) -> None:
     pair = "GPL-2.0-or-later WITH Classpath-exception-2.0"
-    document = rs.read(rs.locate("reference")).to_json()
+    document = rs.read(rs.REFERENCE).to_json()
     document["defaults"].append(default({"license": pair}, "copyleft", "weak", id="classpath"))
     ruleset_path = tmp_path / "ruleset.json"
     canonical.write(ruleset_path, document)

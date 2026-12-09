@@ -51,14 +51,17 @@ as unknown texts, by the SHA-256 digest of the text.
 
 ## The first determination
 
+Every command that applies a ruleset takes the path of its file. The walk-through uses a copy of the reference ruleset:
+
 ```console
-$ license-classification determine --ruleset=reference --output=tiny.reference.json tiny.evidence.json
+$ cp ../license-classification/src/license_classification/rulesets/reference.json reference.json
+$ license-classification determine --ruleset=reference.json --output=tiny.reference.json tiny.evidence.json
 ```
 
 The result is `undetermined`. `review` explains why, and says who can settle each item:
 
 ```console
-$ license-classification review --ruleset=reference tiny.evidence.json
+$ license-classification review --ruleset=reference.json tiny.evidence.json
 Evidence of https://github.com/example/tiny.git at d4197ad5bc1f4569c32285621c4f62faf0bf688e
 
 Paths whose role the scan left unclear: 2
@@ -149,7 +152,7 @@ file is acceptable is not a fact about the project; it is a decision, and it bel
 Under the reference ruleset, the two role questions are settled, and the text in `src/odd.c` remains open:
 
 ```console
-$ license-classification determine --ruleset=reference --output=tiny.reference.json tiny.evidence.json
+$ license-classification determine --ruleset=reference.json --output=tiny.reference.json tiny.evidence.json
 ```
 
 ```json
