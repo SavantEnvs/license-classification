@@ -116,17 +116,17 @@
     "concluded_expression": {
       "description": "An SPDX license expression over SPDX identifiers, LicenseRef-scancode-<key> names, and LicenseRef-sha256-<digest> names, each naming an unknown text by the SHA-256 digest of its content.",
       "minLength": 1,
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-|sha256-[0-9a-f]{64}(?:[ )]|$))))[A-Za-z0-9.+() -]+$",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-|sha256-[0-9a-f]{64}(?:[ )]|(?![\\s\\S])))))[A-Za-z0-9.+() -]+(?![\\s\\S])",
       "type": "string"
     },
     "license": {
       "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'.",
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?$",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?(?![\\s\\S])",
       "type": "string"
     },
     "name": {
       "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
-      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "pattern": "^[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
       "type": "string"
     },
     "open_item": {
@@ -278,7 +278,7 @@
     },
     "sha256": {
       "description": "A SHA-256 digest in lowercase hexadecimal.",
-      "pattern": "^[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
       "type": "string"
     },
     "snapshot": {
@@ -287,7 +287,7 @@
       "properties": {
         "commit": {
           "description": "The git commit id.",
-          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$",
+          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?(?![\\s\\S])",
           "type": "string"
         },
         "repository": {
@@ -297,7 +297,7 @@
         },
         "tree": {
           "description": "The git tree object id of the tree that was scanned: for a git checkout, that of '<commit>^{tree}'; for a plain directory, the id 'git write-tree' gives for it with a temporary index.",
-          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?$",
+          "pattern": "^[0-9a-f]{40}(?:[0-9a-f]{24})?(?![\\s\\S])",
           "type": "string"
         }
       },
@@ -464,7 +464,7 @@
       "properties": {
         "sha256": {
           "description": "The SHA-256 digest of the evidence in canonical form.",
-          "pattern": "^[0-9a-f]{64}$",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
           "type": "string"
         },
         "snapshot": {
@@ -541,7 +541,7 @@
         },
         "sha256": {
           "description": "The SHA-256 digest of the ruleset in canonical form.",
-          "pattern": "^[0-9a-f]{64}$",
+          "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
           "type": "string"
         },
         "version": {

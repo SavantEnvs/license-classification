@@ -5,7 +5,7 @@
       "properties": {
         "answers": {
           "items": {
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
             "type": "string"
           },
           "minItems": 1,
@@ -26,7 +26,7 @@
             "not": {
               "const": "role"
             },
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
             "type": "string"
           },
           "type": "object"
@@ -74,7 +74,7 @@
             "additionalProperties": false,
             "properties": {
               "class": {
-                "pattern": "^[a-z][a-z0-9-]*$",
+                "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
                 "type": "string"
               },
               "when": {
@@ -91,7 +91,7 @@
                   "not": {
                     "const": "role"
                   },
-                  "pattern": "^[a-z][a-z0-9-]*$",
+                  "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
                   "type": "string"
                 },
                 "type": "object"
@@ -142,7 +142,7 @@
         "ranking": {
           "description": "The classes, most restrictive first.",
           "items": {
-            "pattern": "^[a-z][a-z0-9-]*$",
+            "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
             "type": "string"
           },
           "minItems": 1,
@@ -190,7 +190,7 @@
       },
       "properties": {
         "answer": {
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
           "type": "string"
         },
         "applies_to": {
@@ -242,11 +242,11 @@
           ]
         },
         "id": {
-          "pattern": "^[A-Za-z0-9._-]+$",
+          "pattern": "^[A-Za-z0-9._-]+(?![\\s\\S])",
           "type": "string"
         },
         "question": {
-          "pattern": "^[a-z][a-z0-9-]*$",
+          "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
           "type": "string"
         },
         "reason": {
@@ -281,12 +281,12 @@
     },
     "license": {
       "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'.",
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?$",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?(?![\\s\\S])",
       "type": "string"
     },
     "name": {
       "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
-      "pattern": "^[a-z0-9][a-z0-9._-]*$",
+      "pattern": "^[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
       "type": "string"
     },
     "path": {
@@ -311,7 +311,7 @@
     },
     "sha256": {
       "description": "A SHA-256 digest in lowercase hexadecimal.",
-      "pattern": "^[0-9a-f]{64}$",
+      "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
       "type": "string"
     },
     "source": {
@@ -426,7 +426,7 @@
         "not": {
           "const": "role"
         },
-        "pattern": "^[a-z][a-z0-9-]*$",
+        "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
         "type": "string"
       },
       "type": "object"

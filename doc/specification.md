@@ -231,8 +231,8 @@ These schema rules are easy to miss:
   twice.
 - A reading's `date` has the form `YYYY-MM-DD` and is a real calendar date, so `2026-02-30` is invalid.
 - A score of a detection is an integer or a **decimal string**: an optional `-`, then `0` or a digit 1–9 followed by
-  any digits, then optionally `.` and one or more digits, which is the pattern `^-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?$`.
-  So `"0.50"` and `"-0.0"` are decimal strings, and `"00.5"`, `".5"`, and `"1e2"` are not.
+  any digits, then optionally `.` and one or more digits, and nothing else. So `"0.50"` and `"-0.0"` are decimal
+  strings, and `"00.5"`, `".5"`, `"1e2"`, and `"0.50\n"` are not.
 
 The conditions that the schema cannot express are these:
 

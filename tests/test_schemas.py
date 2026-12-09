@@ -2,7 +2,7 @@ import copy
 import json
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from jsonschema import Draft202012Validator
@@ -56,6 +56,98 @@ def test_path_pattern_follows_the_path_rule_across_newlines(name: schema.SchemaN
 
     assert [p for p in VALID_PATHS if not valid(p)] == []
     assert [p for p in INVALID_PATHS if valid(p)] == []
+
+
+def _patterns(node: object, pointer: str = "") -> list[tuple[str, str]]:
+    found: list[tuple[str, str]] = []
+    if isinstance(node, dict):
+        members = cast(dict[str, object], node)
+        pattern = members.get("pattern")
+        if isinstance(pattern, str):
+            found.append((pointer, pattern))
+        for key, value in members.items():
+            found += _patterns(value, f"{pointer}/{key}")
+    elif isinstance(node, list):
+        for index, value in enumerate(cast(list[object], node)):
+            found += _patterns(value, f"{pointer}/{index}")
+    return found
+
+
+@pytest.mark.parametrize("name", schema.SCHEMA_NAMES)
+def test_no_pattern_uses_a_dollar_anchor(name: schema.SchemaName) -> None:
+    assert [(pointer, p) for pointer, p in _patterns(schema.schema(name)) if "$" in p] == []
+
+
+def _newline(path: str) -> Mutation:
+    def mutate(document: dict[str, Any]) -> None:
+        value: Any = document
+        for part in path.split("/"):
+            value = helpers.child(value, part)
+        helpers.set_at(document, path, value + "\n")
+
+    return mutate
+
+
+def _newline_key(path: str, key: str) -> Mutation:
+    def mutate(document: dict[str, Any]) -> None:
+        target: Any = document
+        for part in path.split("/"):
+            target = helpers.child(target, part)
+        target[key + "\n"] = target.pop(key)
+
+    return mutate
+
+
+EXAMPLES: dict[schema.SchemaName, Callable[[], dict[str, Any]]] = {
+    "license-evidence": helpers.evidence,
+    "ruleset": helpers.ruleset,
+    "determination": helpers.determination,
+}
+
+TRAILING_NEWLINE: dict[str, tuple[schema.SchemaName, Mutation]] = {
+    "evidence commit": ("license-evidence", _newline("snapshot/commit")),
+    "evidence tree": ("license-evidence", _newline("snapshot/tree")),
+    "file digest": ("license-evidence", _newline("files/0/sha256")),
+    "tool name": ("license-evidence", _newline("findings/0/tool/name")),
+    "detection expression": ("license-evidence", _newline("findings/0/detections/0/expression")),
+    "text digest": ("license-evidence", _newline("findings/1/detections/1/text_sha256")),
+    "decimal score": ("license-evidence", _newline("findings/0/detections/0/scores/score")),
+    "reading id": ("license-evidence", _newline("readings/0/id")),
+    "reading date": ("license-evidence", _newline("readings/0/date")),
+    "ruleset name": ("ruleset", _newline("name")),
+    "source name": ("ruleset", _newline_key("sources", "spdx")),
+    "source file digest": ("ruleset", _newline("sources/spdx/files/0/sha256")),
+    "question name": ("ruleset", _newline_key("authorities", "open-source")),
+    "answer": ("ruleset", _newline("authorities/open-source/answers/0")),
+    "step source": ("ruleset", _newline("authorities/open-source/order/0/source")),
+    "gate question": ("ruleset", _newline_key("authorities/copyleft/ask_when", "open-source")),
+    "class rule question": ("ruleset", _newline_key("combination/classes/0/when", "open-source")),
+    "class rule class": ("ruleset", _newline("combination/classes/0/class")),
+    "ranked class": ("ruleset", _newline("combination/ranking/0")),
+    "default id": ("ruleset", _newline("defaults/0/id")),
+    "default question": ("ruleset", _newline("defaults/0/question")),
+    "default answer": ("ruleset", _newline("defaults/0/answer")),
+    "default text digest": ("ruleset", _newline("defaults/0/applies_to/text_sha256")),
+    "default license": (
+        "ruleset",
+        lambda d: d["defaults"].append(helpers.license_default("GPL-2.0-only WITH Classpath-exception-2.0\n")),
+    ),
+    "determination ruleset name": ("determination", _newline("ruleset/name")),
+    "determination ruleset digest": ("determination", _newline("ruleset/sha256")),
+    "determination evidence digest": ("determination", _newline("evidence/sha256")),
+    "determination commit": ("determination", _newline("evidence/snapshot/commit")),
+    "determination tree": ("determination", _newline("evidence/snapshot/tree")),
+    "subject license": ("determination", _newline("licenses/0/subject/license")),
+    "decided by source": ("determination", _newline("licenses/0/answers/open-source/decided_by/source")),
+    "concluded expression": ("determination", _newline("concluded/expression")),
+}
+
+
+@pytest.mark.parametrize(("name", "mutation"), TRAILING_NEWLINE.values(), ids=TRAILING_NEWLINE.keys())
+def test_anchored_field_rejects_a_trailing_newline(name: schema.SchemaName, mutation: Mutation) -> None:
+    document = EXAMPLES[name]()
+    mutation(document)
+    assert schema.problems(name, document) != []
 
 
 def test_schemas_ship_in_canonical_form() -> None:
