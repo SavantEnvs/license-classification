@@ -253,9 +253,11 @@ holds third-party contributions under their own terms. None of them is a declara
 a deep scan records them as discovered findings for a reader.
 
 A project that offers a choice between licenses in separate files does need a reader. Suppose that `LICENSE-GPL`
-holds the GPL 3.0, `LICENSE-MIT` the MIT license, and the README says that either may be chosen. The reference ruleset
-joins the two declarations with `AND`, the most conservative reading, so the project concludes `GPL-3.0-only AND MIT`,
-strong copyleft. A reader records the choice in `choice.json`:
+holds the GPL 3.0, `LICENSE-MIT` the MIT license, and `README.md` says "This project is licensed under either the GPL
+3.0 or the MIT license, at your option." ScanCode labels that sentence only a reference to the two licenses, so it does
+not count as a declaration. The reference ruleset joins the two license files with `AND`, the most conservative
+reading, so the project concludes `GPL-3.0-only AND MIT`, strong copyleft. A reader records the choice in
+`choice.json`:
 
 ```json
 {
@@ -329,7 +331,7 @@ container image; [doc/cli.md](doc/cli.md#the-github-action) describes it.
   missed. The tool adds no detection of its own.
 - **Readings are trusted as recorded.** The tool checks neither a reading's statement nor its reader.
 - **A deep scan takes time.** A scan of the declaring files takes a few seconds; a deep scan reads every file, and
-  zlib took about 25 seconds on 20 cores (`scan --processes=N`).
+  zlib took about 28 seconds on 20 cores (`scan --processes=N`).
 - **One snapshot at a time.** A new commit needs a new scan, and its readings must be recorded again.
 
 ## Why a new tool?

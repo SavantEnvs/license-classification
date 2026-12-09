@@ -1340,8 +1340,10 @@ This is the case of section 8.5 in which adding a default changes a decided answ
 
 ### 9.6 An unknown text, and a declared reading
 
-Here the evidence has two counted files: `LICENSE` with `MIT`, and `README` with one unknown detection, the text
-`t = 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0`.
+Here the evidence has two counted files: `LICENSE` with `MIT`, and `README`, declared by `declaring_files`, with one
+unknown detection that ScanCode labels a license notice, the text
+`t = 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0`. Without that label the detection would not
+count (section 6.3), `README` would contribute nothing, and the project would conclude `MIT` at once.
 
 The chain of `t` is `⟨(–, text t)⟩`, so each question is `D(q, text t)` alone, and the reference ruleset has no
 defaults. `open-source` is asked and open, and it raises the question item `(text, t, open-source)`. The gates of
@@ -1629,8 +1631,9 @@ ScanCode labels a license text or notice count, as described below.
 
 **Manifests.** Of a manifest, the scan records only the license that the manifest's own license field states, as
 ScanCode's package handler for that manifest reads it, and licensee's report on the file. It does not record
-ScanCode's detections in the rest of the manifest's text, nor the license that ScanCode gives an assembled package,
-which its handlers may fill in from other files beside the manifest. The text digest of an unknown detection in a
+ScanCode's detections in the rest of the manifest's text, nor what ScanCode's handlers fill in from other files beside
+the manifest when its license field is empty, which ScanCode records in the manifest's own package data, with matches
+from those other files, as well as in the assembled package. The text digest of an unknown detection in a
 manifest is the digest of the UTF-8 encoding of the field as ScanCode extracted it. A manifest's license is one
 declaration among the others, joined with them like any other (section 6.11), and it never overrides them.
 
