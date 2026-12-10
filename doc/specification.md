@@ -1687,16 +1687,25 @@ whose rules carry a declaring label count, as described below.
 
 **Manifests.** Of a manifest, the scan records only the license that the manifest's own license field states, as
 ScanCode's package handler for that manifest reads it, and licensee's report on the file. It does not record
-ScanCode's detections in the rest of the manifest's text, nor what ScanCode's handlers fill in from other files beside
-the manifest when its license field is empty, which ScanCode records in the manifest's own package data, with matches
-from those other files, as well as in the assembled package. The text digest of an unknown detection in a
+ScanCode's detections in the rest of the manifest's text. When the license field is empty, ScanCode's handlers may
+fill a license in from other files beside the manifest, with matches from those files; the scan records no ScanCode
+detection for such a manifest, and of the detections of a field that is not empty it records only the matches found in
+the manifest itself, as for every declaring file (see the references below). The text digest of an unknown detection in a
 manifest is the digest of the UTF-8 encoding of the field as ScanCode extracted it. A manifest's license is one
 declaration among the others, joined with them like any other (section 6.11), and it never overrides them.
 
-**References.** A declaring file may name another file, as in "see the file GNU_GPL-2.0". A declaring file `g` **names**
-a file when a ScanCode match that the scan records for `g` comes from a rule whose referenced file names include a name
-`n`, and the file is the regular file at the path `n` relative to the directory that holds `g`, or, when there is none,
-relative to the root, with case compared. This is how ScanCode itself looks a reference up. A named file that no other
+**References.** A declaring file may name another file, as in "see the file GNU_GPL-2.0". When ScanCode resolves such
+a reference, it copies the matches of the named file into the detection of the referencing file and marks each copy
+with the named file's path in its `from_file`. The scan records none of these copies, for any kind of declaring file,
+manifests included: the matches it records for a file are those that ScanCode found in the file itself. A detection
+that loses some of its matches this way is recorded with the expression of the matches that remain, joined with `AND`,
+and one that loses all of them is not recorded. The named file's own matches are recorded for that file.
+
+A declaring file `g` **names** a file when a ScanCode match that the scan records for `g` comes from a rule whose
+referenced file names include a name `n`, and the file is the regular file at the path `n` relative to the directory
+that holds `g`, or, when there is none, relative to the root, with case compared. The name is taken as written, with
+its `.` and `..` components resolved, so `../LICENSE` in `doc/COPYING` names the root `LICENSE`, and a name that ends
+with `/` names no file. This is how ScanCode itself looks a reference up. A named file that no other
 row makes a declaring file is one by `reference`, and its `referenced_by` lists, in code-point order, every declaring
 file that names it. The files named in this way are read in turn and may name others, so the scan repeats until no new
 file is named. Every recorded match can name a file, whether or not it is kept (section 6.3), so a match that ScanCode
