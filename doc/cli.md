@@ -65,19 +65,21 @@ Options that do not change the result, such as `--processes` and `--cache-dir`, 
 `scan` accepts a git checkout or a plain directory. A checkout must be clean and hold the tree of the given commit:
 `scan` refuses a checkout whose `HEAD` has a different tree, and one with modified, untracked, or ignored files. It
 compares trees, not commits, so a checkout at another commit with the same tree passes, and the evidence records the
-given commit. The repository defaults to the checkout's `origin` remote, with
-any credentials removed from the URL. For a plain directory, the commit must be a full object id, and `--repository`
-is required. By default `scan` reads only the files that declare the project's license, such as `LICENSE`, the
-README, and the license field of a `package.json`, and takes a few seconds whatever the size of the tree. With
-`--deep`, it also reads every other file, as discovered findings that never change a determination; only then does it
-read the roles file, and `--roles` without `--deep` is a usage error ([evidence.md](evidence.md#the-declared-view)).
-`scan` always runs ScanCode Toolkit, which the `scan` extra of the package installs, and it also runs licensee over
-the declaring files when `licensee` is on the `PATH`. ScanCode prints its progress to standard error. ScanCode needs a
-package-index cache that it can write; `scan` gives it the directory named by `SCANCODE_PACKAGE_INDEX_CACHE`, or
-`license-classification/scancode-package-index` under the user's cache directory when that variable is unset. A file
-that ScanCode fails on is recorded in the evidence with ScanCode's error, and the scan continues;
-[evidence.md](evidence.md#the-files) says when a ScanCode failure fails the scan instead and how licensee's reports
-on `LICENSES/` are recorded.
+given commit. A directory inside a git working tree other than its top level is refused; copy the directory out of the
+working tree to scan it as a plain directory. The repository defaults to the checkout's `origin` remote, with any
+credentials removed from the URL. For a plain directory, the commit must be a full object id, and `--repository` is
+required. By default `scan` reads only the files that declare the project's license, such as `LICENSE`, the README,
+and the license field of a `package.json`, and takes a few seconds whatever the size of the tree. With `--deep`, it
+also reads every other file, as discovered findings that never change a determination; only then does it read the
+roles file, and `--roles` without `--deep` is a usage error ([evidence.md](evidence.md#the-declared-view)). `scan`
+always runs ScanCode Toolkit, which the `scan` extra of the package installs, and it also runs licensee over the
+declaring files when `licensee` is on the `PATH`. ScanCode prints its progress to standard error. `--processes=N` sets
+the number of processes that ScanCode runs, one per CPU by default; `--processes=0` scans in a single process, and a
+negative number is a usage error. ScanCode needs a package-index cache that it can write; `scan` gives it the
+directory named by `SCANCODE_PACKAGE_INDEX_CACHE`, or `license-classification/scancode-package-index` under the user's
+cache directory when that variable is unset. A file that ScanCode fails on is recorded in the evidence with ScanCode's
+error, and the scan continues; [evidence.md](evidence.md#the-files) says when a ScanCode failure fails the scan instead
+and how licensee's reports on `LICENSES/` are recorded.
 
 `determine` never downloads anything. It reads the data of the ruleset's sources from the cache, which `fetch` fills,
 and then from the data directories, `license-classification/sources` under each directory of `$XDG_DATA_DIRS`
@@ -100,8 +102,8 @@ All commands share these exit statuses:
 | Status | Meaning |
 | --- | --- |
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
-| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, or a tree that is not the snapshot it is claimed to be. |
-| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that ScanCode did not scan, no local copy of a source's data file matches its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
+| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
+| 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that ScanCode did not scan, a scanner wrote its output in a form that the scan does not read, no local copy of a source's data file matches its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
 | 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
 
 A usage error on the command line also exits with status 2, as is usual for Python's argument parser. So do options
