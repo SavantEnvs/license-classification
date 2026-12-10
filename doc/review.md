@@ -88,8 +88,8 @@ tools found in it. For a README, it lists what counts, the expressions of the ma
 label, and after `not counted:` the expressions of the matches that do not, such as a mention of a license that
 ScanCode labels only a reference. A README whose detection merges a notice of Apache-2.0 with a mention of a
 proprietary license is listed as `README.md (declaring_files '/readme[-_.]?*'): Apache-2.0; not counted:
-LicenseRef-scancode-proprietary-license`. `review --json` writes the same lists as JSON, for a
-program that assigns the items to readers.
+LicenseRef-scancode-proprietary-license`. `review --json` writes the same lists as JSON, for a program that assigns
+the items to readers; [the JSON form](#the-json-form) at the end of this page describes its members.
 
 A reader opens `NOTICE` and finds the Quiet Harbor License, terms written for this project that have no SPDX
 identifier and no ScanCode key. `review` lists every open item about a text as one that a reading can settle, because
@@ -244,3 +244,74 @@ counts, as when a README that only mentions a license is recorded as `docs`.
 Readings are appended and never edited. If the reader later finds `r1` wrong, a new reading with its own id lists
 `"supersedes": ["r1"]`, and from then on only the new reading applies; [evidence.md](evidence.md#the-readings) gives
 the rules.
+
+## The JSON form
+
+`review --json` writes the review as one JSON object, in the canonical form in which `determine` writes a
+determination: keys sorted, two-space indentation, and a trailing newline. Its members follow the sections of the
+text form:
+
+| Member | Section of the text form | Value |
+| --- | --- | --- |
+| `evidence` | the first line | The evidence reviewed: `sha256`, the digest of its canonical form, and its `snapshot`, with `repository`, `commit`, and `tree`. |
+| `declaring_files` | Files that declare the license | One object for each declaring file, sorted by path. |
+| `unread_files` | Files a tool could not read | The declaring files that a tool could not read and that no active reading cites, sorted by path, each with its `path` and its `errors`, each error with its `tool`, a `name` and a `version`, and its `message`. |
+| `unknown_texts` | Texts that match no published license | The unknown texts found in declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
+| `disagreements` | Files in which the tools found different licenses | The declaring files, cited by no active reading, in which the tools found different licenses or texts, sorted by path. Each has its `path` and, under `tools`, what each tool found: its `tool`, the `expressions` it detected, and the digests of the unknown `texts`. |
+| `unapplied_readings` | Declared readings that do not apply | For each declaring file whose newest declared reading does not apply, the `reading` by id, the `path`, and the detected licenses the reading `omitted`, sorted by path. |
+| `discovered` | Discovered findings | `null` when the scan was not deep, and otherwise what it found outside the declaring files. |
+| `determination` | Open items | The open items of the determination under the configured ruleset, split by who can settle them. |
+
+An **active** reading is one that no other reading supersedes, and it cites the paths in its `files`. A declaring file
+has its `path`, its `declaration` as the evidence records it, its `role` after role readings, and two lists of strings,
+each a license expression or `unknown text` followed by a digest. `counted` holds what counts in the file: in a README,
+the expressions of the matches whose rules carry a declaring label, and in any other declaring file, every detection.
+`not_counted` holds what the tools found in a README that does not count, such as a detection of licensee or a match
+that ScanCode labels only a reference, and it is empty for any other declaring file. Declared readings change neither
+list.
+
+`discovered` has `files`, the number of discovered files; `licenses`, one object for each license and then each
+unknown text found in them, with its `license` or its `text_sha256` and its `paths`; and `unread`, the discovered files
+that a tool could not read. Each path in `licenses` and `unread` is an object with the `path` and the file's `role`.
+
+`determination` names its `ruleset` by `name`, `version`, and `sha256`, and has three lists of open items, each item
+with the members it has in the determination (`kind`, `subject`, `topic`, `paths`, and `question`):
+
+- `for_readers` holds the role items, the file items, and the items about unknown texts. Each item has one more
+  member, `reading`, the kind of reading that would settle it: `role` for a role item, and `declared` for the others.
+- `for_ruleset_owner` holds the items about licenses, which only the ruleset's owner settles.
+- `for_new_scan` holds the item of a project that declares no license, whose subject is `NONE`.
+
+Each list is sorted by kind, subject, topic, and question. The first review of this page writes, in part:
+
+```json
+{
+  "declaring_files": [
+    {
+      "counted": ["MIT"],
+      "declaration": {"by": "license_files", "pattern": "licen[cs]e"},
+      "not_counted": [],
+      "path": "LICENSE",
+      "role": "project"
+    },
+    ...
+  ],
+  "determination": {
+    "for_new_scan": [],
+    "for_readers": [
+      {
+        "kind": "text",
+        "paths": ["NOTICE"],
+        "question": "Is the license text with SHA-256 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?",
+        "reading": "declared",
+        "subject": "10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68",
+        "topic": "open-source"
+      }
+    ],
+    "for_ruleset_owner": [],
+    "ruleset": {"name": "reference", "sha256": "c737706995f5895469803a01baef504bb4221a5c97cc64b1a82be4adc0b573c6", "version": "1.0.0"}
+  },
+  "discovered": null,
+  ...
+}
+```
