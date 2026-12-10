@@ -352,11 +352,6 @@ def _split(determination: dt.Determination) -> Open:
     )
 
 
-def _role(evidence: ev.Evidence, file: ev.File) -> ev.Role:
-    reading = ev.role_reading(evidence.readings, file.path)
-    return file.role if reading is None else reading.role
-
-
 def _declaring_file(evidence: ev.Evidence, file: ev.File, declaration: ev.Declaration) -> DeclaringFile:
     counted: set[str] = set()
     not_counted: set[str] = set()
@@ -377,7 +372,7 @@ def _declaring_file(evidence: ev.Evidence, file: ev.File, declaration: ev.Declar
             else:
                 (counted if determine.is_counted(file, detection, labels) else not_counted).add(_named(detection))
     return DeclaringFile(
-        file.path, declaration, _role(evidence, file), tuple(sorted(counted)), tuple(sorted(not_counted - counted))
+        file.path, declaration, determine.effective_role(evidence, file)[0], tuple(sorted(counted)), tuple(sorted(not_counted - counted))
     )
 
 
@@ -396,7 +391,7 @@ def _discovered(evidence: ev.Evidence) -> Discovered:
                 texts.setdefault(detection.text_sha256, set()).add(finding.path)
 
     def roled(paths: set[str]) -> tuple[RoledPath, ...]:
-        return tuple(RoledPath(p, _role(evidence, files[p])) for p in sorted(paths))
+        return tuple(RoledPath(p, determine.effective_role(evidence, files[p])[0]) for p in sorted(paths))
 
     found = [DiscoveredLicense(name, None, roled(paths)) for name, paths in sorted(licenses.items())]
     found.extend(DiscoveredLicense(None, text, roled(paths)) for text, paths in sorted(texts.items()))

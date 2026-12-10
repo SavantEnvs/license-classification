@@ -35,13 +35,10 @@ LICENSEREF = "LicenseRef-"
 LICENSEREF_SCANCODE = "LicenseRef-scancode-"
 
 _EXPRESSION = re.compile(schema.schema("license-evidence")["$defs"]["expression"]["pattern"])
-_SPDX_ID = re.compile(r"[A-Za-z0-9.+-]+")
 _LICENSEE_NO_LICENSE = frozenset({"NOASSERTION", "NONE", "OTHER"})
 _SYNTHETIC_SUFFIX = re.compile(r"-[0-9a-f]{40}$")
 _SHOWN_ERRORS = 10
 _TRACEBACK = "Traceback (most recent call last):"
-_SCANCODE_KEY = re.compile(r"[A-Za-z0-9.+-]+")
-_KEYWORDS = frozenset({"and", "or", "with"})
 
 
 _NUMBER: Mapping[str, Any] = {"type": "number"}
@@ -332,7 +329,7 @@ def run_licensee(source: Path, config: Mapping[str, Any]) -> ToolOutput | None:
 
 
 def _respell(expression: str, names: Mapping[str, str]) -> str:
-    return _SCANCODE_KEY.sub(lambda match: names.get(match.group(0), match.group(0)), expression)
+    return spdx.WORD.sub(lambda match: names.get(match.group(0), match.group(0)), expression)
 
 
 def _respelled(detections: Sequence[Mapping[str, Any]], names: Mapping[str, str]) -> list[dict[str, Any]]:
@@ -493,11 +490,9 @@ def _text_sha256(data: bytes, matches: Sequence[Mapping[str, Any]], whole: bool)
     return canonical.sha256_bytes(b"".join(lines[start - 1 : end]))
 
 
-def _group(expressions: Sequence[str]) -> str:
-    unique = list(dict.fromkeys(expressions))
-    if len(unique) == 1:
-        return unique[0]
-    return " AND ".join(f"({e})" if " " in e else e for e in unique)
+def _conjunction(expressions: Sequence[str]) -> str:
+    """Return the expressions joined with AND, in normal form."""
+    return spdx.render(spdx.combine("AND", [spdx.parse(e) for e in expressions]))
 
 
 def own_detections(entry: Mapping[str, Any], detections: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
@@ -510,7 +505,7 @@ def own_detections(entry: Mapping[str, Any], detections: Sequence[Mapping[str, A
         if len(kept) == len(matches):
             own.append(detection)
         elif kept:
-            expression = _group([m["license_expression_spdx"] for m in kept])
+            expression = _conjunction([m["license_expression_spdx"] for m in kept])
             own.append({**detection, "license_expression_spdx": expression, "matches": kept})
     return own
 
@@ -536,7 +531,7 @@ def _detections(
         unidentified = [m for m in matches if _is_unknown(m["license_expression_spdx"], unknown)]
         identified = [m for m in matches if not _is_unknown(m["license_expression_spdx"], unknown)]
         if identified:
-            known = _group([_check_expression(m["license_expression_spdx"], path, SCANCODE) for m in identified])
+            known = _conjunction([_check_expression(m["license_expression_spdx"], path, SCANCODE) for m in identified])
             detections.append(
                 evidence.LicenseDetection(known, _match_scores(identified), _matches(identified, rules, path))
             )
@@ -614,13 +609,13 @@ def declared_expression(output: Mapping[str, Any]) -> str | None:
 
     def convert(match: re.Match[str]) -> str:
         key = match.group(0)
-        if key.lower() in _KEYWORDS:
+        if key.upper() in spdx.KEYWORDS:
             return key.upper()
         if key not in spdx_keys:
             raise ScanError(f"ScanCode Toolkit declared the license {key!r}, which its license references omit")
         return str(spdx_keys[key])
 
-    return _check_expression(_SCANCODE_KEY.sub(convert, expression), "the declared license", SCANCODE)
+    return _check_expression(spdx.WORD.sub(convert, expression), "the declared license", SCANCODE)
 
 
 def _unique(detections: Sequence[evidence.Detection]) -> list[evidence.Detection]:
@@ -701,7 +696,7 @@ def _licensee_detections(match: Mapping[str, Any], path: str) -> list[evidence.D
     name = match.get("matched_license")
     if (
         not isinstance(name, str)
-        or not _SPDX_ID.fullmatch(name)
+        or not spdx.WORD.fullmatch(name)
         or name.upper() in _LICENSEE_NO_LICENSE
         or name.startswith("LicenseRef-")
     ):
@@ -979,7 +974,8 @@ def scan(
     """Scan the declaring files of a source tree at a commit, and the whole tree for a deep scan, with the given
     configuration, and return its license evidence, checked against the evidence schema."""
     snapshot = tree.snapshot(source, commit, repository)
-    if deep and scan_configs.roles is None:
+    roles_file = scan_configs.roles if deep else None
+    if deep and roles_file is None:
         raise ValueError("a deep scan needs a roles file")
     workers = processes or os.cpu_count() or 1
     regular = SourceTree(source).regular_files()
@@ -991,9 +987,9 @@ def scan(
             print("licensee is not on PATH, so only ScanCode Toolkit scanned the tree", file=sys.stderr)
         copied = SourceTree(copy)
         whole: DeepScan | None = None
-        if deep and scan_configs.roles is not None:
+        if roles_file is not None:
             output = run_scancode(source, workers, scan_configs.scancode)
-            whole = DeepScan(output, regular, tree.submodules(source), scan_configs.roles)
+            whole = DeepScan(output, regular, tree.submodules(source), roles_file)
         result = build_evidence(
             snapshot, scancode, licensee, declarations, SourceTree(source), scan_configs, whole, copied
         )

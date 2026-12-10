@@ -90,18 +90,17 @@ def is_counted(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Labe
     return not judged_by_match(file) or bool(kept_matches(detection, labels))
 
 
+def effective_role(evidence: ev.Evidence, file: ev.File) -> tuple[ev.Role, dt.RoleSettlement]:
+    """Return a file's effective role and where it came from: the scan, unless a role reading replaces it."""
+    reading = ev.role_reading(evidence.readings, file.path)
+    if reading is None:
+        return file.role, dt.ScanRole(file.role_reason)
+    return reading.role, dt.ReadingRole(reading.id)
+
+
 def _roles(evidence: ev.Evidence) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
-    """Return the role of every declaring file and where it came from: the scan, replaced by role readings."""
-    roles: dict[str, tuple[ev.Role, dt.RoleSettlement]] = {}
-    for file in evidence.files:
-        if file.declaration is None:
-            continue
-        reading = ev.role_reading(evidence.readings, file.path)
-        if reading is None:
-            roles[file.path] = (file.role, dt.ScanRole(file.role_reason))
-        else:
-            roles[file.path] = (reading.role, dt.ReadingRole(reading.id))
-    return roles
+    """Return the effective role of every declaring file and where it came from."""
+    return {file.path: effective_role(evidence, file) for file in evidence.files if file.declaration is not None}
 
 
 @dataclass(frozen=True)

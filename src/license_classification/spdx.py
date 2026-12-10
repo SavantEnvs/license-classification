@@ -11,8 +11,8 @@ Operator = Literal["AND", "OR"]
 
 _CHARACTERS = re.compile(r"[A-Za-z0-9.+()-]+(?: +[A-Za-z0-9.+()-]+)*")
 _EMPTY_PARENTHESES = re.compile(r"\( *\)")
-_KEYWORDS = frozenset({"AND", "OR", "WITH"})
-_WORD = re.compile(r"[A-Za-z0-9.+-]+")
+KEYWORDS = frozenset({"AND", "OR", "WITH"})
+WORD = re.compile(r"[A-Za-z0-9.+-]+")
 _LICENSING = license_expression.Licensing()
 
 
@@ -45,7 +45,7 @@ def _invalid(expression: str, reason: str) -> ExpressionSyntaxError:
 
 
 def _identifier(expression: str, symbol: license_expression.LicenseSymbol) -> str:
-    if not _WORD.fullmatch(symbol.key):
+    if not WORD.fullmatch(symbol.key):
         raise _invalid(expression, f"{symbol.key!r} is not a license identifier")
     return symbol.key
 
@@ -88,7 +88,7 @@ def _parse(expression: str) -> _Term:
     if node is None:
         raise _invalid(expression, "empty expression")
     term = _term(expression, node)
-    written = [word.upper() if word.upper() in _KEYWORDS else word for word in _WORD.findall(expression)]
+    written = [word.upper() if word.upper() in KEYWORDS else word for word in WORD.findall(expression)]
     if written != _infix(term):
         raise _invalid(expression, "an operator does not stand between two operands")
     return term

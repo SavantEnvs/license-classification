@@ -27,6 +27,11 @@ def regex(body: str) -> re.Pattern[str] | None:
     return cast("re.Pattern[str] | None", compiled.regex)  # pyright: ignore[reportUnknownMemberType]
 
 
+def body(pattern: str) -> str:
+    """Return a pattern without the '!' of a negated pattern."""
+    return pattern[1:] if pattern.startswith(NEGATION) else pattern
+
+
 def problem(pattern: str, negation: bool) -> str | None:
     """Return why a string is not a valid pattern, or a valid negated one when negation is allowed, or None."""
     body = pattern[1:] if negation and pattern.startswith(NEGATION) else pattern
@@ -99,18 +104,9 @@ def directories(path: str) -> list[str]:
     return ["/".join(parts[: i + 1]) for i in range(len(parts) - 1)]
 
 
-def matched_directory(pattern: str, path: str) -> str | None:
-    """Return the outermost directory on a file's path that a valid pattern without '!' matches itself, or None."""
-    for directory in directories(path):
-        if matches_itself(pattern, directory, True):
-            return directory
-    return None
-
-
 def decisive(patterns: Sequence[str], path: str, directory: bool) -> str | None:
     """Return the last pattern of a list, negated or not, that matches a path itself, or None."""
     for pattern in reversed(patterns):
-        body = pattern[1:] if pattern.startswith(NEGATION) else pattern
-        if matches_itself(body, path, directory):
+        if matches_itself(body(pattern), path, directory):
             return pattern
     return None

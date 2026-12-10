@@ -211,6 +211,20 @@ def test_a_detection_mixing_known_and_unknown_text_is_split() -> None:
     assert rules == [["spdx-license-identifier-mit"], ["unknown-license-reference_9.RULE"]]
 
 
+def test_the_known_part_of_a_split_detection_is_an_expression_in_normal_form() -> None:
+    detection = {
+        "license_expression_spdx": f"MIT AND GPL-1.0-or-later AND {UNKNOWN_REF}",
+        "matches": [
+            _match("MIT", 1, 1, rule="spdx-license-identifier-mit"),
+            _match("GPL-1.0-or-later", 1, 1, rule="gpl_bare_word_only.RULE"),
+            _match("MIT", 1, 1, rule="spdx-license-identifier-mit"),
+            _match(UNKNOWN_REF, 2, 2, rule="unknown-license-reference_9.RULE"),
+        ],
+    }
+    document = _build(_scancode([_file("src/mixed.c", [detection])]), deep=True)
+    assert _detections(document, "src/mixed.c")[0]["expression"] == "GPL-1.0-or-later AND MIT"
+
+
 def test_a_detection_records_each_match_with_its_own_rule_labels_expression_and_lines() -> None:
     matches = [
         _match("MIT", 3, 9, rule="mit_30.RULE"),

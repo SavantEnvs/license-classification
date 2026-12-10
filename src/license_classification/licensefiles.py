@@ -30,10 +30,6 @@ class CoreConfig:
         )
 
 
-def _body(pattern: str) -> str:
-    return pattern[1:] if pattern.startswith(patterns.NEGATION) else pattern
-
-
 class Selection:
     """The paths that a pattern list selects, as a .gitignore file at the root of the tree that holds the list would
     ignore them."""
@@ -45,7 +41,7 @@ class Selection:
         # expression even searches into has no decisive pattern.
         expressions: list[str] = []
         for pattern in self._patterns:
-            regex = patterns.regex(_body(pattern).removesuffix("/"))
+            regex = patterns.regex(patterns.body(pattern).removesuffix("/"))
             if regex is not None:
                 expressions.append(_NAMED_GROUP.sub("(?:", regex.pattern))
         self._any = re.compile("|".join(f"(?:{e})" for e in expressions)) if expressions else None
