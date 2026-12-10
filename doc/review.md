@@ -270,9 +270,10 @@ text form:
 A declaring file has its `path`, its `declaration` as the evidence records it, its `role` after role readings, and two
 lists of strings, each a license expression or `unknown text` followed by a digest. `counted` holds what counts in the
 file: in a README, the expressions of the matches whose rules carry a declaring label, and in any other declaring file,
-every detection. `not_counted` holds what the tools found in a README that does not count, such as a detection of
-licensee or a match that ScanCode labels only a reference, and it is empty for any other declaring file. Declared
-readings change neither list.
+every detection except an unknown text whose matches only point to other files, as in "see COPYING"
+([evidence.md](evidence.md#the-findings)). `not_counted` holds the rest, such as a detection of licensee or a match that
+ScanCode labels only a reference in a README, and an unknown text that only points to other files in any declaring file.
+Declared readings change neither list.
 
 `discovered` has `files`, the number of discovered files; `licenses`, one object for each license and then each
 unknown text found in them, with its `license` or its `text_sha256` and its `paths`; and `unread`, the discovered files
