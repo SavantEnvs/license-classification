@@ -8,9 +8,9 @@ branding:
 inputs:
   path:
     description: >-
-      The source tree to scan, relative to the workspace. It must be a clean checkout at the commit: scan refuses a
-      tree with modified, untracked, or ignored files, so run this action before any step that builds or writes
-      into the tree.
+      The top level of the checkout to scan, relative to the workspace. It must be clean and hold the tree of the
+      commit: scan refuses a tree with modified, untracked, or ignored files, so run this action before any step that
+      builds or writes into the tree.
     default: .
   commit:
     description: The commit the tree is checked out at.
