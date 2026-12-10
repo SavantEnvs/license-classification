@@ -6,6 +6,8 @@ floating-point numbers, and a trailing newline.
 
 import hashlib
 import json
+import os
+import secrets
 from pathlib import Path
 from typing import Any, cast
 
@@ -66,8 +68,26 @@ def dumps(value: object) -> bytes:
 
 
 def write(path: Path, value: object) -> None:
-    """Write a JSON value to a file in canonical form."""
-    path.write_bytes(dumps(value))
+    """Write a JSON value to a file in canonical form, replacing a regular file only once the whole value is written."""
+    replace_bytes(path, dumps(value))
+
+
+def replace_bytes(path: Path, data: bytes) -> None:
+    """Write bytes to a file through a temporary file beside it, so that a failed write leaves an existing file whole;
+    a path that names something other than a regular file, such as /dev/stdout, is written directly."""
+    if path.exists() and not path.is_file():
+        path.write_bytes(data)
+        return
+    temporary = path.parent / f".{path.name}.partial-{secrets.token_hex(8)}"
+    # Mode 0o666 lets the process umask decide who may read the file, unlike mkstemp's 0o600.
+    handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+    try:
+        with os.fdopen(handle, "wb") as stream:
+            stream.write(data)
+        os.replace(temporary, path)
+    except BaseException:
+        temporary.unlink(missing_ok=True)
+        raise
 
 
 def sha256(value: object) -> str:

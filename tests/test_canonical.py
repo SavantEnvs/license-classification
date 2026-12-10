@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -127,3 +128,12 @@ def test_a_huge_integer_in_evidence_is_a_document_error(tmp_path: Path, capsys: 
     assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID
     err = capsys.readouterr().err
     assert "4300" in err and len(err.splitlines()) == 1
+
+
+def test_a_write_replaces_a_regular_file_and_writes_a_device_in_place(tmp_path: Path) -> None:
+    path = tmp_path / "out.json"
+    path.write_bytes(b"old\n")
+    canonical.write(path, {"a": 1})
+    assert path.read_bytes() == canonical.dumps({"a": 1})
+    assert [p.name for p in tmp_path.iterdir()] == ["out.json"]
+    canonical.write(Path(os.devnull), {"a": 1})

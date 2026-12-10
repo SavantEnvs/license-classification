@@ -3,7 +3,6 @@
 import hashlib
 import os
 import re
-import secrets
 import time
 import urllib.error
 import urllib.parse
@@ -15,7 +14,7 @@ from typing import Literal, Protocol
 
 import platformdirs
 
-from license_classification import __version__, configs, sourceformats
+from license_classification import __version__, canonical, configs, sourceformats
 from license_classification.ruleset import Ruleset, Source, SourceFile
 
 CACHE_ENV = "LICENSE_CLASSIFICATION_CACHE_DIR"
@@ -117,16 +116,7 @@ def download(url: str) -> bytes:
 
 def _store(path: Path, data: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.parent / f".partial-{secrets.token_hex(8)}"
-    # Mode 0o666 lets the process umask decide who may read the cache, unlike mkstemp's 0o600.
-    handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-    try:
-        with os.fdopen(handle, "wb") as stream:
-            stream.write(data)
-        os.replace(temporary, path)
-    except BaseException:
-        Path(temporary).unlink(missing_ok=True)
-        raise
+    canonical.replace_bytes(path, data)
 
 
 FetchOutcome = Literal["cached", "downloaded"]

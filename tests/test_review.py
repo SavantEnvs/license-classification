@@ -1,6 +1,8 @@
 import copy
 import io
 import random
+import subprocess
+import sys
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -503,3 +505,28 @@ def test_lists_no_unapplied_reading_when_every_reading_applies() -> None:
         reading("r1", "declared", "2026-12-01", ["COPYING"], scope=".", expression="MIT AND CC-BY-3.0"),
     ]
     assert listed(document)["unapplied_readings"] == []
+
+
+_FILE_SIZE_LIMITED = """
+import resource, signal, sys
+from license_classification import cli
+signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+limit = int(sys.argv[1])
+resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+sys.exit(cli.main(sys.argv[2:]))
+"""
+
+
+def test_a_reading_that_cannot_be_written_in_full_leaves_the_evidence_whole(
+    tmp_path: Path, unclear_evidence: Path
+) -> None:
+    original = unclear_evidence.read_bytes()
+    data = reading("r1", "note", "2026-12-01", ["LICENSE"])
+    argv = ["review", str(unclear_evidence), "--add-reading", str(_reading_file(tmp_path, data))]
+    completed = subprocess.run(
+        [sys.executable, "-c", _FILE_SIZE_LIMITED, str(len(original) - 10), *argv], capture_output=True, text=True
+    )
+    assert completed.returncode == cli.EXIT_UNAVAILABLE, completed.stderr
+    assert f"{unclear_evidence}: cannot be written: File too large" in completed.stderr
+    assert unclear_evidence.read_bytes() == original
+    assert sorted(p.name for p in unclear_evidence.parent.iterdir() if ".partial-" in p.name) == []
