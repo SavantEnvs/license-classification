@@ -8,6 +8,7 @@ real data, which it downloads.
 
 import functools
 import hashlib
+import http.client
 import http.server
 import io
 import json
@@ -656,3 +657,35 @@ def test_key_splits_at_unicode_white_space_only() -> None:
     assert sourceformats.key("a\u0085b c d") == "a b c d"
     for separator in "\u001c\u001d\u001e\u001f":
         assert sourceformats.key(f"A{separator}B") == f"a{separator}b"
+
+
+def test_a_truncated_download_is_retried_and_then_fails_fetch_with_status_2(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    calls: list[str] = []
+
+    class Truncated:
+        def __enter__(self) -> "Truncated":
+            return self
+
+        def __exit__(self, *_: object) -> None:
+            return None
+
+        def read(self) -> bytes:
+            raise http.client.IncompleteRead(b"par", 1000)
+
+    def urlopen(request: urllib.request.Request, timeout: float) -> Truncated:
+        calls.append(request.full_url)
+        return Truncated()
+
+    def sleep(seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr("time.sleep", sleep)
+    monkeypatch.delenv(sourcedata.CACHE_ENV, raising=False)
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "no-data"))
+    path = _write_ruleset(tmp_path / "ruleset.json", _prefetched(tmp_path / "elsewhere"))
+    assert cli.main(["--cache-dir", str(tmp_path / "cache"), "fetch", "--ruleset", str(path)]) == cli.EXIT_UNAVAILABLE
+    assert len(calls) == sourcedata.FETCH_ATTEMPTS
+    assert "cannot be downloaded: IncompleteRead(3 bytes read, 1000 more expected)" in capsys.readouterr().err

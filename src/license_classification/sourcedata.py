@@ -1,6 +1,7 @@
 """Access to the pinned data of a ruleset's sources, kept by source version in a cache and in data directories."""
 
 import hashlib
+import http.client
 import os
 import re
 import time
@@ -104,7 +105,7 @@ def download(url: str) -> bytes:
             with urllib.request.urlopen(request, timeout=FETCH_TIMEOUT) as response:
                 data: bytes = response.read()
             return data
-        except (urllib.error.URLError, OSError) as error:
+        except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
             permanent = isinstance(error, urllib.error.HTTPError) and error.code < 500
             if permanent or attempt == FETCH_ATTEMPTS:
                 raise SourceDataUnavailable(
