@@ -554,8 +554,8 @@ def _scancode_detections(
     source: SourceTree,
     license_file: bool,
 ) -> list[evidence.Detection]:
-    """Return what ScanCode detected in the text of a file, with the whole file as unknown text for a license file in
-    which it detected nothing."""
+    """Return what ScanCode detected in the text of a file, with the whole file as unknown text for a license file that
+    it read and in which it detected nothing."""
     data = source.read_bytes(path)
     found = _detections(
         path,
@@ -564,7 +564,7 @@ def _scancode_detections(
         rules,
         lambda m: _text_sha256(data, m, whole=license_file),
     )
-    if not found and license_file:
+    if not found and license_file and not entry.get("scan_errors"):
         found.append(evidence.UnknownDetection(canonical.sha256_bytes(data), {}))
     return found
 

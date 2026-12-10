@@ -257,6 +257,14 @@ def test_a_license_file_with_no_match_is_unknown_text_of_the_whole_file() -> Non
     assert document["files"][0]["sha256"] == _sha(CONTENTS["COPYING"])
 
 
+def test_a_license_file_that_scancode_could_not_read_has_no_unknown_text() -> None:
+    errored = _file("COPYING", scan_errors=[PDF_ERROR])
+    document = _build(_scancode([errored], errors=["Path: tiny/COPYING"]))
+    assert [f["path"] for f in document["files"]] == ["COPYING"]
+    assert document["files"][0]["errors"][0]["tool"]["name"] == scan.SCANCODE
+    assert document["findings"] == []
+
+
 def test_licensee_findings_name_spdx_ids_or_nothing() -> None:
     licensee = _licensee(
         [

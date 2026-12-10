@@ -182,6 +182,7 @@ def test_scan_records_a_declaring_file_scancode_fails_on_and_leaves_out_links(tm
     assert error.message.endswith("TypeError: 'NoneType' object is not iterable")
     assert "Traceback" not in error.message
     findings = {(f.path, f.tool.name) for f in document.findings}
+    assert ("LICENSE.pdf", "scancode-toolkit") not in findings
     if shutil.which("licensee") is not None:
         assert ("COPYING", "licensee") in findings
         assert ("LICENSES/BSD-3-Clause.txt", "licensee") in findings
