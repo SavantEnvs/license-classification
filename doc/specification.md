@@ -143,6 +143,9 @@ compared.
 **Identifiers.** A license identifier is a nonempty string over the characters `A–Z a–z 0–9 . + -`. It is an SPDX
 short identifier, such as `MIT`, or a `LicenseRef-scancode-<key>` name, which ScanCode uses for a license that SPDX does
 not list. The evidence schema allows no other `LicenseRef-`, no `DocumentRef-`, and no `AdditionRef-` names.
+ScanCode's LicenseDB gives a few licenses a `LicenseRef-` name of another form, such as
+`LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06` for the key `liferay-dxp-eula-2.0.0-2023-06`. The scan records such a
+license under its `LicenseRef-scancode-<key>` name, here `LicenseRef-scancode-liferay-dxp-eula-2.0.0-2023-06`.
 
 **Expressions.** An expression is first split into tokens and then read by a grammar. The tokens are `(`, `)`, and
 every maximal run of characters other than a space (U+0020) and a parenthesis. Spaces separate tokens, one or more of
