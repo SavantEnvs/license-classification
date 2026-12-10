@@ -11,13 +11,13 @@ from license_classification import schema, spdx
 
 READING_FOR: Mapping[dt.OpenItemKind, str] = {"role": "role", "file": "declared", "text": "declared"}
 OWNER_NOTE = (
-    "  A reading cannot settle these: they ask how to classify a license that no authority of the ruleset classifies. "
+    "  A reading cannot settle these: they ask how to classify a license that no authoritative source classifies. "
     "The ruleset's owner answers them with entries under defaults in the ruleset."
 )
 NEW_SCAN_NOTE = (
-    "  Neither a reading nor a default can settle these: the project declares no license in its declaring files. A new "
-    "scan settles them, of a snapshot that declares a license, or under a core config that makes the file that "
-    "declares it a declaring file."
+    "  The project declares no license in its declaring files. A reading can settle this only when a declaring file is "
+    "unread or has a detection that counts. Otherwise a new scan settles it: of a snapshot that declares a license, or "
+    "under a core config that makes the file that declares the license a declaring file."
 )
 
 
@@ -293,7 +293,7 @@ class Review:
                 lines.append(f"  {item.question}")
                 lines.append(f"    found in: {', '.join(item.paths)}")
             scan = self.open.for_new_scan
-            lines.append(f"Open items only a new scan can settle: {len(scan)}")
+            lines.append(f"Open items of a project that declares no license: {len(scan)}")
             if scan:
                 lines.append(NEW_SCAN_NOTE)
             for item in scan:

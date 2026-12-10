@@ -219,11 +219,11 @@ def test_splits_open_items_between_readers_and_the_ruleset_owner() -> None:
     assert result.open.for_new_scan == ()
     text = result.render()
     assert "Open items only the ruleset's owner can settle: 1" in text
-    assert "defaults" in text
-    assert "Open items only a new scan can settle: 0\n" in text
+    assert "a license that no authoritative source classifies. " in text
+    assert "Open items of a project that declares no license: 0\n" in text
 
 
-def test_a_project_that_declares_no_license_needs_a_new_scan() -> None:
+def test_a_project_that_declares_no_license_is_listed_with_what_settles_it() -> None:
     document = evidence({"README.md": ("project", ["MIT"])}, declarations={"README.md": README_DECLARATION})
     result, status = under_ruleset(document, ENTRIES)
     assert status == "undetermined"
@@ -231,7 +231,9 @@ def test_a_project_that_declares_no_license_needs_a_new_scan() -> None:
     assert (result.open.for_readers, result.open.for_ruleset_owner) == ((), ())
     assert [(i.kind, i.subject, i.paths) for i in result.open.for_new_scan] == [("license", "NONE", ("README.md",))]
     text = result.render()
-    assert "Open items only a new scan can settle: 1\n" in text
+    assert "Open items of a project that declares no license: 1\n" in text
+    assert review.NEW_SCAN_NOTE + "\n" in text
+    assert "A reading can settle this only when a declaring file is unread or has a detection that counts." in text
     assert "    counted files: README.md\n" in text
 
 
