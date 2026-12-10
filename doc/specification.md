@@ -1566,9 +1566,11 @@ The **license-file test**, whether `license_files` selects a file, is used in fo
 1. A license file that belongs to the root of the tree, as defined below, is a declaring file (section 10.3).
 2. A deep scan lists every license file of the tree, whether or not a tool found anything in it
    ([evidence.md](evidence.md#the-files)).
-3. The text digest of an unknown detection in a license file is the digest of the whole file, and a license file in
-   which ScanCode detects nothing is recorded with one unknown detection of the whole file. In any other file, the
-   digest is that of the lines the matches span ([evidence.md](evidence.md#the-findings)).
+3. The text digest of an unknown detection in a license file is the digest of the whole file, and a license file that
+   ScanCode read and in which it detects nothing is recorded with one unknown detection of the whole file. A license
+   file that ScanCode could not read gets no such detection, so it has no ScanCode finding unless ScanCode detected
+   something in it before it failed. In any other file, the digest is that of the lines the matches span
+   ([evidence.md](evidence.md#the-findings)).
 4. The roles rule `license-file` (section 10.4) asks whether a license file belongs to a directory, as defined below.
 
 The test does not decide which of the declaring files licensee examines or how its reports are resolved: licensee
