@@ -773,3 +773,44 @@ def test_a_licenseref_name_of_the_licensedb_is_recorded_by_its_scancode_key(
     assert found["expression"] == f"MIT AND {LIFERAY_SCANCODE}"
     assert [m["expression"] for m in found["matches"]] == [f"MIT AND {LIFERAY_SCANCODE}"]
     assert document["tools"][0]["declared_expression"] == LIFERAY_SCANCODE
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "problem"),
+    [
+        ("files/1/license_detections/0/matches", None, "/matches: None is not of type 'array'"),
+        ("files/1/license_detections/0/matches/0/start_line", None, "/start_line: None is not of type 'integer'"),
+        ("license_rule_references/0/identifier", 7, "/identifier: 7 is not of type 'string'"),
+        ("summary", [], "/summary: [] is not of type"),
+    ],
+)
+def test_scancode_output_of_another_form_fails_the_scan_with_what_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, path: str, value: Any, problem: str
+) -> None:
+    detection = {"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 2)]}
+    data = helpers.set_at(json.loads(json.dumps(_scancode([_file("LICENSE", [detection])]).output)), path, value)
+    _fake_scancode(monkeypatch, data)
+    with pytest.raises(scan.ScanError, match="ScanCode Toolkit wrote output in a form that the scan cannot read") as raised:
+        scan.run_scancode(tmp_path, 1, REFERENCE.scancode)
+    assert problem in str(raised.value)
+
+
+def test_licensee_output_of_another_form_fails_the_scan_with_what_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    class Completed:
+        returncode = 0
+        stdout = b'{"matched_files": [{"matched_license": "MIT"}]}'
+        stderr = b""
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        if command[-1] == "version":
+            completed = Completed()
+            completed.stdout = "10.1.0\n"  # type: ignore[assignment]
+            return completed
+        return Completed()
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/licensee")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
+    with pytest.raises(scan.ScanError, match="licensee wrote output in a form .*'filename' is a required property"):
+        scan.run_licensee(tmp_path, REFERENCE.licensee)

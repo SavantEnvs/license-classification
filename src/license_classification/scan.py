@@ -11,11 +11,12 @@ import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, cast
 
+import jsonschema
 import platformdirs
 
 from license_classification import __version__, canonical, configs, evidence, licensefiles, roles, schema, spdx, tree
@@ -41,6 +42,133 @@ _SHOWN_ERRORS = 10
 _TRACEBACK = "Traceback (most recent call last):"
 _SCANCODE_KEY = re.compile(r"[A-Za-z0-9.+-]+")
 _KEYWORDS = frozenset({"and", "or", "with"})
+
+
+_NUMBER: Mapping[str, Any] = {"type": "number"}
+_STRING: Mapping[str, Any] = {"type": "string"}
+_LINE: Mapping[str, Any] = {"type": "integer", "minimum": 1}
+_DETECTIONS: Mapping[str, Any] = {
+    "type": "array",
+    "items": {
+        "type": "object",
+        "required": ["license_expression_spdx", "matches"],
+        "properties": {
+            "license_expression_spdx": _STRING,
+            "matches": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                    "type": "object",
+                    "required": [
+                        "rule_identifier",
+                        "license_expression_spdx",
+                        "start_line",
+                        "end_line",
+                        "score",
+                        "match_coverage",
+                        "rule_relevance",
+                        "matched_length",
+                    ],
+                    "properties": {
+                        "rule_identifier": _STRING,
+                        "license_expression_spdx": _STRING,
+                        "start_line": _LINE,
+                        "end_line": _LINE,
+                        "score": _NUMBER,
+                        "match_coverage": _NUMBER,
+                        "rule_relevance": _NUMBER,
+                        "matched_length": _NUMBER,
+                        "from_file": {"type": ["string", "null"]},
+                    },
+                },
+            },
+        },
+    },
+}
+SCANCODE_OUTPUT: Mapping[str, Any] = {
+    "type": "object",
+    "required": ["files"],
+    "properties": {
+        "headers": {"type": "array", "items": {"type": "object", "properties": {"errors": {"type": "array"}}}},
+        "summary": {
+            "type": ["object", "null"],
+            "properties": {"declared_license_expression": {"type": ["string", "null"]}},
+        },
+        "license_references": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["key"],
+                "properties": {"key": _STRING, "spdx_license_key": {"type": ["string", "null"]}},
+            },
+        },
+        "license_rule_references": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["identifier"],
+                "properties": {
+                    "identifier": _STRING,
+                    "referenced_filenames": {"type": ["array", "null"], "items": _STRING},
+                },
+            },
+        },
+        "files": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["path", "type"],
+                "properties": {
+                    "path": _STRING,
+                    "type": _STRING,
+                    "license_detections": _DETECTIONS,
+                    "scan_errors": {"type": "array"},
+                    "package_data": {
+                        "type": ["array", "null"],
+                        "items": {
+                            "type": "object",
+                            "properties": {"license_detections": {"anyOf": [_DETECTIONS, {"type": "null"}]}},
+                        },
+                    },
+                },
+            },
+        },
+    },
+}
+LICENSEE_OUTPUT: Mapping[str, Any] = {
+    "type": "object",
+    "required": ["matched_files"],
+    "properties": {
+        "matched_files": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["filename"],
+                "properties": {
+                    "filename": _STRING,
+                    "content": {"type": ["string", "null"]},
+                    "matcher": {"type": ["object", "null"], "properties": {"confidence": {"type": ["number", "null"]}}},
+                },
+            },
+        }
+    },
+}
+_SHOWN_PROBLEMS = 5
+
+
+def output_problems(output_schema: Mapping[str, Any], output: Any) -> list[str]:
+    """Return how a scanning tool's output departs from the form of the members that the scan reads, as sorted
+    'pointer: message' strings."""
+    validator = jsonschema.Draft202012Validator(output_schema)
+    errors: Iterable[jsonschema.ValidationError] = validator.iter_errors(output)  # pyright: ignore[reportUnknownMemberType]
+    return sorted({f"/{'/'.join(map(str, error.absolute_path))}: {error.message}" for error in errors})
+
+
+def _check_output(tool: str, output_schema: Mapping[str, Any], output: Any) -> None:
+    found = output_problems(output_schema, output)
+    if found:
+        shown = "; ".join(found[:_SHOWN_PROBLEMS]) + ("; ..." if len(found) > _SHOWN_PROBLEMS else "")
+        raise ScanError(f"{tool} wrote output in a form that the scan cannot read: {shown}")
 
 
 class ScannerDefect(Exception):
@@ -173,6 +301,7 @@ def run_scancode(source: Path, processes: int, config: Mapping[str, Any], packag
     output_data = cast(dict[str, Any], data) if isinstance(data, dict) else {}
     if not isinstance(output_data.get("files"), list):
         raise ScanError(f"ScanCode Toolkit failed with exit status {completed.returncode} and wrote no scan results")
+    _check_output("ScanCode Toolkit", SCANCODE_OUTPUT, output_data)
     check_scancode_status(completed.returncode, output_data)
     return ToolOutput(evidence.ToolRun(SCANCODE, version, evidence.ConfigRecord(config)), scancode_names(output_data))
 
@@ -196,8 +325,10 @@ def run_licensee(source: Path, config: Mapping[str, Any]) -> ToolOutput | None:
     if not isinstance(data, dict) or "matched_files" not in data:
         message = completed.stderr.decode("utf-8", "replace").strip() or f"exit status {completed.returncode}"
         raise ScanError(f"licensee failed: {message}")
+    output = cast(dict[str, Any], data)
+    _check_output("licensee", LICENSEE_OUTPUT, output)
     run = evidence.ToolRun(LICENSEE, version.stdout.strip(), evidence.ConfigRecord(config))
-    return ToolOutput(run, cast(dict[str, Any], data))
+    return ToolOutput(run, output)
 
 
 def _respell(expression: str, names: Mapping[str, str]) -> str:

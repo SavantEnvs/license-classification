@@ -1,3 +1,4 @@
+import types
 from pathlib import Path
 from typing import Any
 
@@ -109,3 +110,19 @@ def test_evidence_that_cannot_be_written_is_unavailable(
     args[-1] = f"--output={tmp_path / 'missing' / 'evidence.json'}"
     assert cli.main(args) == cli.EXIT_UNAVAILABLE
     assert "cannot be written" in capsys.readouterr().err
+
+
+
+def test_scancode_output_the_scan_cannot_read_is_unavailable(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = _plain_tree(tmp_path)
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        Path(command[command.index("--json") + 1]).write_text('{"files": [{"path": "copy/LICENSE"}]}')
+        return types.SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(scan, "subprocess", types.SimpleNamespace(run=run))
+    monkeypatch.setattr(scan, "scancode_version", lambda: "33.0.0")
+    assert cli.main(_scan_args(tmp_path, source)) == cli.EXIT_UNAVAILABLE
+    assert "/files/0: 'type' is a required property" in capsys.readouterr().err
