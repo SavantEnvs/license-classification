@@ -32,9 +32,14 @@ digest identifies it. Determinations cite that digest.
 
 The snapshot names the `repository`, the `commit`, and the `tree`. The tree is the git tree object id of the tree
 that was scanned. For a git checkout, it is the tree of the commit, and `scan` refuses a checkout whose files differ
-from that commit in any way, including untracked and ignored files. For a plain directory, it is the id that
-`git write-tree` gives for the directory with a temporary index. Two scans of the same content therefore record the
-same tree, whatever the commit is called.
+from that commit in any way, including untracked and ignored files. `scan` also refuses a directory inside a git
+working tree other than its top level; to scan such a directory, copy it out of the working tree and scan it as a plain
+directory. For a plain directory, the tree is the id that `git write-tree` gives for the directory with a temporary
+index. Two scans of the same content therefore record the same tree, whatever the commit is called.
+
+A directory below the root that holds a `.git` entry, such as a nested repository or an initialized submodule, is
+recorded in the tree only by its commit, so `scan` reads none of the files under it and says on standard error which
+directories it skipped.
 
 ```json
 "snapshot": {
