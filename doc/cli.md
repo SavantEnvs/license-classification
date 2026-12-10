@@ -62,8 +62,10 @@ sources: /usr/share/license-classification/sources (data)
 
 Options that do not change the result, such as `--processes` and `--cache-dir`, are not config and are not recorded.
 
-`scan` accepts a git checkout or a plain directory. A checkout must be clean and at the given commit: scan refuses a
-checkout with modified, untracked, or ignored files. The repository defaults to the checkout's `origin` remote, with
+`scan` accepts a git checkout or a plain directory. A checkout must be clean and hold the tree of the given commit:
+`scan` refuses a checkout whose `HEAD` has a different tree, and one with modified, untracked, or ignored files. It
+compares trees, not commits, so a checkout at another commit with the same tree passes, and the evidence records the
+given commit. The repository defaults to the checkout's `origin` remote, with
 any credentials removed from the URL. For a plain directory, the commit must be a full object id, and `--repository`
 is required. By default `scan` reads only the files that declare the project's license, such as `LICENSE`, the
 README, and the license field of a `package.json`, and takes a few seconds whatever the size of the tree. With

@@ -68,9 +68,9 @@ determined
 ```
 
 ScanCode prints its progress first (shown as `...`). `--commit` names the commit that the evidence records, and `scan`
-refuses a checkout that is not clean or not at that commit. The scan read cJSON's two **declaring files**, the files
-in which it declares its license: `LICENSE` and `README.md`. A finding is one scanner's output for one file. The
-determination, trimmed to the members that state the result:
+refuses a checkout that is not clean or whose `HEAD` has a different tree from that commit. The scan read cJSON's two
+**declaring files**, the files in which it declares its license: `LICENSE` and `README.md`. A finding is one scanner's
+output for one file. The determination, trimmed to the members that state the result:
 
 ```json
 {
