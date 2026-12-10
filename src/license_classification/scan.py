@@ -318,6 +318,21 @@ def _group(expressions: Sequence[str]) -> str:
     return " AND ".join(f"({e})" if " " in e else e for e in unique)
 
 
+def own_detections(entry: Mapping[str, Any], detections: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
+    """Return ScanCode's detections of a file with only the matches found in the file itself, leaving out the matches
+    that ScanCode copied in from the files it refers to and the detections left with no match."""
+    own: list[Mapping[str, Any]] = []
+    for detection in detections:
+        matches: list[Mapping[str, Any]] = detection["matches"]
+        kept = [m for m in matches if m.get("from_file") in (None, entry["path"])]
+        if len(kept) == len(matches):
+            own.append(detection)
+        elif kept:
+            expression = _group([m["license_expression_spdx"] for m in kept])
+            own.append({**detection, "license_expression_spdx": expression, "matches": kept})
+    return own
+
+
 def _detections(
     path: str,
     found: Sequence[Mapping[str, Any]],
@@ -361,7 +376,11 @@ def _scancode_detections(
     which it detected nothing."""
     data = source.read_bytes(path)
     found = _detections(
-        path, entry.get("license_detections", []), unknown, rules, lambda m: _text_sha256(data, m, whole=license_file)
+        path,
+        own_detections(entry, entry.get("license_detections", [])),
+        unknown,
+        rules,
+        lambda m: _text_sha256(data, m, whole=license_file),
     )
     if not found and license_file:
         found.append(evidence.UnknownDetection(canonical.sha256_bytes(data), {}))
@@ -375,7 +394,7 @@ def _statement_text(statement: object) -> str:
 
 def _license_fields(entry: Mapping[str, Any]) -> list[tuple[str, list[Mapping[str, Any]]]]:
     """Return, for each package that ScanCode's handlers read from a manifest and whose license field is not empty,
-    the field as text and its detections, leaving out those that the handlers filled in from other files."""
+    the field as text and its detections, without the matches that the handlers filled in from other files."""
     fields: list[tuple[str, list[Mapping[str, Any]]]] = []
     packages: list[Mapping[str, Any]] = entry.get("package_data") or []
     for package in packages:
@@ -383,8 +402,7 @@ def _license_fields(entry: Mapping[str, Any]) -> list[tuple[str, list[Mapping[st
         if statement is None or statement == "":
             continue
         detections: list[Mapping[str, Any]] = package.get("license_detections") or []
-        own = [d for d in detections if all(m.get("from_file") in (None, entry["path"]) for m in d["matches"])]
-        fields.append((_statement_text(statement), own))
+        fields.append((_statement_text(statement), own_detections(entry, detections)))
     return fields
 
 
@@ -559,7 +577,7 @@ def _recorded_matches(entry: Mapping[str, Any], declaration: evidence.Declaratio
     if declaration.by == "manifests":
         detections = [d for _, own in _license_fields(entry) for d in own]
     else:
-        detections = entry.get("license_detections", [])
+        detections = own_detections(entry, entry.get("license_detections", []))
     return [m for d in detections for m in d["matches"]]
 
 

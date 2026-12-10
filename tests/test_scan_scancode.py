@@ -109,7 +109,7 @@ def test_scan_follows_references_and_reads_reuse_licenses_and_manifests(tmp_path
         "README.md": {"by": "declaring_files", "pattern": "/readme[-_.]?*"},
         "bsd.txt": {"by": "reference", "referenced_by": ["README.md"]},
         "package.json": {"by": "manifests", "pattern": "/package.json"},
-        "png.h": {"by": "reference", "referenced_by": ["README.md", "bsd.txt"]},
+        "png.h": {"by": "reference", "referenced_by": ["bsd.txt"]},
     }
     scancode = _scancode_findings(document)
     assert scancode["LICENSES/MIT.txt"] == ["MIT"]

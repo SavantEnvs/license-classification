@@ -1,4 +1,5 @@
 import hashlib
+import json
 import shutil
 import subprocess
 import tempfile
@@ -9,8 +10,9 @@ from typing import Any
 import pytest
 
 import license_classification
-from license_classification import evidence, licensefiles, scan, schema
+from license_classification import determine, evidence, licensefiles, scan, schema, spdx
 from tests import helpers
+from tests.test_determine import reading
 
 REFERENCE = scan.ScanConfigs.load({})
 REFERENCE_DEEP = scan.ScanConfigs.load({}, deep=True)
@@ -655,3 +657,79 @@ def test_a_deep_scan_records_discovered_files_with_their_roles() -> None:
     assert "declaration" not in entries["src/mixed.c"]
     assert entries["src/mixed.c"]["role_reason"] == "under no directory whose location gives it another role"
     assert _detections(document, "src/mixed.c")[0]["expression"] == "MIT"
+
+
+SCANCODE_OUTPUT = Path(__file__).parent / "fixtures" / "scancode-output"
+
+
+def _recorded(name: str) -> scan.ToolOutput:
+    """Return a ScanCode Toolkit 33.0.0 output recorded over a fixture tree, trimmed to the members the scan reads."""
+    run = evidence.ToolRun(scan.SCANCODE, "33.0.0", evidence.ConfigRecord(REFERENCE.scancode))
+    return scan.ToolOutput(run, json.loads((SCANCODE_OUTPUT / f"{name}.json").read_bytes()))
+
+
+def test_matches_that_scancode_copies_in_from_referenced_files_are_not_the_referencing_files_own() -> None:
+    output = _recorded("two-references")
+    [readme] = [f for f in output.output["files"] if f["path"] == "free/README.md"]
+    copied = [m["from_file"] for d in readme["license_detections"] for m in d["matches"]]
+    assert copied == ["free/README.md", "free/COPYING", "free/LICENSE", "free/LICENSE"]
+    document = _build(output, source=SCANCODE_OUTPUT / "two-references-tree")
+    declarations = {f["path"]: f["declaration"] for f in document["files"]}
+    assert declarations == {
+        "COPYING": {"by": "license_files", "pattern": "copying"},
+        "LICENSE": {"by": "license_files", "pattern": "licen[cs]e"},
+        "README.md": {"by": "declaring_files", "pattern": "/readme[-_.]?*"},
+    }
+    readme_text = (SCANCODE_OUTPUT / "two-references-tree" / "README.md").read_bytes()
+    assert _detections(document, "README.md") == [
+        {
+            "kind": "unknown",
+            "text_sha256": _sha(readme_text.splitlines(keepends=True)[2]),
+            "scores": {
+                "score": "100.0",
+                "match_coverage": "100.0",
+                "rule_relevance": 100,
+                "matched_length": 10,
+                "start_line": 3,
+                "end_line": 3,
+            },
+            "matches": [
+                {
+                    "rule": "free-unknown_19.RULE",
+                    "labels": ["clue"],
+                    "expression": "LicenseRef-scancode-free-unknown",
+                    "start_line": 3,
+                    "end_line": 3,
+                }
+            ],
+        }
+    ]
+    assert [d["expression"] for d in _detections(document, "LICENSE")] == ["MIT"]
+    assert [d["expression"] for d in _detections(document, "COPYING")] == ["Apache-2.0"]
+    contents = determine.file_contents(evidence.Evidence.from_json(document))
+    assert contents["README.md"].licenses == () and contents["README.md"].texts == ()
+
+
+def test_a_reading_of_the_referenced_files_is_not_undone_by_the_file_that_refers_to_them() -> None:
+    document = _build(_recorded("two-references"), source=SCANCODE_OUTPUT / "two-references-tree")
+    files = ["COPYING", "LICENSE"]
+    document["readings"] = [reading("r1", "declared", "2026-12-09", files, scope=".", expression="Apache-2.0 OR MIT")]
+    contents = determine.file_contents(evidence.Evidence.from_json(document))
+    counted = sorted(spdx.render(n) for c in contents.values() for n in c.licenses)
+    assert counted == ["Apache-2.0 OR MIT", "Apache-2.0 OR MIT"]
+
+
+def test_a_detection_that_scancode_extended_with_copied_matches_keeps_its_own_expression() -> None:
+    own = {**_match(UNKNOWN_REF, 1, 1, rule="unknown-license-reference_9.RULE"), "from_file": "tiny/LICENSE"}
+    copied = {**_match("MIT", 1, 2), "from_file": "tiny/COPYING"}
+    detection = {"license_expression_spdx": "MIT", "matches": [own, copied]}
+    document = _build(_scancode([_file("LICENSE", [detection]), _file("COPYING")]))
+    assert _detections(document, "LICENSE") == [
+        {"kind": "unknown", "text_sha256": _sha(CONTENTS["LICENSE"]), "scores": {
+            "score": "100.0", "match_coverage": "100.0", "rule_relevance": 100, "matched_length": 4, "start_line": 1,
+            "end_line": 1,
+        }, "matches": [
+            {"rule": "unknown-license-reference_9.RULE", "labels": ["reference"], "expression": UNKNOWN_REF,
+             "start_line": 1, "end_line": 1}
+        ]}
+    ]
