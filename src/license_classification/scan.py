@@ -766,12 +766,11 @@ def _recorded_matches(entry: Mapping[str, Any], declaration: evidence.Declaratio
 
 def _referenced_path(name: str, directory: str, regular: Collection[str]) -> str | None:
     """Return the regular file that a referenced name names, relative to a directory and else to the root, or None."""
-    cleaned = posixpath.normpath(name.replace("\\", "/").rstrip("/"))
-    if cleaned in (".", "") or cleaned.startswith(("/", "../")) or cleaned == "..":
+    if not name or name.endswith("/"):
         return None
     for base in (directory, ""):
-        candidate = posixpath.normpath(posixpath.join(base, cleaned)) if base else cleaned
-        if not candidate.startswith("../") and candidate in regular:
+        candidate = posixpath.normpath(posixpath.join(base, name))
+        if candidate in regular:
             return candidate
     return None
 

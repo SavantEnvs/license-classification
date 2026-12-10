@@ -561,6 +561,19 @@ def test_a_name_outside_the_tree_or_of_an_excluded_or_missing_file_declares_noth
     assert set(found) == {"LICENSE"}
 
 
+def test_a_parent_relative_name_is_looked_up_from_the_naming_files_directory() -> None:
+    output = _with_rules(_scancode([_see("doc/COPYING", "see-parent.RULE")]), {"see-parent.RULE": ["../LICENSE"]}).output
+    declared = {"doc/COPYING": evidence.Declaration("reference", referenced_by=("README.md",))}
+    assert scan.named_files(output, declared, ["doc/COPYING", "LICENSE"]) == {"LICENSE": {"doc/COPYING"}}
+
+
+@pytest.mark.parametrize("name", ["docs\\GPL", "GPL/"])
+def test_a_name_is_taken_as_written(name: str) -> None:
+    output = _with_rules(_scancode([_see("README.md", "see.RULE")]), {"see.RULE": [name]}).output
+    declared = {"README.md": evidence.Declaration("declaring_files", "/readme[-_.]?*")}
+    assert scan.named_files(output, declared, ["README.md", "docs/GPL", "GPL"]) == {}
+
+
 def test_a_file_that_already_declares_by_a_row_keeps_its_row_when_named() -> None:
     found = _named([_see("README.md", "see-license.RULE")], {"see-license.RULE": ["LICENSE"]}, ["README.md", "LICENSE"])
     assert found["LICENSE"] == {"by": "license_files", "pattern": "licen[cs]e"}
