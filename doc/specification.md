@@ -251,7 +251,9 @@ evidence document `E` has:
   looks like a license but matches no published license, named by the SHA-256 digest of the text, 64 lowercase
   hexadecimal digits. A detection of ScanCode also has its sequence of **matches** `x.matches`, each a span of text
   that ScanCode matched to one of its rules, with the rule's identifier `m.rule`, the rule's set of labels `m.labels`,
-  the rule's expression `m.expression`, and the lines `m.start_line` and `m.end_line` that the match spans. A label is
+  the rule's expression `m.expression`, the lines `m.start_line` and `m.end_line` that the match spans, and, in a
+  declaring file, the sequence `m.names` of the other regular files of the tree that the match names, in code-point
+  order and empty when it names none (section 10.3). A label is
   one of `text`, `notice`, `reference`, `tag`, `intro`, and `clue`, ScanCode's `is_license_*` flags of the rule. A
   detection without matches, such as every detection of licensee, has the empty sequence;
 - a sequence of readings `E.readings = ⟨r₀, …, rₘ₋₁⟩`, in recorded order. The **position** `pos(r)` of a reading is
@@ -298,7 +300,8 @@ The conditions that the schema cannot express are these:
 3. Every finding's path is the path of a file, and no two findings have the same path and tool name.
 4. The `labels` of every match are strictly increasing in ScanCode's order, which is `text`, `notice`, `reference`,
    `tag`, `intro`, `clue`, and its `end_line` is not less than its `start_line`. So a repeated label breaks this
-   condition as well as the schema.
+   condition as well as the schema. Its `names`, when present, are in code-point order and do not include the path of
+   its finding.
 5. The expression of every license detection, of every match, and of every declared reading is in the grammar of
    section 3.2.
 6. No two readings have the same id, and every id that a reading supersedes is the id of an earlier reading whose date
@@ -645,14 +648,31 @@ lic(f, x)  =  parse(x.expression)                                if f.decl = ⊥
               ⊥                                                  otherwise
 ```
 
-A license detection `x` is **counted** when `lic(f, x) ≠ ⊥`, and an unknown detection `x` is counted unless its file is
-declared by `declaring_files` and `kept(x)` is empty.
+A license detection `x` is **counted** when `lic(f, x) ≠ ⊥`.
+
+An unknown detection is judged differently, because some of its matches only point to other files. A match of an
+unknown detection is a **pointer** when its `names` is not empty, that is, when it names a regular file of the tree,
+as in "see COPYING" (section 10.3). A pointer never counts, in any declaring file and whatever its labels: the file it
+names is read and declares for itself. An unknown detection counts whole when its file is not declared by
+`declaring_files` and none of its matches is a pointer. Otherwise it is counted when it has a **counting match**, a
+match that is not a pointer and that, in a file declared by `declaring_files`, is kept:
+
+```
+ptr(x, m)    ⟺  x is an unknown detection and m.names ≠ ⟨⟩
+count(f, x)  =  ⟨ m ∈ x.matches | not ptr(x, m), and m ∈ kept(x) if f.decl.by = declaring_files ⟩
+
+x is counted  ⟺  (f.decl = ⊥ or f.decl.by ≠ declaring_files) and no m ∈ x.matches has ptr(x, m)
+                  or count(f, x) ≠ ⟨⟩
+```
+
+A counted unknown detection counts whole, under its text digest, which covers the lines of all its matches. A license
+detection has no pointers, since a match that states a license counts as any other match does, whether or not it names
+files.
 
 In a README, the detection's own expression, which ScanCode builds from all of its matches, is therefore not read, and
 the expression of one rule is never taken apart: a kept match of the rule `mit_or_gpl-1.0-plus_17.RULE` counts as the
 choice `MIT OR GPL-1.0-or-later`, as written. A detection with no kept match does not count, and neither does a
-detection without matches, such as every detection of licensee; both stay in the evidence as facts. An unknown
-detection with a kept match counts whole, under its text digest, which covers the lines of all its matches.
+detection without matches, such as every detection of licensee; both stay in the evidence as facts.
 
 For example, ScanCode merges an Apache License 2.0 notice in a README and the words "Non Commercial" two lines below
 it into one detection, `Apache-2.0 AND LicenseRef-scancode-proprietary-license`. Its first match comes from the rule
@@ -1709,7 +1729,19 @@ with `/` names no file. This is how ScanCode itself looks a reference up. A name
 row makes a declaring file is one by `reference`, and its `referenced_by` lists, in code-point order, every declaring
 file that names it. The files named in this way are read in turn and may name others, so the scan repeats until no new
 file is named. Every recorded match can name a file, whether or not it is kept (section 6.3), so a match that ScanCode
-labels only a reference still makes the file it names a declaring file, though the match itself does not count.
+labels only a reference still makes the file it names a declaring file, whether or not the match itself counts.
+
+A match **names** the regular files of the tree that its rule's referenced names find in this way, other than the file
+it is in, and the evidence records them, in code-point order, as the match's `names`, which it omits when the match
+names no file. A match that names a file and whose license is one that the scan records as unknown text, such as
+ScanCode's unknown license reference in "see COPYING", is a **pointer** (section 6.3). A pointer does not count in any
+declaring file, whatever its labels, so it adds no license and no unknown text. A license file whose only match is a
+pointer therefore contributes no unknown text, although its unknown detection is recorded, since the file it names is
+read and declares for itself. A match that states a license counts as any other match does, whether or not it names
+files, so the notice "Licensed under either of Apache License, Version 2.0 (LICENSE-APACHE) or MIT license
+(LICENSE-MIT)" in a README counts as `Apache-2.0 OR MIT`. When no regular file of the tree is at a referenced name, the
+match names nothing and counts as any other match does, so a license file that says only "see COPYING", in a tree
+without `COPYING`, keeps its unknown text and its open item.
 
 **Symbolic links.** The lists select only regular files. A symbolic link is never a declaring file, and it does not
 make the file it leads to one, so a root `README.md` that links to `doc/README.md` declares nothing.
