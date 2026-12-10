@@ -80,7 +80,7 @@ Open items under the ruleset reference 1.0.0 that a reading can settle: 1
     read: NOTICE
     record: a declared reading citing each of these files, whose expression names every license found in them, or a default for the text in the ruleset
 Open items only the ruleset's owner can settle: 0
-Open items only a new scan can settle: 0
+Open items of a project that declares no license: 0
 ```
 
 Each declaring file is listed with the member of the core config and the pattern that made it one, and with what the
@@ -90,6 +90,11 @@ ScanCode labels only a reference. A README whose detection merges a notice of Ap
 proprietary license is listed as `README.md (declaring_files '/readme[-_.]?*'): Apache-2.0; not counted:
 LicenseRef-scancode-proprietary-license`. `review --json` writes the same lists as JSON, for a program that assigns
 the items to readers; [the JSON form](#the-json-form) at the end of this page describes its members.
+
+A reading **cites** the files in its `files`, and it is **active** when no other reading supersedes it. A file that an
+active reading cites, a note reading included, is left out of the lists of unread files, unknown texts, and files in
+which the tools disagree, because a reader has already looked at it. The open items still show what the determination
+leaves open, whatever the readings cite.
 
 A reader opens `NOTICE` and finds the Quiet Harbor License, terms written for this project that have no SPDX
 identifier and no ScanCode key. `review` lists every open item about a text as one that a reading can settle, because
@@ -262,13 +267,12 @@ text form:
 | `discovered` | Discovered findings | `null` when the scan was not deep, and otherwise what it found outside the declaring files. |
 | `determination` | Open items | The open items of the determination under the configured ruleset, split by who can settle them. |
 
-An **active** reading is one that no other reading supersedes, and it cites the paths in its `files`. A declaring file
-has its `path`, its `declaration` as the evidence records it, its `role` after role readings, and two lists of strings,
-each a license expression or `unknown text` followed by a digest. `counted` holds what counts in the file: in a README,
-the expressions of the matches whose rules carry a declaring label, and in any other declaring file, every detection.
-`not_counted` holds what the tools found in a README that does not count, such as a detection of licensee or a match
-that ScanCode labels only a reference, and it is empty for any other declaring file. Declared readings change neither
-list.
+A declaring file has its `path`, its `declaration` as the evidence records it, its `role` after role readings, and two
+lists of strings, each a license expression or `unknown text` followed by a digest. `counted` holds what counts in the
+file: in a README, the expressions of the matches whose rules carry a declaring label, and in any other declaring file,
+every detection. `not_counted` holds what the tools found in a README that does not count, such as a detection of
+licensee or a match that ScanCode labels only a reference, and it is empty for any other declaring file. Declared
+readings change neither list.
 
 `discovered` has `files`, the number of discovered files; `licenses`, one object for each license and then each
 unknown text found in them, with its `license` or its `text_sha256` and its `paths`; and `unread`, the discovered files
