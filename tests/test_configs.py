@@ -162,8 +162,11 @@ def test_the_config_command_reports_an_option_that_names_no_file(
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == f"ruleset: {configs.reference('ruleset')} (package)"
     assert lines[1] == f"core: {tmp_path / 'missing.json'} (option, not found)"
-    assert lines[5] == "sources: given (option)"
+    assert lines[5] == f"sources: {tmp_path / 'given'} (option)"
     assert len(lines) == 5 + 1 + len(configs.data_dirs())
+    monkeypatch.setenv(sourcedata.CACHE_ENV, "env-cache")
+    assert cli.main(["config"]) == cli.EXIT_OK
+    assert capsys.readouterr().out.splitlines()[5] == f"sources: {tmp_path / 'env-cache'} (environment)"
 
 
 def _spdx_only(data: bytes) -> rs.Ruleset:

@@ -55,13 +55,18 @@ class Root:
         return f"sources: {self.path} ({self.kind})"
 
 
+def _absolute(path: Path) -> Path:
+    """Return a path joined to the working directory when it is relative, without resolving symbolic links."""
+    return path if path.is_absolute() else Path.cwd() / path
+
+
 def cache(override: Path | None = None) -> Root:
     """Return the cache: the override, else the directory named by the environment, else the user cache."""
     if override is not None:
-        return Root(override, "option")
+        return Root(_absolute(override), "option")
     configured = os.environ.get(CACHE_ENV)
     if configured:
-        return Root(Path(configured), "environment")
+        return Root(_absolute(Path(configured)), "environment")
     return Root(platformdirs.user_cache_path(configs.APPLICATION) / "sources", "cache")
 
 
@@ -78,7 +83,7 @@ def _segment(text: str) -> str:
 
 def cached_path(root: Path, source: Source, file: SourceFile) -> Path:
     """Return where a data file of a source version is kept in the cache."""
-    name = Path(urllib.parse.urlsplit(file.url).path).name or "data"
+    name = urllib.parse.urlsplit(file.url).path.rsplit("/", 1)[-1] or "data"
     return root / source.format / _segment(source.version) / f"{file.sha256[:16]}-{_segment(name)}"
 
 
@@ -86,14 +91,16 @@ def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def _read_verified(path: Path, file: SourceFile) -> bytes | None:
-    """Return the bytes of a copy of a data file when its digest is the pinned one, and None otherwise."""
+def _read_verified(path: Path, file: SourceFile, unreadable: list[str]) -> bytes | None:
+    """Return the bytes of a copy of a data file when its digest is the pinned one, and None otherwise, noting why a
+    copy that is there cannot be read."""
     try:
         data = path.read_bytes()
     except (FileNotFoundError, NotADirectoryError):
         return None
     except OSError as error:
-        raise SourceDataUnavailable(f"{path}: cannot be read: {error.strerror}") from None
+        unreadable.append(f"{path} cannot be read: {error.strerror}")
+        return None
     return data if _digest(data) == file.sha256 else None
 
 
@@ -134,11 +141,14 @@ class Fetched:
     outcome: FetchOutcome
 
 
-def _find(source: Source, file: SourceFile, searched: list[Root]) -> tuple[Path, bytes] | None:
-    """Return the first copy of a data file, in the order of the roots, whose digest is the pinned one."""
+def _find(
+    source: Source, file: SourceFile, searched: list[Root], unreadable: list[str] | None = None
+) -> tuple[Path, bytes] | None:
+    """Return the first copy of a data file, in the order of the roots, whose digest is the pinned one, skipping
+    copies that cannot be read and noting why."""
     for root in searched:
         path = cached_path(root.path, source, file)
-        data = _read_verified(path, file)
+        data = _read_verified(path, file, [] if unreadable is None else unreadable)
         if data is not None:
             return path, data
     return None
@@ -194,12 +204,14 @@ class PinnedIndex:
 def _source_data(name: str, source: Source, searched: list[Root]) -> tuple[sourceformats.Entries, frozenset[str]]:
     contents: list[bytes] = []
     for file in source.files:
-        found = _find(source, file, searched)
+        unreadable: list[str] = []
+        found = _find(source, file, searched, unreadable)
         if found is None:
             places = ", ".join(str(root.path) for root in searched)
+            causes = "".join(f"; {cause}" for cause in unreadable)
             raise SourceDataUnavailable(
                 f"source {name!r} version {source.version}: no copy of {file.url} with its pinned SHA-256 is in "
-                f"{places}; run 'license-classification fetch' with this ruleset to download it"
+                f"{places}{causes}; run 'license-classification fetch' with this ruleset to download it"
             )
         contents.append(found[1])
     try:

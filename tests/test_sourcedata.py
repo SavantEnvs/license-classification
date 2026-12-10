@@ -553,6 +553,44 @@ def test_cache_keeps_versions_apart(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.parametrize(
+    ("url", "name"),
+    [
+        ("https://x.org/a/b.json", "b.json"),
+        ("https://x.org/a/b/", "data"),
+        ("https://x.org/a//", "data"),
+        ("https://x.org", "data"),
+        ("https://x.org/a/.", "_"),
+        ("https://x.org/a/..json?x=1", "json"),
+    ],
+)
+def test_a_cached_file_is_named_by_the_last_component_of_its_urls_path(tmp_path: Path, url: str, name: str) -> None:
+    source = _prefetched(tmp_path).sources["osadl"]
+    file = rs.SourceFile(url, source.files[0].sha256)
+    expected = tmp_path / source.format / source.version / f"{file.sha256[:16]}-{name}"
+    assert sourcedata.cached_path(tmp_path, source, file) == expected
+
+
+def test_an_unreadable_copy_is_skipped_for_a_matching_copy_in_a_later_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = tmp_path / "data"
+    ruleset = _prefetched(data / "license-classification" / "sources")
+    monkeypatch.setenv("XDG_DATA_DIRS", str(data))
+    cache = tmp_path / "cache"
+    for source in ruleset.sources.values():
+        for file in source.files:
+            sourcedata.cached_path(cache, source, file).mkdir(parents=True)
+    index = sourcedata.open_index(ruleset, cache)
+    assert sorted(index.entries("osadl")) != []
+    assert [f.outcome for f in sourcedata.fetch(ruleset, cache)] == ["cached"] * sum(
+        len(s.files) for s in ruleset.sources.values()
+    )
+    monkeypatch.setenv("XDG_DATA_DIRS", str(tmp_path / "none"))
+    with pytest.raises(sourcedata.SourceDataUnavailable, match="cannot be read: Is a directory; run"):
+        sourcedata.open_index(ruleset, cache)
+
+
 def _write_ruleset(path: Path, ruleset: rs.Ruleset) -> Path:
     ruleset.write(path)
     return path
