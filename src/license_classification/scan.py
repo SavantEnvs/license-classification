@@ -479,7 +479,8 @@ def _raise_whole_scan_errors(errors: Sequence[str], status: int | None = None) -
     shown = "; ".join(errors[:_SHOWN_ERRORS]) + ("; ..." if len(errors) > _SHOWN_ERRORS else "")
     exit_status = "" if status is None else f" and exit status {status}"
     raise ScanError(
-        f"ScanCode Toolkit reported {len(errors)} errors{exit_status}, so the evidence would be incomplete: {shown}"
+        f"ScanCode Toolkit reported {len(errors)} {'error' if len(errors) == 1 else 'errors'}{exit_status}, so the "
+        f"evidence would be incomplete: {shown}"
     )
 
 

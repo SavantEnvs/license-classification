@@ -278,8 +278,10 @@ def test_licensee_findings_name_spdx_ids_or_nothing() -> None:
 
 
 def test_scancode_header_errors_fail_the_scan() -> None:
-    with pytest.raises(scan.ScanError, match="1 errors"):
+    with pytest.raises(scan.ScanError, match="reported 1 error, so"):
         _build(_scancode([_file("src/main.c")], errors=["the scan was interrupted"]))
+    with pytest.raises(scan.ScanError, match="reported 2 errors, so"):
+        _build(_scancode([_file("src/main.c")], errors=["the scan was interrupted", "out of memory"]))
 
 
 PDF_ERROR = (
@@ -324,7 +326,7 @@ def test_scancode_exit_status_is_accepted_only_for_errors_of_single_files() -> N
     with pytest.raises(scan.ScanError, match="exit status 1 and reported no error"):
         scan.check_scancode_status(1, _scancode([_file("LICENSE")]).output)
     whole = _scancode([errored], errors=["Path: tiny/crash.pdf", "ERROR: cannot populate codebase"]).output
-    with pytest.raises(scan.ScanError, match="1 errors and exit status 1.*cannot populate codebase"):
+    with pytest.raises(scan.ScanError, match="1 error and exit status 1.*cannot populate codebase"):
         scan.check_scancode_status(1, whole)
     directory = _scancode([], errors=["Path: tiny/sub"]).output
     directory["files"].append({"path": "tiny/sub", "type": "directory", "scan_errors": ["ERROR: odd"]})
