@@ -59,35 +59,42 @@ def judged_by_match(file: ev.File) -> bool:
     return file.declaration is not None and file.declaration.by == "declaring_files"
 
 
-def kept_matches(detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
-    """Return the matches of a detection whose rules carry one of the declaring labels."""
-    return tuple(m for m in detection.matches if not labels.isdisjoint(m.labels))
+def counts_whole(file: ev.File, detection: ev.Detection) -> bool:
+    """Return whether a detection counts whole: outside a file that the declaring-file list declares, when none of its
+    matches names a file."""
+    return not judged_by_match(file) and not any(m.names for m in detection.matches)
+
+
+def counting_matches(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
+    """Return the matches of a detection that count: those that name no file and, in a file that the declaring-file
+    list declares, whose rules carry a declaring label."""
+    judged = judged_by_match(file)
+    return tuple(m for m in detection.matches if not m.names and (not judged or not labels.isdisjoint(m.labels)))
 
 
 def counted_license(file: ev.File, detection: ev.LicenseDetection, labels: frozenset[ev.Label]) -> spdx.Node | None:
-    """Return the license tree that a license detection counts for, or None when it does not count: in a file declared
-    by the declaring-file list, such as a README, the AND of the expressions of its kept matches, and elsewhere its own
-    expression."""
-    if not judged_by_match(file):
+    """Return the license tree that a license detection counts for, or None when it does not count: its own expression
+    when it counts whole, and otherwise the AND of the expressions of its counting matches."""
+    if counts_whole(file, detection):
         return spdx.parse(detection.expression)
-    kept = kept_matches(detection, labels)
-    return spdx.combine("AND", [spdx.parse(m.expression) for m in kept]) if kept else None
+    counting = counting_matches(file, detection, labels)
+    return spdx.combine("AND", [spdx.parse(m.expression) for m in counting]) if counting else None
 
 
 def dropped_matches(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
-    """Return the matches of a detection that do not count: in a file declared by the declaring-file list, those whose
-    rules carry none of the declaring labels, and elsewhere none."""
-    if not judged_by_match(file):
+    """Return the matches of a detection that do not count: none when it counts whole, and otherwise those that are not
+    counting matches."""
+    if counts_whole(file, detection):
         return ()
-    return tuple(m for m in detection.matches if labels.isdisjoint(m.labels))
+    counting = counting_matches(file, detection, labels)
+    return tuple(m for m in detection.matches if m not in counting)
 
 
 def is_counted(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> bool:
-    """Return whether a detection counts: every detection does, except that in a file declared by the declaring-file
-    list only one with a kept match counts."""
+    """Return whether a detection counts: whole, or by at least one counting match."""
     if isinstance(detection, ev.LicenseDetection):
         return counted_license(file, detection, labels) is not None
-    return not judged_by_match(file) or bool(kept_matches(detection, labels))
+    return counts_whole(file, detection) or bool(counting_matches(file, detection, labels))
 
 
 def effective_role(evidence: ev.Evidence, file: ev.File) -> tuple[ev.Role, dt.RoleSettlement]:

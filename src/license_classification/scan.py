@@ -1,5 +1,6 @@
 """Extracting the license evidence of a source tree with ScanCode Toolkit and licensee."""
 
+import dataclasses
 import decimal
 import importlib.metadata
 import json
@@ -760,6 +761,23 @@ def _warn(message: str) -> None:
     print(f"{message}, so its report is not recorded", file=sys.stderr)
 
 
+def _with_names(
+    path: str, detections: Sequence[evidence.Detection], rules: Rules, regular: Collection[str]
+) -> list[evidence.Detection]:
+    """Return a declaring file's detections with each match carrying the other regular files that its rule names."""
+    directory = posixpath.dirname(path)
+
+    def named(match: evidence.Match) -> evidence.Match:
+        names = {
+            target
+            for name in _rule({"rule_identifier": match.rule}, rules, path).referenced_filenames
+            if (target := _referenced_path(name, directory, regular)) is not None and target != path
+        }
+        return dataclasses.replace(match, names=tuple(sorted(names)))
+
+    return [dataclasses.replace(d, matches=tuple(map(named, d.matches))) for d in detections]
+
+
 def _recorded_matches(entry: Mapping[str, Any], declaration: evidence.Declaration) -> list[Mapping[str, Any]]:
     """Return the matches whose detections the scan records for a declaring file."""
     detections: list[Mapping[str, Any]]
@@ -845,9 +863,11 @@ def build_evidence(
     scan_configs: ScanConfigs,
     deep: DeepScan | None = None,
     copy: SourceTree | None = None,
+    regular: Collection[str] | None = None,
 ) -> evidence.Evidence:
     """Return the evidence of a snapshot from the tools' outputs over a copy of its declaring files and, for a deep
-    scan, over the whole tree, reading file contents from the source tree."""
+    scan, over the whole tree, reading file contents from the source tree, whose regular files the matches of
+    declaring files name."""
     files = scancode_files(scancode.output)
     errors = whole_scan_errors(scancode.output)
     if errors:
@@ -860,6 +880,7 @@ def build_evidence(
     found = _Files(errors=_file_errors({p: files[p] for p in declarations}, scancode.tool))
     unknown = _unknown_keys(scancode.output)
     rules = scancode_rules(scancode.output)
+    tree_files = frozenset(source.regular_files() if regular is None else regular)
     for path, declaration in declarations.items():
         if declaration.by == "manifests":
             detections = manifest_detections(path, files[path], unknown, rules)
@@ -868,7 +889,7 @@ def build_evidence(
                 path, files[path], unknown, rules, source, license_files.is_license_file(path)
             )
         if detections:
-            found.detected[(path, SCANCODE)] = detections
+            found.detected[(path, SCANCODE)] = _with_names(path, detections, rules, tree_files)
     if licensee is not None:
         reports_by_path = _licensee_reports(licensee.output["matched_files"], declarations, copy or source)
         for path, reports in reports_by_path.items():
@@ -1029,7 +1050,7 @@ def scan(
             output = run_scancode(source, workers, scan_configs.scancode)
             whole = DeepScan(output, regular, tree.submodules(source), roles_file)
         result = build_evidence(
-            snapshot, scancode, licensee, declarations, SourceTree(source), scan_configs, whole, copied
+            snapshot, scancode, licensee, declarations, SourceTree(source), scan_configs, whole, copied, regular
         )
     check_names([f.path for f in result.files])
     document = result.to_json()

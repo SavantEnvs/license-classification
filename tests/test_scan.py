@@ -12,7 +12,9 @@ import pytest
 
 import license_classification
 from license_classification import determine, evidence, licensefiles, scan, schema, spdx, tree
+from license_classification import ruleset
 from tests import helpers
+from tests import test_determine
 from tests.test_determine import reading
 
 REFERENCE = scan.ScanConfigs.load({})
@@ -760,6 +762,7 @@ def test_matches_that_scancode_copies_in_from_referenced_files_are_not_the_refer
                     "expression": "LicenseRef-scancode-free-unknown",
                     "start_line": 3,
                     "end_line": 3,
+                    "names": ["COPYING", "LICENSE"],
                 }
             ],
         }
@@ -872,3 +875,56 @@ def test_licensee_output_of_another_form_fails_the_scan_with_what_is_wrong(
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/licensee")  # pyright: ignore[reportUnknownLambdaType, reportUnknownArgumentType]
     with pytest.raises(scan.ScanError, match="licensee wrote output in a form .*'filename' is a required property"):
         scan.run_licensee(tmp_path, REFERENCE.licensee)
+
+
+def _determined(name: str) -> dict[str, Any]:
+    """Return the determination of the evidence built from a recorded ScanCode output over its fixture tree."""
+    document = _build(_recorded(name), source=SCANCODE_OUTPUT / f"{name}-tree")
+    parsed = evidence.Evidence.from_json(document)
+    rules = ruleset.Ruleset.from_json(test_determine.ruleset())
+    result = determine.determine(parsed, rules, test_determine.FakeIndex(test_determine.ENTRIES))
+    determination: dict[str, Any] = result.to_json()
+    return determination
+
+
+def test_a_license_file_that_only_points_to_another_takes_no_part_when_the_other_is_there() -> None:
+    document = _build(_recorded("see-copying"), source=SCANCODE_OUTPUT / "see-copying-tree")
+    [pointer] = _detections(document, "LICENSE")
+    assert pointer["kind"] == "unknown"
+    assert [(m["rule"], m.get("names")) for m in pointer["matches"]] == [("unknown-license-reference_20.RULE", ["COPYING"])]
+    result = _determined("see-copying")
+    assert (result["status"], result["concluded"], result["open_items"]) == (
+        "determined",
+        {"class": "permissive", "expression": "Apache-2.0"},
+        [],
+    )
+
+
+def test_a_license_file_that_points_to_a_missing_file_stays_an_unknown_text() -> None:
+    document = _build(_recorded("see-missing-copying"), source=SCANCODE_OUTPUT / "see-missing-copying-tree")
+    [pointer] = _detections(document, "LICENSE")
+    assert pointer["kind"] == "unknown" and "names" not in pointer["matches"][0]
+    result = _determined("see-missing-copying")
+    assert result["status"] == "undetermined"
+    assert [(i["kind"], i["subject"]) for i in result["open_items"]] == [("text", pointer["text_sha256"])]
+
+
+def test_a_readme_that_points_to_two_license_files_still_counts_nothing_of_its_own() -> None:
+    result = _determined("two-references")
+    assert (result["status"], result["concluded"], result["open_items"]) == (
+        "determined",
+        {"class": "permissive", "expression": "Apache-2.0 AND MIT"},
+        [],
+    )
+
+
+def test_a_match_that_names_a_file_does_not_count_and_the_others_still_do() -> None:
+    notice = _match("MIT", 1, 1, rule="mit_30.RULE")
+    pointer = _match(UNKNOWN_REF, 2, 2, rule="see-copying.RULE")
+    detection = {"license_expression_spdx": f"MIT AND {UNKNOWN_REF}", "matches": [notice, pointer]}
+    files = [_file("LICENSE", [detection]), _file("COPYING")]
+    output = _with_rules(_scancode(files), {"see-copying.RULE": ["COPYING"]})
+    document = _build(output)
+    contents = determine.file_contents(evidence.Evidence.from_json(document))
+    assert [spdx.render(n) for n in contents["LICENSE"].licenses] == ["MIT"]
+    assert contents["LICENSE"].texts == ()

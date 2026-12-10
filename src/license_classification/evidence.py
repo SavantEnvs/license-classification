@@ -189,23 +189,27 @@ class File:
 @dataclass(frozen=True)
 class Match:
     """One match of a ScanCode detection: the rule it came from, the labels and the license expression of that rule,
-    and the lines the match spans."""
+    the lines the match spans, and, in a declaring file, the other regular files of the tree that the rule names."""
 
     rule: str
     labels: tuple[Label, ...]
     expression: str
     start_line: int
     end_line: int
+    names: tuple[str, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        return {
+        """Return the JSON form, without names when the match names no file."""
+        document: dict[str, Any] = {
             "rule": self.rule,
             "labels": list(self.labels),
             "expression": self.expression,
             "start_line": self.start_line,
             "end_line": self.end_line,
         }
+        if self.names:
+            document["names"] = list(self.names)
+        return document
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Match":
@@ -216,6 +220,7 @@ class Match:
             expression=data["expression"],
             start_line=data["start_line"],
             end_line=data["end_line"],
+            names=tuple(data.get("names", ())),
         )
 
 
@@ -499,6 +504,8 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
                 found.extend(_expression_problems(where, detection["expression"]))
             for number, match in enumerate(detection.get("matches", [])):
                 found.extend(_match_problems(f"{where}/matches/{number}", match))
+                if finding["path"] in match.get("names", []):
+                    found.append(f"{where}/matches/{number}: names the file it is in")
     found.extend(_record_problems(data))
     found.extend(_declaration_problems(data))
     earlier: dict[str, str] = {}
@@ -518,13 +525,15 @@ def consistency_problems(data: Mapping[str, Any]) -> list[str]:
 
 
 def _match_problems(where: str, match: Mapping[str, Any]) -> list[str]:
-    """Return the problems of a match: labels out of ScanCode's order, an expression outside the grammar, and lines
-    that end before they start."""
+    """Return the problems of a match: labels out of ScanCode's order, an expression outside the grammar, lines that
+    end before they start, and names out of order."""
     found = _expression_problems(where, match["expression"])
     if match["labels"] != [label for label in LABELS if label in match["labels"]]:
         found.append(f"{where}: labels are not in ScanCode's order")
     if match["end_line"] < match["start_line"]:
         found.append(f"{where}: end_line is before start_line")
+    if match.get("names", []) != sorted(match.get("names", [])):
+        found.append(f"{where}: names are not in code-point order")
     return found
 
 

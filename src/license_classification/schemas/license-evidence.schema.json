@@ -194,7 +194,7 @@
     },
     "match": {
       "additionalProperties": false,
-      "description": "One match of a ScanCode Toolkit detection, verbatim: the identifier of the rule it came from, that rule's labels and license expression, and the lines the match spans.",
+      "description": "One match of a ScanCode Toolkit detection, verbatim: the identifier of the rule it came from, that rule's labels and license expression, the lines the match spans, and the files the rule names.",
       "properties": {
         "end_line": {
           "minimum": 1,
@@ -215,6 +215,15 @@
               "clue"
             ]
           },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "names": {
+          "description": "Only in a declaring file: the other regular files of the tree that the rule of the match refers to, in code-point order. A match that names a file does not count, since the named file is itself a declaring file or one the core config excludes.",
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "minItems": 1,
           "type": "array",
           "uniqueItems": true
         },

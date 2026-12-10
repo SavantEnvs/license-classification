@@ -360,7 +360,7 @@ def _declaring_file(evidence: ev.Evidence, file: ev.File, declaration: ev.Declar
         if finding.path != file.path:
             continue
         for detection in finding.detections:
-            if isinstance(detection, ev.LicenseDetection) and not determine.judged_by_match(file):
+            if isinstance(detection, ev.LicenseDetection) and determine.counts_whole(file, detection):
                 counted.add(detection.expression)
             elif isinstance(detection, ev.LicenseDetection):
                 node = determine.counted_license(file, detection, labels)
