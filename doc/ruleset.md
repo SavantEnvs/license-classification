@@ -270,7 +270,7 @@ other things requires a treatment for each of the nine roles, and then checks th
   with neither source cannot tell an exception from a license, so it does not reject such a default, and it classifies
   an exception detected on its own as a license;
 - no default on a license covers what an authority answers for that same license, which needs the ruleset's source
-  data in the cache.
+  data, from the cache or from a data directory.
 
 `determine` performs the same checks before applying a ruleset, in this order: the checks that need only the ruleset,
 which fail with exit status 1; then the source data, which fails with exit status 2 when it is missing or does not
