@@ -1,0 +1,23 @@
+{
+  "$id": "https://github.com/savantenvs/license-classification/schemas/licensee.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The options of licensee that change what it reports.",
+  "properties": {
+    "confidence": {
+      "description": "The least confidence at which licensee reports a match, passed as --confidence.",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "confidence"
+  ],
+  "title": "licensee config",
+  "type": "object"
+}

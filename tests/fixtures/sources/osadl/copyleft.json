@@ -1,0 +1,15 @@
+{
+  "title": "Example License Obligations Checklist (https://example.org/checklists)",
+  "license": "An invented test fixture with no license terms of its own",
+  "attribution": "Invented for the tests of license-classification.",
+  "copyright": "No one; every entry is fictional.",
+  "disclaimer": "The entries name fictional licenses and say nothing about any real one.",
+  "timeformat": "%Y-%m-%dT%H:%M:%S%z",
+  "timestamp": "2000-01-01T00:00:00+0000",
+  "copyleft": {
+    "LicenseRef-Tidewater-2.0-only": "Yes",
+    "LicenseRef-Tidewater-2.0-only WITH AdditionRef-Harbor-exception-1.0": "Yes (restricted)",
+    "LicenseRef-Weakling-2.1-only": "Yes (restricted)",
+    "LicenseRef-Lantern-1.0": "No"
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "version": "1",
+  "ratings": [
+    {
+      "name": "Model",
+      "notes": "An invented rating that holds one invented license.",
+      "licenses": [
+        {
+          "name": "Example Model License 1.0",
+          "id": "LicenseRef-Example-Model-1.0",
+          "url": "https://example.org/model/1.0"
+        }
+      ]
+    },
+    {
+      "name": "Silver",
+      "notes": "An invented rating that holds one invented license.",
+      "licenses": [
+        {
+          "name": "Lantern License 1.0",
+          "id": "LicenseRef-Lantern-1.0",
+          "url": "https://example.org/lantern/1.0"
+        }
+      ]
+    },
+    {
+      "name": "Lead",
+      "notes": "An invented rating whose license lists its members in another order.",
+      "licenses": [
+        {
+          "id": "LicenseRef-Driftwood",
+          "url": "https://example.org/driftwood/license.html",
+          "name": "Driftwood License"
+        }
+      ]
+    }
+  ]
+}

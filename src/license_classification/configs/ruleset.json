@@ -1,0 +1,363 @@
+{
+  "authorities": {
+    "copyleft": {
+      "answers": [
+        "maximal",
+        "network",
+        "strong",
+        "weak",
+        "none",
+        "public-domain"
+      ],
+      "ask_when": {
+        "open-source": [
+          "yes"
+        ]
+      },
+      "combining": "first-applicable",
+      "order": [
+        {
+          "map": {
+            "maximal": "maximal",
+            "network": "network",
+            "strong": "strong",
+            "weak": "weak"
+          },
+          "source": "blue-oak-copyleft"
+        },
+        {
+          "map": {
+            "*": "none"
+          },
+          "source": "blue-oak-permissive"
+        },
+        {
+          "map": {
+            "No": "none",
+            "Yes": "strong",
+            "Yes (restricted)": "weak"
+          },
+          "source": "osadl"
+        },
+        {
+          "map": {
+            "Copyleft": "strong",
+            "Copyleft Limited": "weak",
+            "Permissive": "none",
+            "Public Domain": "public-domain"
+          },
+          "source": "scancode"
+        }
+      ],
+      "prompt": "How strong is the copyleft of {subject}?"
+    },
+    "kind": {
+      "answers": [
+        "proprietary-free",
+        "free-restricted",
+        "source-available",
+        "non-commercial",
+        "commercial",
+        "patent-license",
+        "cla",
+        "unstated"
+      ],
+      "ask_when": {
+        "open-source": [
+          "no"
+        ]
+      },
+      "combining": "first-applicable",
+      "order": [
+        {
+          "map": {
+            "CLA": "cla",
+            "Commercial": "commercial",
+            "Free Restricted": "free-restricted",
+            "Non-Commercial": "non-commercial",
+            "Patent License": "patent-license",
+            "Proprietary Free": "proprietary-free",
+            "Source-available": "source-available",
+            "Unstated License": "unstated"
+          },
+          "source": "scancode"
+        }
+      ],
+      "prompt": "What kind of license is {subject}, which is not open source?"
+    },
+    "open-source": {
+      "answers": [
+        "yes",
+        "no"
+      ],
+      "combining": "first-applicable",
+      "order": [
+        {
+          "map": {
+            "osi-approved": "yes"
+          },
+          "source": "spdx"
+        },
+        {
+          "map": {
+            "libre": "yes",
+            "non-free": "no"
+          },
+          "source": "fsf-api"
+        },
+        {
+          "map": {
+            "allowed": "yes",
+            "not-allowed": "no"
+          },
+          "source": "fedora"
+        },
+        {
+          "map": {
+            "Commercial": "no",
+            "Copyleft": "yes",
+            "Copyleft Limited": "yes",
+            "Free Restricted": "no",
+            "Non-Commercial": "no",
+            "Permissive": "yes",
+            "Proprietary Free": "no",
+            "Public Domain": "yes",
+            "Source-available": "no"
+          },
+          "source": "scancode"
+        }
+      ],
+      "prompt": "Is {subject} an open-source license?"
+    }
+  },
+  "combination": {
+    "and": "most-restrictive",
+    "classes": [
+      {
+        "class": "non-open-source",
+        "when": {
+          "open-source": [
+            "no"
+          ]
+        }
+      },
+      {
+        "class": "maximal",
+        "when": {
+          "copyleft": [
+            "maximal"
+          ]
+        }
+      },
+      {
+        "class": "network",
+        "when": {
+          "copyleft": [
+            "network"
+          ]
+        }
+      },
+      {
+        "class": "strong",
+        "when": {
+          "copyleft": [
+            "strong"
+          ]
+        }
+      },
+      {
+        "class": "weak",
+        "when": {
+          "copyleft": [
+            "weak"
+          ]
+        }
+      },
+      {
+        "class": "permissive",
+        "when": {
+          "copyleft": [
+            "none",
+            "public-domain"
+          ]
+        }
+      }
+    ],
+    "exceptions": {
+      "reason": "A source that lists a license together with its exception has judged what the exception changes, so its entry is preferred; where no source lists the pair, the license the exception modifies decides, since SPDX defines an exception as additional permissions granted on top of that license",
+      "walks": [
+        "pair",
+        "base"
+      ]
+    },
+    "or": "least-restrictive",
+    "ranking": [
+      "non-open-source",
+      "maximal",
+      "network",
+      "strong",
+      "weak",
+      "permissive"
+    ],
+    "roles": {
+      "assets": "count",
+      "build": "ignore",
+      "docs": "ignore",
+      "example": "ignore",
+      "optional": "ignore",
+      "project": "count",
+      "test": "ignore",
+      "unclear": "undetermined",
+      "vendored": "count"
+    }
+  },
+  "defaults": [],
+  "name": "reference",
+  "schema_version": 1,
+  "sources": {
+    "blue-oak-copyleft": {
+      "data_license": "CC0-1.0",
+      "files": [
+        {
+          "sha256": "d0b536629fdc4af289938dce80bbf6884eaec1278d2bd83adb7586dd3bb2d8fc",
+          "url": "https://web.archive.org/web/20260611041939id_/https://blueoakcouncil.org/copyleft.json"
+        }
+      ],
+      "format": "blue-oak-copyleft",
+      "homepage": "https://blueoakcouncil.org/copyleft.json",
+      "title": "Blue Oak Council copyleft guide",
+      "version": "11",
+      "vocabulary": [
+        "maximal",
+        "network",
+        "strong",
+        "weak"
+      ]
+    },
+    "blue-oak-permissive": {
+      "data_license": "CC0-1.0",
+      "files": [
+        {
+          "sha256": "297781e229eb912a48ace40e4643cda6b3f683ac0e3124fa998d35891e63f1c4",
+          "url": "https://web.archive.org/web/20260611042009id_/https://blueoakcouncil.org/list.json"
+        }
+      ],
+      "format": "blue-oak-list",
+      "homepage": "https://blueoakcouncil.org/list.json",
+      "title": "Blue Oak Council license list",
+      "version": "16",
+      "vocabulary": [
+        "Model",
+        "Gold",
+        "Silver",
+        "Bronze",
+        "Lead"
+      ]
+    },
+    "fedora": {
+      "data_license": "CC0-1.0",
+      "files": [
+        {
+          "sha256": "4f0cd9d56ebcb0548ffaf495142a47305aff2651607c6451cfea2f5444ce38bc",
+          "url": "https://src.fedoraproject.org/repo/pkgs/rpms/fedora-license-data/fedora-license-data-1.76.tar.gz/sha512/27d5e593dbfabbf03ca75d668c3e7dd2dca9855256f9821a1c4939353ba07ff51b6c01f5fcb5c48d8fd89a45532e1b6e9fd01f0214d2aad8c53ac54a3222e757/fedora-license-data-1.76.tar.gz"
+        }
+      ],
+      "format": "fedora-license-data",
+      "title": "Fedora License Data",
+      "version": "1.76",
+      "vocabulary": [
+        "allowed",
+        "not-allowed",
+        "allowed-content",
+        "allowed-documentation",
+        "allowed-fonts",
+        "allowed-firmware",
+        "allowed-content, allowed-documentation",
+        "allowed-content, allowed-documentation, allowed-fonts"
+      ]
+    },
+    "fsf-api": {
+      "data_license": "MIT",
+      "files": [
+        {
+          "sha256": "5196b18b8442fb68a6ffded88da5482e9167442e2e7ebf54cbedf966510c1f4e",
+          "url": "https://raw.githubusercontent.com/spdx/fsf-api/21306f84f7f9e6d1ffbb5934b0d3807015112adf/licenses-full.json"
+        }
+      ],
+      "format": "fsf-api",
+      "title": "FSF license list, as published by spdx/fsf-api",
+      "version": "21306f84f7f9e6d1ffbb5934b0d3807015112adf",
+      "vocabulary": [
+        "libre",
+        "non-free"
+      ]
+    },
+    "osadl": {
+      "data_license": "CC-BY-4.0",
+      "files": [
+        {
+          "sha256": "8205ec4ab1b1bac064e449c0a7288affb3beabfb0aefecee31ff60f26408e60b",
+          "url": "https://web.archive.org/web/20261208221421id_/https://www.osadl.org/fileadmin/checklists/copyleft.json"
+        }
+      ],
+      "format": "osadl-copyleft",
+      "homepage": "https://www.osadl.org/fileadmin/checklists/copyleft.json",
+      "title": "OSADL Open Source License Obligations Checklist, copyleft data",
+      "version": "2026-10-22T15:26:00+0000",
+      "vocabulary": [
+        "Yes",
+        "Yes (restricted)",
+        "No",
+        "Questionable"
+      ]
+    },
+    "scancode": {
+      "data_license": "CC-BY-4.0",
+      "files": [
+        {
+          "sha256": "516cf56395327358f15460f3af4a706c7019482d6b26a461a5fbeead1162e00d",
+          "url": "https://raw.githubusercontent.com/aboutcode-org/scancode-licensedb/20f5e051b8ae1dda5af52c5523d11281fdf7f259/docs/index.json"
+        }
+      ],
+      "format": "scancode-licensedb",
+      "title": "ScanCode LicenseDB",
+      "version": "33.0.0",
+      "vocabulary": [
+        "Permissive",
+        "Copyleft",
+        "Copyleft Limited",
+        "Public Domain",
+        "Proprietary Free",
+        "Free Restricted",
+        "Source-available",
+        "Non-Commercial",
+        "Commercial",
+        "Patent License",
+        "CLA",
+        "Unstated License"
+      ]
+    },
+    "spdx": {
+      "data_license": "CC-BY-3.0",
+      "files": [
+        {
+          "sha256": "47d1cc681abe31166b342b6cc4aab13a6ba8ea5c48794697fe3bf8b1dbaf509a",
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/json/licenses.json"
+        },
+        {
+          "sha256": "59ee7c150de521d635cbf9367b8cf543b8da6781ea3ac1c073d305524f84ada2",
+          "url": "https://raw.githubusercontent.com/spdx/license-list-data/v3.29.0/json/exceptions.json"
+        }
+      ],
+      "format": "spdx-license-list",
+      "title": "SPDX License List",
+      "version": "3.29.0",
+      "vocabulary": [
+        "osi-approved",
+        "listed",
+        "exception"
+      ]
+    }
+  },
+  "version": "1.0.0"
+}

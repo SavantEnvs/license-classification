@@ -1,0 +1,62 @@
+name: Self-test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  action:
+    runs-on: ubuntu-24.04
+    steps:
+      # The checkout goes into a subdirectory, so that the files the action writes at the top of the workspace stay
+      # out of the scanned tree.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: subject
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: subject
+          load: true
+          tags: license-classification:self-test
+      - name: Classify with the image's reference configs
+        id: classify
+        uses: ./subject
+        with:
+          path: subject
+          image: license-classification:self-test
+      - name: Classify with configs from the workspace
+        id: configured
+        uses: ./subject
+        with:
+          path: subject
+          ruleset: subject/src/license_classification/configs/ruleset.json
+          core: subject/src/license_classification/configs/core.json
+          evidence: configured/license-evidence.json
+          determination: configured/license-determination.json
+          image: license-classification:self-test
+      - name: Check the outputs and the image's copies of the reference configs
+        env:
+          EVIDENCE: ${{ steps.classify.outputs.evidence }}
+          DETERMINATION: ${{ steps.classify.outputs.determination }}
+          STATUS: ${{ steps.classify.outputs.status }}
+          EXPRESSION: ${{ steps.classify.outputs.expression }}
+          CLASS: ${{ steps.classify.outputs.class }}
+        run: |
+          test -s "$EVIDENCE"
+          test -s "$DETERMINATION"
+          case "$STATUS" in determined | undetermined) ;; *) exit 1 ;; esac
+          echo "status=$STATUS expression=$EXPRESSION class=$CLASS"
+          test "$(jq -r .deep configured/license-evidence.json)" = false
+          test "$(jq -r .producer.config.sha256 configured/license-evidence.json)" = \
+            eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6
+          for name in ruleset core roles scancode licensee; do
+            docker run --rm --network none --entrypoint cat license-classification:self-test \
+              "/etc/xdg/license-classification/$name.json" \
+              | cmp - "subject/src/license_classification/configs/$name.json"
+          done

@@ -1,0 +1,29 @@
+{
+  "$id": "https://github.com/savantenvs/license-classification/schemas/scancode.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The options of ScanCode Toolkit that change what it reports.",
+  "properties": {
+    "license_score": {
+      "description": "The minimum score of a license match that ScanCode reports, passed as --license-score.",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "timeout": {
+      "description": "The seconds ScanCode may spend on one file before it records an error for the file, passed as --timeout.",
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "license_score",
+    "timeout"
+  ],
+  "title": "ScanCode Toolkit config",
+  "type": "object"
+}

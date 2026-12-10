@@ -1,0 +1,446 @@
+{
+  "$defs": {
+    "authority": {
+      "additionalProperties": false,
+      "properties": {
+        "answers": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "ask_when": {
+          "additionalProperties": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "description": "The question is asked only when every named question has one of the listed answers.",
+          "propertyNames": {
+            "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "combining": {
+          "const": "first-applicable",
+          "description": "first-applicable: the first source in the order whose value is mapped decides, and later sources are not consulted. A source with no entry for the license is not-applicable and the walk moves on, as it does for a value the map does not list. Combining algorithms are named after XACML's where one fits."
+        },
+        "order": {
+          "description": "The sources in the order they are consulted.",
+          "items": {
+            "$ref": "#/$defs/step"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "prompt": {
+          "description": "The question as asked of an owner, with '{subject}' standing for the license or text.",
+          "pattern": "\\{subject\\}",
+          "type": "string"
+        }
+      },
+      "required": [
+        "prompt",
+        "answers",
+        "combining",
+        "order"
+      ],
+      "type": "object"
+    },
+    "combination": {
+      "additionalProperties": false,
+      "description": "How the answers for a license give its class, and how classes combine into the class of the concluded license. Combining algorithms are named after XACML's where one fits.",
+      "properties": {
+        "and": {
+          "description": "How 'A AND B' combines: most-restrictive takes the class ranked first, least-restrictive the one ranked last.",
+          "enum": [
+            "most-restrictive",
+            "least-restrictive"
+          ]
+        },
+        "classes": {
+          "description": "Rules that give a license's class from its answers, combined first-applicable.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "class": {
+                "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+                "type": "string"
+              },
+              "when": {
+                "additionalProperties": {
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "type": "array",
+                  "uniqueItems": true
+                },
+                "description": "Each named question must have one of the listed answers.",
+                "propertyNames": {
+                  "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+                  "type": "string"
+                },
+                "type": "object"
+              }
+            },
+            "required": [
+              "when",
+              "class"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "exceptions": {
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "walks": {
+              "description": "How a question about 'X WITH Y' is answered: walks tried in order until one gets an answer. 'pair' asks the question's authorities about 'X WITH Y' itself, and 'base' asks them about X.",
+              "items": {
+                "enum": [
+                  "pair",
+                  "base"
+                ]
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "walks",
+            "reason"
+          ],
+          "type": "object"
+        },
+        "or": {
+          "description": "How 'A OR B' combines, with the same algorithms as 'and'.",
+          "enum": [
+            "most-restrictive",
+            "least-restrictive"
+          ]
+        },
+        "ranking": {
+          "description": "The classes, most restrictive first.",
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "roles": {
+          "additionalProperties": false,
+          "description": "The treatment of each role: 'count' joins the licenses of its files to the concluded license, 'ignore' leaves them out, and 'undetermined' leaves them out and raises an open item asking for the role of each of its files.",
+          "properties": {
+            "assets": {
+              "$ref": "#/$defs/treatment"
+            },
+            "build": {
+              "$ref": "#/$defs/treatment"
+            },
+            "docs": {
+              "$ref": "#/$defs/treatment"
+            },
+            "example": {
+              "$ref": "#/$defs/treatment"
+            },
+            "optional": {
+              "$ref": "#/$defs/treatment"
+            },
+            "project": {
+              "$ref": "#/$defs/treatment"
+            },
+            "test": {
+              "$ref": "#/$defs/treatment"
+            },
+            "unclear": {
+              "$ref": "#/$defs/treatment"
+            },
+            "vendored": {
+              "$ref": "#/$defs/treatment"
+            }
+          },
+          "required": [
+            "project",
+            "vendored",
+            "build",
+            "test",
+            "docs",
+            "example",
+            "optional",
+            "assets",
+            "unclear"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "classes",
+        "ranking",
+        "exceptions",
+        "and",
+        "or",
+        "roles"
+      ],
+      "type": "object"
+    },
+    "default": {
+      "additionalProperties": false,
+      "properties": {
+        "answer": {
+          "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+          "type": "string"
+        },
+        "applies_to": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "description": "A license, or a license with an exception.",
+              "properties": {
+                "license": {
+                  "$ref": "#/$defs/license"
+                }
+              },
+              "required": [
+                "license"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "description": "A text that matches no published license, by its hash.",
+              "properties": {
+                "text_sha256": {
+                  "$ref": "#/$defs/sha256"
+                }
+              },
+              "required": [
+                "text_sha256"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9._-]+(?![\\s\\S])",
+          "type": "string"
+        },
+        "question": {
+          "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "reference": {
+          "description": "Where the owner stated the answer, such as a clause of a contract.",
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "applies_to",
+        "question",
+        "answer",
+        "reason",
+        "reference"
+      ],
+      "type": "object"
+    },
+    "license": {
+      "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'.",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?(?![\\s\\S])",
+      "type": "string"
+    },
+    "name": {
+      "description": "A lowercase name: letters, digits, '.', '_' and '-'.",
+      "pattern": "^[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
+      "type": "string"
+    },
+    "sha256": {
+      "description": "A SHA-256 digest in lowercase hexadecimal.",
+      "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
+      "type": "string"
+    },
+    "source": {
+      "additionalProperties": false,
+      "properties": {
+        "data_license": {
+          "description": "The license of the source's data, or NOASSERTION when it states none.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "files": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "sha256": {
+                "$ref": "#/$defs/sha256"
+              },
+              "url": {
+                "pattern": "^https://",
+                "type": "string"
+              }
+            },
+            "required": [
+              "url",
+              "sha256"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "format": {
+          "description": "The layout of the source's data files, which decides how they are read: spdx-license-list (licenses.json and exceptions.json of spdx/license-list-data), fsf-api (licenses-full.json of spdx/fsf-api), fedora-license-data (the release tarball of fedora-license-data), blue-oak-copyleft (Blue Oak Council's copyleft.json), blue-oak-list (Blue Oak Council's list.json), osadl-copyleft (OSADL's copyleft.json), or scancode-licensedb (index.json of ScanCode LicenseDB).",
+          "enum": [
+            "spdx-license-list",
+            "fsf-api",
+            "fedora-license-data",
+            "blue-oak-copyleft",
+            "blue-oak-list",
+            "osadl-copyleft",
+            "scancode-licensedb"
+          ]
+        },
+        "homepage": {
+          "description": "Where the publisher serves the source's data, when the files are pinned to an immutable copy elsewhere, such as an Internet Archive capture.",
+          "pattern": "^https://",
+          "type": "string"
+        },
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "vocabulary": {
+          "description": "Every value the source can give for a license.",
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "title",
+        "format",
+        "version",
+        "data_license",
+        "files",
+        "vocabulary"
+      ],
+      "type": "object"
+    },
+    "step": {
+      "additionalProperties": false,
+      "properties": {
+        "map": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The answer each value of the source's vocabulary gives, where '*' maps every value. A value the map does not list gives no answer, and the walk moves on to the next source.",
+          "minProperties": 1,
+          "type": "object"
+        },
+        "source": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "source",
+        "map"
+      ],
+      "type": "object"
+    },
+    "treatment": {
+      "enum": [
+        "count",
+        "ignore",
+        "undetermined"
+      ]
+    }
+  },
+  "$id": "https://github.com/savantenvs/license-classification/schemas/ruleset.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "Everything that turns license evidence into a determination: the sources consulted, the authorities that answer each question, how answers combine, and the defaults its owner gives where no authority answers.",
+  "properties": {
+    "authorities": {
+      "additionalProperties": {
+        "$ref": "#/$defs/authority"
+      },
+      "description": "The questions asked of each license, by name, with their answers and the sources that answer them.",
+      "minProperties": 1,
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "combination": {
+      "$ref": "#/$defs/combination"
+    },
+    "defaults": {
+      "description": "The ruleset owner's answers, each applying only where no authority answers; a default covering something an authority answers makes the ruleset invalid.",
+      "items": {
+        "$ref": "#/$defs/default"
+      },
+      "type": "array"
+    },
+    "name": {
+      "$ref": "#/$defs/name"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "sources": {
+      "additionalProperties": {
+        "$ref": "#/$defs/source"
+      },
+      "description": "The external sources, by name, each pinned to a version and to the checksums of its data files.",
+      "minProperties": 1,
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "type": "object"
+    },
+    "version": {
+      "minLength": 1,
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "name",
+    "version",
+    "sources",
+    "authorities",
+    "combination",
+    "defaults"
+  ],
+  "title": "Ruleset",
+  "type": "object"
+}

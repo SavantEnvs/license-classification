@@ -1,0 +1,48 @@
+{
+  "@context": "https://example.org/fsf-api/schema/licenses.jsonld",
+  "licenses": {
+    "Driftwood": {
+      "id": "Driftwood",
+      "identifiers": {
+        "spdx": [
+          "LicenseRef-Driftwood"
+        ]
+      },
+      "name": "The Driftwood License",
+      "tags": [
+        "non-free"
+      ],
+      "uris": [
+        "https://example.org/license-list.html#Driftwood"
+      ]
+    },
+    "Lantern": {
+      "id": "Lantern",
+      "identifiers": {
+        "spdx": [
+          "LicenseRef-Lantern-1.0"
+        ]
+      },
+      "name": "Lantern License",
+      "tags": [
+        "gpl-2-compatible",
+        "gpl-3-compatible",
+        "libre"
+      ],
+      "uris": [
+        "https://example.org/license-list.html#Lantern",
+        "https://example.org/directory/License:Lantern"
+      ]
+    },
+    "Pamphlet": {
+      "id": "Pamphlet",
+      "name": "Pamphlet Copying License",
+      "tags": [
+        "viewpoint"
+      ],
+      "uris": [
+        "https://example.org/license-list.html#Pamphlet"
+      ]
+    }
+  }
+}

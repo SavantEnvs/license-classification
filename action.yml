@@ -1,0 +1,80 @@
+name: License classification
+description: Scans a checkout for license evidence and concludes its license by applying a ruleset.
+author: savantenvs
+branding:
+  icon: file-text
+  color: blue
+
+inputs:
+  path:
+    description: >-
+      The top level of the checkout to scan, relative to the workspace. It must be clean and hold the tree of the
+      commit: scan refuses a tree with modified, untracked, or ignored files, so run this action before any step that
+      builds or writes into the tree.
+    default: .
+  commit:
+    description: The commit the tree is checked out at.
+    default: ${{ github.sha }}
+  repository:
+    description: The repository the commit belongs to, recorded in the evidence.
+    default: ${{ github.server_url }}/${{ github.repository }}
+  ruleset:
+    description: >-
+      The path of the ruleset file to apply, relative to the workspace, or empty for the image's reference ruleset.
+      The action downloads the data of those of its sources that the image does not already carry.
+    default: ''
+  core:
+    description: >-
+      The path of the core config for the scan, which decides which files declare the project's license and which are
+      license files, relative to the workspace, or empty for the image's reference core config.
+    default: ''
+  scancode:
+    description: The path of ScanCode Toolkit's config, relative to the workspace, or empty for the image's reference one.
+    default: ''
+  licensee:
+    description: The path of licensee's config, relative to the workspace, or empty for the image's reference one.
+    default: ''
+  evidence:
+    description: Where to write the license evidence, relative to the workspace.
+    default: license-evidence.json
+  determination:
+    description: Where to write the determination, relative to the workspace.
+    default: license-determination.json
+  image:
+    description: The license-classification image to run.
+    default: ghcr.io/savantenvs/license-classification:0.1.0
+
+outputs:
+  evidence:
+    description: The path of the license evidence file.
+    value: ${{ steps.classify.outputs.evidence }}
+  determination:
+    description: The path of the determination file.
+    value: ${{ steps.classify.outputs.determination }}
+  status:
+    description: Whether the ruleset concluded a license, determined or undetermined.
+    value: ${{ steps.classify.outputs.status }}
+  expression:
+    description: The concluded SPDX license expression, or empty when the status is undetermined.
+    value: ${{ steps.classify.outputs.expression }}
+  class:
+    description: The concluded license class, or empty when the status is undetermined.
+    value: ${{ steps.classify.outputs.class }}
+
+runs:
+  using: composite
+  steps:
+    - id: classify
+      shell: bash
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_COMMIT: ${{ inputs.commit }}
+        INPUT_REPOSITORY: ${{ inputs.repository }}
+        INPUT_RULESET: ${{ inputs.ruleset }}
+        INPUT_CORE: ${{ inputs.core }}
+        INPUT_SCANCODE: ${{ inputs.scancode }}
+        INPUT_LICENSEE: ${{ inputs.licensee }}
+        INPUT_EVIDENCE: ${{ inputs.evidence }}
+        INPUT_DETERMINATION: ${{ inputs.determination }}
+        INPUT_IMAGE: ${{ inputs.image }}
+      run: '"$GITHUB_ACTION_PATH/action/classify.sh"'

@@ -1,0 +1,57 @@
+{
+  "version": "1",
+  "families": {
+    "weak": [
+      {
+        "name": "Weakling Public License",
+        "versions": [
+          {
+            "id": "LicenseRef-Weakling-1.0",
+            "name": "Weakling Public License 1.0",
+            "url": "https://example.org/weakling/1.0"
+          },
+          {
+            "id": "LicenseRef-Weakling-1.1",
+            "name": "Weakling Public License 1.1",
+            "url": "https://example.org/weakling/1.1"
+          }
+        ]
+      }
+    ],
+    "strong": [
+      {
+        "name": "Tidewater Shared License",
+        "versions": [
+          {
+            "id": "LicenseRef-Tidewater-1.0-only",
+            "name": "Tidewater Shared License v1.0 only",
+            "url": "https://example.org/tidewater/1.0"
+          },
+          {
+            "id": "LicenseRef-Tidewater-1.0-or-later",
+            "name": "Tidewater Shared License v1.0 or later",
+            "url": "https://example.org/tidewater/1.0"
+          }
+        ]
+      }
+    ],
+    "network": [
+      {
+        "name": "Wharf Network License",
+        "versions": [
+          {
+            "id": "LicenseRef-Wharf-1.0-only",
+            "name": "Wharf Network License v1.0 only",
+            "url": "https://example.org/wharf/1.0"
+          },
+          {
+            "id": "LicenseRef-Wharf-1.0-or-later",
+            "name": "Wharf Network License v1.0 or later",
+            "url": "https://example.org/wharf/1.0"
+          }
+        ]
+      }
+    ],
+    "maximal": []
+  }
+}
