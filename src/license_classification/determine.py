@@ -59,17 +59,27 @@ def judged_by_match(file: ev.File) -> bool:
     return file.declaration is not None and file.declaration.by == "declaring_files"
 
 
+def is_pointer(detection: ev.Detection, match: ev.Match) -> bool:
+    """Return whether a match only points to other files of the tree: it names a file, and its license is one that the
+    scan records as unknown text, as in "see COPYING"."""
+    return isinstance(detection, ev.UnknownDetection) and bool(match.names)
+
+
 def counts_whole(file: ev.File, detection: ev.Detection) -> bool:
     """Return whether a detection counts whole: outside a file that the declaring-file list declares, when none of its
-    matches names a file."""
-    return not judged_by_match(file) and not any(m.names for m in detection.matches)
+    matches is a pointer."""
+    return not judged_by_match(file) and not any(is_pointer(detection, m) for m in detection.matches)
 
 
 def counting_matches(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
-    """Return the matches of a detection that count: those that name no file and, in a file that the declaring-file
-    list declares, whose rules carry a declaring label."""
+    """Return the matches of a detection that count: those that are not pointers and, in a file that the
+    declaring-file list declares, whose rules carry a declaring label."""
     judged = judged_by_match(file)
-    return tuple(m for m in detection.matches if not m.names and (not judged or not labels.isdisjoint(m.labels)))
+    return tuple(
+        m
+        for m in detection.matches
+        if not is_pointer(detection, m) and (not judged or not labels.isdisjoint(m.labels))
+    )
 
 
 def counted_license(file: ev.File, detection: ev.LicenseDetection, labels: frozenset[ev.Label]) -> spdx.Node | None:

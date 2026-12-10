@@ -219,7 +219,7 @@
           "uniqueItems": true
         },
         "names": {
-          "description": "Only in a declaring file: the other regular files of the tree that the rule of the match refers to, in code-point order. A match that names a file does not count, since the named file is itself a declaring file or one the core config excludes.",
+          "description": "Only in a declaring file: the other regular files of the tree that the rule of the match refers to, in code-point order. A match of an unknown detection that names a file only points to it, as in 'see COPYING', and does not count.",
           "items": {
             "$ref": "#/$defs/path"
           },

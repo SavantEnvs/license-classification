@@ -928,3 +928,29 @@ def test_a_match_that_names_a_file_does_not_count_and_the_others_still_do() -> N
     contents = determine.file_contents(evidence.Evidence.from_json(document))
     assert [spdx.render(n) for n in contents["LICENSE"].licenses] == ["MIT"]
     assert contents["LICENSE"].texts == ()
+
+
+def test_a_readme_notice_that_states_a_license_counts_though_it_names_the_license_files() -> None:
+    document = _build(_recorded("rust-dual"), source=SCANCODE_OUTPUT / "rust-dual-tree")
+    [notice] = _detections(document, "README.md")
+    assert [(m["rule"], m["names"]) for m in notice["matches"]] == [
+        ("apache-2.0_or_mit_13.RULE", ["LICENSE-APACHE", "LICENSE-MIT"])
+    ]
+    result = _determined("rust-dual")
+    assert (result["status"], result["concluded"], result["open_items"]) == (
+        "determined",
+        {"class": "permissive", "expression": "Apache-2.0 AND (Apache-2.0 OR MIT) AND MIT"},
+        [],
+    )
+
+
+def test_a_license_notice_that_says_see_copying_still_counts() -> None:
+    notice = _match("MIT", 1, 2, rule="mit-see-copying.RULE")
+    output = _with_rules(
+        _scancode([_file("LICENSE", [{"license_expression_spdx": "MIT", "matches": [notice]}]), _file("COPYING")]),
+        {"mit-see-copying.RULE": ["COPYING"]},
+    )
+    document = _build(output)
+    assert _detections(document, "LICENSE")[0]["matches"][0]["names"] == ["COPYING"]
+    contents = determine.file_contents(evidence.Evidence.from_json(document))
+    assert [spdx.render(n) for n in contents["LICENSE"].licenses] == ["MIT"]
