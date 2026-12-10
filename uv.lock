@@ -1028,7 +1028,7 @@ dev = [
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.18" },
     { name = "license-expression", specifier = ">=30.3" },
-    { name = "pathspec", specifier = ">=1.0" },
+    { name = "pathspec", specifier = ">=1.0,<1.2" },
     { name = "platformdirs", specifier = ">=3.0" },
     { name = "scancode-toolkit", marker = "extra == 'scan'", specifier = "==33.0.0" },
 ]

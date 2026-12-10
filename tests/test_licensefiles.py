@@ -420,3 +420,38 @@ def test_the_declaring_and_manifest_lists_select_the_files_git_would_ignore(tmp_
     reported = _git_decisive(tmp_path, DECLARING_TREE)
     selected = {p: selection.selecting_pattern(p) for p in DECLARING_TREE if selection.selects_file(p)}
     assert selected == {p: reported[p] for p in selected}
+
+
+@needs_git
+def test_a_path_with_a_newline_in_a_directory_name_is_matched_as_git_matches_it(tmp_path: Path) -> None:
+    paths = ["a\nb/LICENSE", "a\nb/c\nd/notes.txt", "ab/LICENSE", "x/y\nz.txt"]
+    lines = ["licen[cs]e", "**/c*d/", "x/**/*.txt"]
+    _git_tree(tmp_path, lines, paths)
+    tested = licensefiles.LicenseFiles(_core(tuple(lines)))
+    selected = {p for p in paths if tested.is_license_file(p)}
+    assert selected == {"a\nb/LICENSE", "a\nb/c\nd/notes.txt", "ab/LICENSE", "x/y\nz.txt"}
+    assert selected == _git_ignored(tmp_path)
+
+
+@needs_git
+def test_a_pattern_that_ends_in_an_escaped_backslash_and_a_space_is_invalid(tmp_path: Path) -> None:
+    pattern = "abc\\\\ "
+    assert patterns.problem(pattern, negation=False) == (
+        "ends with a space, which the .gitignore format drops; write it as '\\ '"
+    )
+    assert patterns.problem("abc\\ ", negation=False) is None
+    assert patterns.problem("abc\\\\\\ ", negation=False) is None
+    _git_tree(tmp_path, [pattern], [])
+    (tmp_path / "abc\\").write_text("x\n")
+    (tmp_path / "abc\\ ").write_text("x\n")
+    assert _git_ignored(tmp_path) == {"abc\\"}
+
+
+def test_pathspec_marks_the_directory_part_of_its_expressions() -> None:
+    """The test of whether a pattern matches a path itself reads this group of pathspec's expressions."""
+    for body in ("a", "a/b", "*.c", "a/**/b", "/a"):
+        expression = patterns.regex(body)
+        assert expression is not None and "ps_d" in expression.groupindex, body
+    assert patterns.matches_itself("notice", "src/notice", True)
+    assert not patterns.matches_itself("notice", "src/notice/readme.md", False)
+    assert patterns.matches_itself("x/**", "x/a/b", False)

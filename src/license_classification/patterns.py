@@ -5,8 +5,8 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any, cast
 
+import pathspec
 from pathspec.patterns.gitignore import GitIgnorePatternError
-from pathspec.patterns.gitignore.spec import GitIgnoreSpecPattern
 
 NEGATION = "!"
 _DIRECTORY_MARK = "ps_d"
@@ -21,10 +21,20 @@ def regex(body: str) -> re.Pattern[str] | None:
     """Return pathspec's regular expression for a pattern without '!' or a trailing '/', or None when it matches
     nothing."""
     try:
-        compiled = GitIgnoreSpecPattern(body)
+        [compiled] = pathspec.GitIgnoreSpec.from_lines([body]).patterns
     except (GitIgnorePatternError, re.error) as error:
         raise PatternError(str(error)) from None
-    return cast("re.Pattern[str] | None", compiled.regex)  # pyright: ignore[reportUnknownMemberType]
+    expression = cast("re.Pattern[str] | None", compiled.regex)  # pyright: ignore[reportUnknownMemberType]
+    # A path may hold a newline, which '.' must match as git's '**' and its directory prefixes do.
+    return None if expression is None else re.compile(expression.pattern, expression.flags | re.DOTALL)
+
+
+def _ends_in_unescaped_space(body: str) -> bool:
+    """Return whether a pattern ends with a space that no backslash escapes."""
+    if not body.endswith(" "):
+        return False
+    rest = body[:-1]
+    return (len(rest) - len(rest.rstrip("\\"))) % 2 == 0
 
 
 def body(pattern: str) -> str:
@@ -41,7 +51,7 @@ def problem(pattern: str, negation: bool) -> str | None:
         return "has a capital letter, so it can never match the lowercased paths it is matched against"
     if body[0] in "!#":
         return f"starts with {body[0]!r}; write it as '\\{body[0]}' to match a name that starts with it"
-    if body.endswith(" ") and not body.endswith("\\ "):
+    if _ends_in_unescaped_space(body):
         return "ends with a space, which the .gitignore format drops; write it as '\\ '"
     try:
         regex(_strip_directory(body)[0])

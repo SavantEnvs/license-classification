@@ -44,7 +44,7 @@ class Selection:
             regex = patterns.regex(patterns.body(pattern).removesuffix("/"))
             if regex is not None:
                 expressions.append(_NAMED_GROUP.sub("(?:", regex.pattern))
-        self._any = re.compile("|".join(f"(?:{e})" for e in expressions)) if expressions else None
+        self._any = re.compile("|".join(f"(?:{e})" for e in expressions), re.DOTALL) if expressions else None
 
     def decisive(self, path: str, directory: bool) -> str | None:
         """Return the last pattern of the list, negated or not, that matches a path itself, or None."""
