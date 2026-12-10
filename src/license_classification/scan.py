@@ -30,6 +30,8 @@ DECLARES = "declares the project's license"
 MAX_RUNS = 32
 LICENSEE_OPTIONS = ("detect", "--json", "--filesystem")
 LICENSES_DIRECTORY = "LICENSES"
+LICENSEREF = "LicenseRef-"
+LICENSEREF_SCANCODE = "LicenseRef-scancode-"
 
 _EXPRESSION = re.compile(schema.schema("license-evidence")["$defs"]["expression"]["pattern"])
 _SPDX_ID = re.compile(r"[A-Za-z0-9.+-]+")
@@ -172,7 +174,7 @@ def run_scancode(source: Path, processes: int, config: Mapping[str, Any], packag
     if not isinstance(output_data.get("files"), list):
         raise ScanError(f"ScanCode Toolkit failed with exit status {completed.returncode} and wrote no scan results")
     check_scancode_status(completed.returncode, output_data)
-    return ToolOutput(evidence.ToolRun(SCANCODE, version, evidence.ConfigRecord(config)), output_data)
+    return ToolOutput(evidence.ToolRun(SCANCODE, version, evidence.ConfigRecord(config)), scancode_names(output_data))
 
 
 def run_licensee(source: Path, config: Mapping[str, Any]) -> ToolOutput | None:
@@ -196,6 +198,55 @@ def run_licensee(source: Path, config: Mapping[str, Any]) -> ToolOutput | None:
         raise ScanError(f"licensee failed: {message}")
     run = evidence.ToolRun(LICENSEE, version.stdout.strip(), evidence.ConfigRecord(config))
     return ToolOutput(run, cast(dict[str, Any], data))
+
+
+def _respell(expression: str, names: Mapping[str, str]) -> str:
+    return _SCANCODE_KEY.sub(lambda match: names.get(match.group(0), match.group(0)), expression)
+
+
+def _respelled(detections: Sequence[Mapping[str, Any]], names: Mapping[str, str]) -> list[dict[str, Any]]:
+    return [
+        {
+            **detection,
+            "license_expression_spdx": _respell(detection["license_expression_spdx"], names),
+            "matches": [
+                {**m, "license_expression_spdx": _respell(m["license_expression_spdx"], names)}
+                for m in detection["matches"]
+            ],
+        }
+        for detection in detections
+    ]
+
+
+def scancode_names(output: Mapping[str, Any]) -> dict[str, Any]:
+    """Return ScanCode's output with every LicenseRef name other than a LicenseRef-scancode name, which ScanCode
+    gives a few licenses of its LicenseDB, respelled as LicenseRef-scancode-<key> by the license's key."""
+    references: list[Mapping[str, Any]] = output.get("license_references", [])
+    names = {
+        r["spdx_license_key"]: f"{LICENSEREF_SCANCODE}{r['key']}"
+        for r in references
+        if (r.get("spdx_license_key") or "").startswith(LICENSEREF)
+        and not r["spdx_license_key"].startswith(LICENSEREF_SCANCODE)
+    }
+    if not names:
+        return dict(output)
+    files: list[dict[str, Any]] = []
+    for entry in output["files"]:
+        respelled = {**entry, "license_detections": _respelled(entry.get("license_detections", []), names)}
+        if entry.get("package_data"):
+            respelled["package_data"] = [
+                {**p, "license_detections": _respelled(p.get("license_detections") or [], names)}
+                for p in entry["package_data"]
+            ]
+        files.append(respelled)
+    return {
+        **output,
+        "license_references": [
+            {**r, "spdx_license_key": names.get(r.get("spdx_license_key") or "", r.get("spdx_license_key"))}
+            for r in references
+        ],
+        "files": files,
+    }
 
 
 def _loads(data: bytes) -> Any:

@@ -735,3 +735,41 @@ def test_a_detection_that_scancode_extended_with_copied_matches_keeps_its_own_ex
              "start_line": 1, "end_line": 1}
         ]}
     ]
+
+
+LIFERAY = "LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06"
+LIFERAY_SCANCODE = "LicenseRef-scancode-liferay-dxp-eula-2.0.0-2023-06"
+
+
+def _fake_scancode(monkeypatch: pytest.MonkeyPatch, output: Mapping[str, Any], returncode: int = 0) -> None:
+    """Make ScanCode Toolkit write the given output and exit with the given status."""
+
+    class Completed:
+        def __init__(self) -> None:
+            self.returncode = returncode
+
+    def run(command: list[str], **kwargs: Any) -> Any:
+        Path(command[command.index("--json") + 1]).write_text(json.dumps(output))
+        return Completed()
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(scan, "scancode_version", lambda: "33.0.0")
+
+
+def test_a_licenseref_name_of_the_licensedb_is_recorded_by_its_scancode_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    detection = {"license_expression_spdx": f"MIT AND {LIFERAY}", "matches": [_match(f"MIT AND {LIFERAY}", 1, 2)]}
+    data = dict(_scancode([_file("LICENSE", [detection])]).output)
+    data["license_references"] = [
+        *data["license_references"],
+        {"key": "liferay-dxp-eula-2.0.0-2023-06", "spdx_license_key": LIFERAY, "is_unknown": False},
+    ]
+    data["summary"] = {"declared_license_expression": "liferay-dxp-eula-2.0.0-2023-06"}
+    _fake_scancode(monkeypatch, data)
+    output = scan.run_scancode(tmp_path, 1, REFERENCE.scancode)
+    document = _build(output)
+    [found] = _detections(document, "LICENSE")
+    assert found["expression"] == f"MIT AND {LIFERAY_SCANCODE}"
+    assert [m["expression"] for m in found["matches"]] == [f"MIT AND {LIFERAY_SCANCODE}"]
+    assert document["tools"][0]["declared_expression"] == LIFERAY_SCANCODE
