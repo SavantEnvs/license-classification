@@ -1511,9 +1511,10 @@ file is a license file, as a `.gitignore` file answers whether a file is ignored
 answer no. A roles file assigns a value, a role, as a `.gitattributes` file assigns attributes, so it takes no
 negated patterns: a rule that should take files away from an earlier rule is a later rule with another role.
 
-The reference implementation matches a pattern against a path with the `gitwildmatch` patterns of the Python library
-[pathspec](https://pypi.org/project/pathspec/), which newer releases of pathspec also name `gitignore`, and it has no
-matcher of its own. An implementation MUST match a pattern as git's documentation of the `.gitignore` format says,
+The reference implementation matches a pattern against a path with the class `GitIgnoreSpecPattern` of the Python
+library [pathspec](https://pypi.org/project/pathspec/), and it has no matcher of its own. That class is the one that
+pathspec's `GitIgnoreSpec` uses and that its older name `gitwildmatch` stands for. It is not the class that pathspec 1.x
+registers under the name `gitignore`, `GitIgnoreBasicPattern`, whose regular expressions differ. An implementation MUST match a pattern as git's documentation of the `.gitignore` format says,
 and where that documentation leaves a case open, as pathspec does. How the patterns of a list combine is specified in
 sections 10.2 and 10.5, and not left to a library.
 
