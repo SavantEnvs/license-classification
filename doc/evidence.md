@@ -231,11 +231,11 @@ licenses with `AND`.
 `scan` copies the declaring files, at their own paths, into a scratch directory, and runs ScanCode Toolkit and
 licensee over the copy, ScanCode with `--package` so that its package handlers read the manifests. ScanCode's
 `--include` patterns match a name at any depth, so they cannot select the files at the root only, and `--max-depth 1`
-would also read every source file at the root. A declaring file that refers to a file outside the copy, such as
-yasm's `COPYING`, which refers to `GNU_GPL-2.0` at the root, leaves ScanCode's reference unresolved, since ScanCode
-looks the referenced file up in the tree it scans. So after each run, `scan` looks up in the original tree the files
-that the recorded matches name, adds those that are not yet in the copy, and runs ScanCode again, until no new file
-is named. The evidence records the last run. Each run takes a few seconds, most of it ScanCode's start-up.
+would also read every source file at the root. A declaring file can name a file that is not yet in the copy, as
+yasm's `COPYING` names `GNU_GPL-2.0` at the root, and the named file is a declaring file that ScanCode must read too.
+So after each run, `scan` looks up in the original tree the files that the recorded matches name, adds those that are
+not yet in the copy, and runs ScanCode again, until no new file is named. The evidence records the last run. Each run
+takes a few seconds, most of it ScanCode's start-up.
 
 `--package` needs a package-index cache that ScanCode can load. The cache that ScanCode ships inside its installation
 fails to load, with `re.PatternError: bad escape \z`, and a user who does not own the installation cannot rebuild it
@@ -494,6 +494,32 @@ matches count without ScanCode's output. A detection without matches, such as ev
     }
   ],
   "path": "src/odd.c",
+  "tool": {"name": "scancode-toolkit", "version": "33.0.0"}
+}
+```
+
+In a declaring file, a match also records under `names` the other regular files of the tree that its rule refers to,
+as in "see the file COPYING", in code-point order. The member is absent when the match names no file, and it never
+lists the file the match is in. A match of an unknown detection that names a file is a **pointer**: it only points to
+the file it names, which the scan reads as a declaring file in turn, so a pointer does not count in any declaring file,
+whatever its labels, and adds no unknown text. A match that states a license counts as usual, whether or not it names
+files, and a match whose referenced file is not in the tree names nothing and counts as usual too.
+[specification.md](specification.md#103-declaring-files) gives the rules. This `LICENSE` says only "For licencing
+details, see COPYING.", and its one detection is a pointer, so the license comes from `COPYING` alone:
+
+```json
+{
+  "detections": [
+    {
+      "kind": "unknown",
+      "matches": [
+        {"end_line": 1, "expression": "LicenseRef-scancode-unknown-license-reference", "labels": ["reference"], "names": ["COPYING"], "rule": "unknown-license-reference_20.RULE", "start_line": 1}
+      ],
+      "scores": {"end_line": 1, "match_coverage": "100.0", "matched_length": 5, "rule_relevance": 100, "score": "100.0", "start_line": 1},
+      "text_sha256": "400294bfb1dd093e4c0fcc03983023205ea44233fd1f19a93af6c8bb023b151b"
+    }
+  ],
+  "path": "LICENSE",
   "tool": {"name": "scancode-toolkit", "version": "33.0.0"}
 }
 ```
