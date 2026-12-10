@@ -257,6 +257,17 @@ def _add_config_options(command: argparse.ArgumentParser, names: Sequence[config
         )
 
 
+def _processes(text: str) -> int:
+    """Return the number of ScanCode processes that an option gives, which is never negative."""
+    try:
+        value = int(text)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"not a whole number: {text!r}") from None
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be 0 or more, not {value}")
+    return value
+
+
 def parser() -> argparse.ArgumentParser:
     """Return the argument parser of the command-line interface."""
     top = argparse.ArgumentParser(
@@ -282,7 +293,10 @@ def parser() -> argparse.ArgumentParser:
         "-o", "--output", type=Path, default=Path("license-evidence.json"), help="where to write the evidence"
     )
     scanner.add_argument(
-        "--processes", type=int, default=None, help="the number of ScanCode processes (default: one per CPU)"
+        "--processes",
+        type=_processes,
+        default=None,
+        help="the number of ScanCode processes, or 0 to scan in a single process (default: one per CPU)",
     )
     scanner.add_argument(
         "--deep",

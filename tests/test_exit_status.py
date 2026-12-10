@@ -162,3 +162,31 @@ def test_a_discovered_file_whose_name_is_not_utf8_is_refused_with_its_name(
     monkeypatch.setattr(scan, "build_evidence", build)
     assert cli.main(_scan_args(tmp_path, source)) == cli.EXIT_INVALID
     assert "b'src\\xff.c'" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("value", ["-1", "two"])
+def test_a_negative_or_unreadable_number_of_processes_is_a_usage_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], value: str
+) -> None:
+    source = _plain_tree(tmp_path)
+    with pytest.raises(SystemExit) as raised:
+        cli.main([*_scan_args(tmp_path, source), f"--processes={value}"])
+    assert raised.value.code == cli.EXIT_USAGE
+    assert "--processes" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize(("value", "workers"), [("0", 0), ("3", 3), (None, os.cpu_count() or 1)])
+def test_scancode_runs_with_the_number_of_processes_given(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, value: str | None, workers: int
+) -> None:
+    source = _plain_tree(tmp_path)
+    used: list[int] = []
+
+    def declaring(source: Path, regular: Any, configs: Any, processes: int, copy: Path) -> Any:
+        used.append(processes)
+        raise scan.ScanError("stop")
+
+    monkeypatch.setattr(scan, "scan_declaring_files", declaring)
+    options = [] if value is None else [f"--processes={value}"]
+    assert cli.main([*_scan_args(tmp_path, source), *options]) == cli.EXIT_UNAVAILABLE
+    assert used == [workers]

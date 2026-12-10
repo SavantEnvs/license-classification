@@ -995,7 +995,9 @@ def scan(
     roles_file = scan_configs.roles if deep else None
     if deep and roles_file is None:
         raise ValueError("a deep scan needs a roles file")
-    workers = processes or os.cpu_count() or 1
+    if processes is not None and processes < 0:
+        raise ValueError(f"the number of ScanCode processes is negative: {processes}")
+    workers = (os.cpu_count() or 1) if processes is None else processes
     regular = SourceTree(source).regular_files()
     with tempfile.TemporaryDirectory(prefix="license-classification-") as scratch:
         copy = Path(scratch) / "declaring"
