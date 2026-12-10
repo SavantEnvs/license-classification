@@ -315,8 +315,9 @@ container image; [doc/cli.md](doc/cli.md#the-github-action) describes it.
 - **The declared license is what the project says.** The tool does not check it against the rest of the tree: code
   bundled under other terms, or a file of the project's own under another license, does not change the result. A
   deep scan records them for a reader, and never more than that.
-- **A README counts only for notices and texts.** A README that declares only by a bare mention, such as "licensed
-  under the wxWindows Licence", declares nothing, and the project is undetermined unless another file declares.
+- **A README counts only for license texts, notices, and tags.** A README that declares only by a bare mention, such as
+  "licensed under the wxWindows Licence", declares nothing, and the project is undetermined unless another file
+  declares.
 - **A mention of a license in a declaring file can be detected as that license.** A license file or a README notice
   that only mentions the GPL can read as the GPL, and since the GPL is classified, no open item is raised, so check
   the files that each license lists under `paths`. A reader records such a file as `docs` with a role reading.
@@ -327,7 +328,9 @@ container image; [doc/cli.md](doc/cli.md#the-github-action) describes it.
 - **Only the files the core config names are read.** A license stated in a file of another name, or below the root,
   is missed until the core config has a pattern for it. A reference to another file is followed only when ScanCode
   recognizes it.
-- **The scanners can disagree.** `determine` counts every license either found; `review` lists where they differ.
+- **The scanners can disagree.** `determine` counts every license that either scanner found in a declaring file,
+  except in a README, where only the matches that ScanCode labels a license text, a notice, or a tag count, so
+  licensee's findings there never do. `review` lists the files in which the scanners differ.
 - **Detection is not exact.** A match can be a few words, and a license in a form neither scanner recognizes is
   missed. The tool adds no detection of its own.
 - **Readings are trusted as recorded.** The tool checks neither a reading's statement nor its reader.
