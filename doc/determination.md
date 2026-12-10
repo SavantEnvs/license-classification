@@ -55,8 +55,11 @@ Each answer records:
   answer came from asking about `X WITH Y` itself, or from a default on it, and `base` when it came from asking about
   `X`, or from a default on `X`.
 
-A question that its `ask_when` condition rules out is not listed. A question that is listed with a `null` answer but
-named by no open item did not affect the class.
+Only the questions that are asked are listed. A question is not asked when its `ask_when` condition rules it out, nor
+while that condition depends on a question that is still open. Under the reference ruleset, for example, a text whose
+`open-source` question is open lists only `open-source`: its `copyleft` and `kind` questions are not ruled out, but
+wait on that answer. A question that is listed with a `null` answer but named by no open item did not affect the
+class.
 
 The examples that follow are entries for one-line files in a root `LICENSES` directory, each carrying an
 `SPDX-License-Identifier` tag, determined under the reference ruleset, which asks the sources about a license together
@@ -211,10 +214,12 @@ The items arise in these ways:
   declared reading can settle a text; only a default can settle a license.
 - A license or text whose answers match no class rule, with the topic `class`.
 - A declaring file whose role has the treatment `undetermined`, such as `unclear` under the reference ruleset, with
-  the topic `role`, which a role reading settles. Since the scan makes every declaring file `project`, only a role
-  reading raises such an item.
-- A counted declaring file that a tool could not read, with the kind `file`, which a declared reading citing the file
-  settles.
+  the topic `role`, which a role reading settles. The scan makes every declaring file `project`, so under a ruleset
+  that counts `project`, as the reference ruleset does, only a role reading raises such an item. A ruleset that gives
+  `project` the treatment `undetermined` raises one for every declaring file.
+- A counted declaring file that a tool could not read, with the kind `file`. The newest declared reading that cites
+  the file, with a scope that covers it, settles the item when its expression names every license that a tool
+  detected there.
 - A project that declares no license, with the subject `NONE` and the topic `license`: the counted declaring files
   hold no license and no unknown text once the exceptions found on their own are left out. This happens when no
   declaring file is counted, when no counted declaring file has a counted detection, as when a README only mentions a
