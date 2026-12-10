@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -10,7 +11,7 @@ from typing import Any
 import pytest
 
 import license_classification
-from license_classification import determine, evidence, licensefiles, scan, schema, spdx
+from license_classification import determine, evidence, licensefiles, scan, schema, spdx, tree
 from tests import helpers
 from tests.test_determine import reading
 
@@ -390,6 +391,28 @@ def test_a_symbolic_link_is_never_a_declaring_file(tmp_path: Path) -> None:
 def test_the_regular_files_leave_out_git_directories(tmp_path: Path) -> None:
     _write(tmp_path, {"LICENSE": MIT, ".git/config": b"[core]\n", "sub/.git/HEAD": b"ref\n", ".github/x.yml": b"x\n"})
     assert scan.SourceTree(tmp_path).regular_files() == [".github/x.yml", "LICENSE"]
+
+
+def test_the_regular_files_leave_out_the_files_of_nested_repositories(tmp_path: Path) -> None:
+    _write(tmp_path, {"LICENSE": MIT, "sub/LICENSE": BSD, "sub/.git": b"gitdir: ../.git/modules/sub\n", "lib/x.c": b"x\n"})
+    _write(tmp_path, {"vendor/zlib/.git/HEAD": b"ref\n", "vendor/zlib/README": b"zlib\n"})
+    source = scan.SourceTree(tmp_path)
+    assert source.walk() == (["LICENSE", "lib/x.c"], ["sub", "vendor/zlib"])
+    assert source.regular_files() == ["LICENSE", "lib/x.c"]
+
+
+def test_the_tree_of_a_plain_directory_covers_the_files_the_scan_reads(tmp_path: Path) -> None:
+    root = tmp_path / "plain"
+    _write(root, {"LICENSE": MIT, "sub/LICENSE": BSD})
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env |= {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+    git = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org"]
+    subprocess.run([*git, "init", "--quiet"], cwd=root / "sub", env=env, check=True)
+    subprocess.run([*git, "add", "--all"], cwd=root / "sub", env=env, check=True)
+    subprocess.run([*git, "commit", "--quiet", "-m", "sub"], cwd=root / "sub", env=env, check=True)
+    before = (tree.directory_tree_id(root), scan.SourceTree(root).regular_files())
+    (root / "sub" / "LICENSE").write_bytes(MIT)
+    assert (tree.directory_tree_id(root), scan.SourceTree(root).regular_files()) == before == (before[0], ["LICENSE"])
 
 
 def test_licensee_reports_a_file_of_the_licenses_directory_by_its_name(tmp_path: Path) -> None:

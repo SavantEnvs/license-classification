@@ -199,16 +199,27 @@ class SourceTree:
             return None
 
     def regular_files(self) -> list[str]:
-        """Return the paths of the regular files of the tree, without symbolic links and outside any .git
-        directory, in code-point order."""
+        """Return the paths of the regular files of the tree, without symbolic links, .git directories, and the files
+        of nested git repositories, in code-point order."""
+        return self.walk()[0]
+
+    def walk(self) -> tuple[list[str], list[str]]:
+        """Return the regular files of the tree, as regular_files does, and the directories below the root that hold a
+        .git entry, nested repositories and initialized submodules, whose files git records in the tree only as a
+        commit, each in code-point order."""
         found: list[str] = []
+        nested: list[str] = []
         for directory, subdirectories, names in os.walk(self.root):
-            subdirectories[:] = [d for d in subdirectories if d != ".git"]
             relative = Path(directory).relative_to(self.root).as_posix()
+            if relative != "." and (".git" in subdirectories or ".git" in names):
+                nested.append(relative)
+                subdirectories[:] = []
+                continue
+            subdirectories[:] = [d for d in subdirectories if d != ".git"]
             for name in names:
                 if stat.S_ISREG(os.lstat(os.path.join(directory, name)).st_mode):
                     found.append(name if relative == "." else f"{relative}/{name}")
-        return sorted(found)
+        return sorted(found), sorted(nested)
 
 
 @dataclass(frozen=True)
@@ -998,7 +1009,14 @@ def scan(
     if processes is not None and processes < 0:
         raise ValueError(f"the number of ScanCode processes is negative: {processes}")
     workers = (os.cpu_count() or 1) if processes is None else processes
-    regular = SourceTree(source).regular_files()
+    regular, nested = SourceTree(source).walk()
+    if nested:
+        shown = ", ".join(map(repr, nested[:_SHOWN_ERRORS])) + (", ..." if len(nested) > _SHOWN_ERRORS else "")
+        print(
+            f"the scan skips the files of {len(nested)} nested git repositories, which the tree records only by their "
+            f"commits: {shown}",
+            file=sys.stderr,
+        )
     with tempfile.TemporaryDirectory(prefix="license-classification-") as scratch:
         copy = Path(scratch) / "declaring"
         scancode, declarations = scan_declaring_files(source, regular, scan_configs, workers, copy)
