@@ -92,9 +92,12 @@ LicenseRef-scancode-proprietary-license`. `review --json` writes the same lists 
 program that assigns the items to readers.
 
 A reader opens `NOTICE` and finds the Quiet Harbor License, terms written for this project that have no SPDX
-identifier and no ScanCode key. A declared reading has no published name to state, so a reading cannot settle the
-item. Whether such terms are acceptable is not a fact about the project; it is a decision, and it belongs to the owner
-of the ruleset.
+identifier and no ScanCode key. `review` lists every open item about a text as one that a reading can settle, because
+a text that the scanners did not recognize often turns out to be a published license, which a declared reading then
+names. This text is not one: the expression of a reading may name only SPDX identifiers and `LicenseRef-scancode-`
+names, and the Quiet Harbor License has neither, so the reader has no reading to record. What remains is the other
+course that the hint names, a default for the text in the ruleset. Whether such terms are acceptable is not a fact
+about the project; it is a decision, and it belongs to the owner of the ruleset.
 
 ## The determination under two rulesets
 
