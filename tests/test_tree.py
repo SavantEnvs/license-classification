@@ -29,14 +29,21 @@ def checkout(tmp_path: Path) -> Path:
     return root
 
 
+@pytest.fixture
+def plain(tmp_path: Path) -> Path:
+    root = tmp_path / "plain"
+    shutil.copytree(FIXTURE, root)
+    return root
+
+
 def _head(root: Path) -> str:
     return _git(root, "rev-parse", "HEAD").strip()
 
 
-def test_a_plain_directory_hashes_like_its_commit(checkout: Path) -> None:
+def test_a_plain_directory_hashes_like_its_commit(checkout: Path, plain: Path) -> None:
     expected = _git(checkout, "rev-parse", "HEAD^{tree}").strip()
-    assert tree.directory_tree_id(FIXTURE) == expected
-    assert tree.snapshot(FIXTURE, COMMIT, "https://example.org/tiny").tree == expected
+    assert tree.directory_tree_id(plain) == expected
+    assert tree.snapshot(plain, COMMIT, "https://example.org/tiny").tree == expected
 
 
 def test_a_plain_directory_hash_includes_ignored_files(tmp_path: Path) -> None:
@@ -49,13 +56,13 @@ def test_a_plain_directory_hash_includes_ignored_files(tmp_path: Path) -> None:
     assert len({before, with_ignore, tree.directory_tree_id(root)}) == 3
 
 
-def test_a_plain_directory_needs_a_full_commit_and_a_repository() -> None:
+def test_a_plain_directory_needs_a_full_commit_and_a_repository(plain: Path) -> None:
     with pytest.raises(tree.TreeError, match="full lowercase object id"):
-        tree.snapshot(FIXTURE, COMMIT[:12], "https://example.org/tiny")
+        tree.snapshot(plain, COMMIT[:12], "https://example.org/tiny")
     with pytest.raises(tree.TreeError, match="full lowercase object id"):
-        tree.snapshot(FIXTURE, COMMIT + "\n", "https://example.org/tiny")
+        tree.snapshot(plain, COMMIT + "\n", "https://example.org/tiny")
     with pytest.raises(tree.TreeError, match="repository must be given"):
-        tree.snapshot(FIXTURE, COMMIT, None)
+        tree.snapshot(plain, COMMIT, None)
 
 
 def test_a_checkout_resolves_the_commit_and_removes_credentials(checkout: Path) -> None:
@@ -90,9 +97,12 @@ def test_a_checkout_must_be_clean(checkout: Path, change: str) -> None:
         tree.snapshot(checkout, _head(checkout), None)
 
 
-def test_a_subdirectory_of_a_checkout_is_a_plain_directory(checkout: Path) -> None:
-    expected = _git(checkout, "rev-parse", "HEAD:src").strip()
-    assert tree.snapshot(checkout / "src", COMMIT, "https://example.org/tiny").tree == expected
+@pytest.mark.parametrize("clean", [True, False])
+def test_a_subdirectory_of_a_checkout_is_refused(checkout: Path, clean: bool) -> None:
+    if not clean:
+        (checkout / "src" / "untracked.c").write_text("int u;\n")
+    with pytest.raises(tree.TreeError, match="inside the git working tree .*, not at its top level"):
+        tree.snapshot(checkout / "src", _head(checkout), "https://example.org/tiny")
 
 
 def test_submodules_are_read_from_gitmodules(tmp_path: Path) -> None:

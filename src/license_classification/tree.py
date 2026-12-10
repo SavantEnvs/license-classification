@@ -52,8 +52,14 @@ def _isolated_environment() -> dict[str, str]:
 
 
 def is_checkout(tree: Path) -> bool:
-    """Return whether a directory is the top level of a git working tree."""
-    return (tree / ".git").exists()
+    """Return whether a directory is the top level of a git working tree or lies inside one."""
+    if (tree / ".git").exists():
+        return True
+    try:
+        inside = _git(["rev-parse", "--is-inside-work-tree"], tree, _clean_environment())
+    except TreeError:
+        return False
+    return inside.strip() == "true"
 
 
 def directory_tree_id(tree: Path, object_format: str = "sha1") -> str:
@@ -82,7 +88,10 @@ def _checkout_snapshot(tree: Path, commit: str, repository: str | None) -> Snaps
     env = _clean_environment()
     top = Path(_git(["rev-parse", "--show-toplevel"], tree, env).strip())
     if top.resolve() != tree.resolve():
-        raise TreeError(f"{tree} is inside the git working tree {top}, not at its top level")
+        raise TreeError(
+            f"{tree} is inside the git working tree {top}, not at its top level; scan the top level at the commit, "
+            "or copy the directory out of the working tree to scan it as a plain directory"
+        )
     try:
         full = _git(["rev-parse", "--verify", "--quiet", "--end-of-options", f"{commit}^{{commit}}"], tree, env).strip()
     except TreeError:
@@ -110,7 +119,8 @@ def _checkout_snapshot(tree: Path, commit: str, repository: str | None) -> Snaps
 def snapshot(tree: Path, commit: str, repository: str | None) -> Snapshot:
     """Return the snapshot a source tree holds, or raise TreeError if the tree does not hold that commit.
 
-    A git checkout must be clean and at the commit; a plain directory is taken to hold the commit as given.
+    A git checkout must be scanned at its top level, clean, and at the commit; a plain directory is taken to hold the
+    commit as given.
     """
     if not tree.is_dir():
         raise TreeError(f"{tree} is not a directory")

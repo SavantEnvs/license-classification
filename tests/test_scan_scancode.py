@@ -31,10 +31,16 @@ def _scancode_findings(document: evidence.Evidence) -> dict[str, list[str]]:
     }
 
 
+def _plain(tmp_path: Path) -> Path:
+    """Return a copy of the fixture outside the repository's working tree, which scan takes as a plain directory."""
+    return Path(shutil.copytree(FIXTURE, tmp_path / "tiny-project"))
+
+
 def test_scan_reads_only_the_declaring_files_and_writes_deterministic_evidence(tmp_path: Path) -> None:
     outputs = [tmp_path / "first.json", tmp_path / "second.json"]
+    source = _plain(tmp_path)
     for output in outputs:
-        _scan(FIXTURE, output)
+        _scan(source, output)
     assert outputs[0].read_bytes() == outputs[1].read_bytes()
     assert canonical.is_canonical(outputs[0].read_bytes())
     document = evidence.read(outputs[0])
@@ -51,7 +57,8 @@ def test_scan_reads_only_the_declaring_files_and_writes_deterministic_evidence(t
 
 
 def test_a_deep_scan_adds_the_discovered_files_with_their_roles(tmp_path: Path) -> None:
-    document = _scan(FIXTURE, tmp_path / "deep.json", "--deep", f"--roles={EXAMPLE_ROLES}")
+    source = _plain(tmp_path)
+    document = _scan(source, tmp_path / "deep.json", "--deep", f"--roles={EXAMPLE_ROLES}")
     assert document.deep and document.roles_file is not None
     assert document.roles_file.content == canonical.loads(EXAMPLE_ROLES.read_bytes())
     roles = {f.path: f.role for f in document.files}
@@ -84,7 +91,7 @@ def test_a_deep_scan_adds_the_discovered_files_with_their_roles(tmp_path: Path) 
     weird = [f for f in document.findings if f.path == "extras/weird/LICENSE"][0].detections
     digest = hashlib.sha256((FIXTURE / "extras/weird/LICENSE").read_bytes()).hexdigest()
     assert weird == (evidence.UnknownDetection(digest, {}),)
-    shallow = _scan(FIXTURE, tmp_path / "shallow.json")
+    shallow = _scan(source, tmp_path / "shallow.json")
     declared = {"LICENSE", "README.md"}
     assert [f for f in document.findings if f.path in declared] == list(shallow.findings)
 
