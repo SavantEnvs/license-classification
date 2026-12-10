@@ -933,6 +933,23 @@ def _discovered(
     ]
 
 
+def check_names(paths: Iterable[str]) -> None:
+    """Raise tree.TreeError when a file that the evidence would record has a name that is not UTF-8, which a path
+    holds as lone surrogates and the evidence cannot."""
+    unnamed: list[str] = []
+    for path in paths:
+        try:
+            path.encode("utf-8")
+        except UnicodeEncodeError:
+            unnamed.append(path)
+    if unnamed:
+        shown = ", ".join(repr(os.fsencode(p)) for p in sorted(unnamed))
+        raise tree.TreeError(
+            f"the evidence would record files whose names are not UTF-8, which it cannot hold: {shown}; rename them "
+            "to scan this tree"
+        )
+
+
 def _copy(source: Path, paths: Collection[str], destination: Path) -> None:
     """Replace a directory with a copy of the given files of a source tree, each at its own path."""
     if destination.exists():
@@ -954,6 +971,7 @@ def scan_declaring_files(
     regular_set = frozenset(regular)
     declarations = dict(rows)
     for _ in range(MAX_RUNS):
+        check_names(declarations)
         _copy(source, declarations, copy)
         output = run_scancode(copy, processes, scan_configs.scancode, package=True)
         found = with_references(rows, named_files(output.output, declarations, regular_set), declaring)
@@ -993,8 +1011,14 @@ def scan(
         result = build_evidence(
             snapshot, scancode, licensee, declarations, SourceTree(source), scan_configs, whole, copied
         )
+    check_names([f.path for f in result.files])
     document = result.to_json()
     problems = schema.problems("license-evidence", document) or evidence.consistency_problems(document)
+    if not problems:
+        try:
+            canonical.dumps(document)
+        except canonical.CanonicalError as error:
+            problems = [str(error)]
     if problems:
         raise ScannerDefect("the evidence the scan produced fails its own checks: " + "; ".join(problems))
     return result

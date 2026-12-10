@@ -1,3 +1,4 @@
+import os
 import types
 from pathlib import Path
 from typing import Any
@@ -126,3 +127,38 @@ def test_scancode_output_the_scan_cannot_read_is_unavailable(
     monkeypatch.setattr(scan, "scancode_version", lambda: "33.0.0")
     assert cli.main(_scan_args(tmp_path, source)) == cli.EXIT_UNAVAILABLE
     assert "/files/0: 'type' is a required property" in capsys.readouterr().err
+
+
+def test_a_declaring_file_whose_name_is_not_utf8_is_refused_with_its_name(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = _plain_tree(tmp_path)
+    (source / os.fsdecode(b"README.caf\xe9")).write_text("License: MIT\n")
+    assert cli.main(_scan_args(tmp_path, source)) == cli.EXIT_INVALID
+    err = capsys.readouterr().err
+    assert "names are not UTF-8" in err and "b'README.caf\\xe9'" in err and "Traceback" not in err
+    assert not (tmp_path / "evidence.json").exists()
+
+
+def test_a_discovered_file_whose_name_is_not_utf8_is_refused_with_its_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = _plain_tree(tmp_path)
+    document = helpers.evidence()
+    document["files"][0]["path"] = os.fsdecode(b"src\xff.c")
+    built = ev.Evidence.from_json(document)
+
+    def declaring(*args: Any) -> tuple[Any, dict[str, ev.Declaration]]:
+        return None, {}
+
+    def nothing(*args: Any) -> None:
+        return None
+
+    def build(*args: Any) -> ev.Evidence:
+        return built
+
+    monkeypatch.setattr(scan, "scan_declaring_files", declaring)
+    monkeypatch.setattr(scan, "run_licensee", nothing)
+    monkeypatch.setattr(scan, "build_evidence", build)
+    assert cli.main(_scan_args(tmp_path, source)) == cli.EXIT_INVALID
+    assert "b'src\\xff.c'" in capsys.readouterr().err
