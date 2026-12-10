@@ -443,9 +443,11 @@ A detection is one of two kinds:
   `LicenseRef-scancode-<key>` names.
 - An `unknown` detection is text that looks like a license but matches no published one. It has no name. Its
   `text_sha256` is the SHA-256 digest of the text: of the whole file for a license file, and otherwise of the lines
-  the matches span. A license file in which ScanCode detects nothing at all is recorded with one unknown detection
-  of the whole file, so that an unrecognized license file never passes unnoticed. The digest lets a ruleset's owner
-  answer for exactly that text.
+  the matches span. A license file that ScanCode read and in which it detects nothing at all is recorded with one
+  unknown detection of the whole file, so that an unrecognized license file never passes unnoticed. The digest lets
+  a ruleset's owner answer for exactly that text. A license file that ScanCode could not read gets no such detection,
+  so unless ScanCode detected something in it before it failed, it has no ScanCode finding, and its entry under
+  `files` carries the error.
 
 Each detection carries the tool's `scores` verbatim, as integers or as decimal strings, since the canonical form has
 no floating-point numbers. A score may be negative, and an integer may have up to 4300 digits, not counting its minus
