@@ -171,7 +171,7 @@ inputs, none of them required:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `path` | `.` | The source tree to scan, relative to the workspace. |
+| `path` | `.` | The top level of the checkout to scan, relative to the workspace. |
 | `commit` | `${{ github.sha }}` | The commit the tree is checked out at. |
 | `repository` | the URL of the workflow's repository | The repository recorded in the evidence. |
 | `ruleset` | the image's reference ruleset | The path of the ruleset file to apply, relative to the workspace. |
@@ -182,9 +182,10 @@ inputs, none of them required:
 | `determination` | `license-determination.json` | Where to write the determination, relative to the workspace. |
 | `image` | `ghcr.io/savantenvs/license-classification:0.1.0` | The image to run. |
 
-Every path must stay inside the workspace. The tree must be a clean checkout, so the action runs before any step that
-builds in it or writes into it, and a config file must not lie inside the scanned tree unless it is committed there.
-The action scans the declaring files only; it does not run a deep scan.
+Every path must stay inside the workspace. `path` must be the top level of a checkout, since `scan` refuses any other
+directory inside a git working tree, and the checkout must be clean, so the action runs before any step that builds in
+it or writes into it, and a config file must not lie inside the scanned tree unless it is committed there. The action
+scans the declaring files only; it does not run a deep scan.
 
 The action sets five outputs. `evidence` and `determination` are the absolute paths of the two files. `status` is
 `determined` or `undetermined`. `expression` and `class` are the concluded SPDX license expression and class, and
