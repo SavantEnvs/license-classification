@@ -261,12 +261,6 @@ def test_a_synthetic_rule_is_found_by_its_identifier_without_the_text_hash() -> 
     assert recorded["labels"] == ["tag"]
 
 
-def test_a_match_to_a_rule_missing_from_the_references_fails_the_scan() -> None:
-    detection = {"license_expression_spdx": "MIT", "matches": [_match("MIT", 1, 2, rule="mit_999.RULE")]}
-    with pytest.raises(scan.ScanError, match="mit_999.RULE"):
-        _build(_scancode([_file("LICENSE", [detection])]))
-
-
 def test_a_license_file_with_no_match_is_unknown_text_of_the_whole_file() -> None:
     document = _build(_scancode([_file("COPYING"), _file("src/main.c")]))
     assert _detections(document, "COPYING") == [{"kind": "unknown", "text_sha256": _sha(CONTENTS["COPYING"]), "scores": {}}]
@@ -954,3 +948,84 @@ def test_a_license_notice_that_says_see_copying_still_counts() -> None:
     assert _detections(document, "LICENSE")[0]["matches"][0]["names"] == ["COPYING"]
     contents = determine.file_contents(evidence.Evidence.from_json(document))
     assert [spdx.render(n) for n in contents["LICENSE"].licenses] == ["MIT"]
+
+
+def _matches(document: Mapping[str, Any], path: str) -> list[tuple[str, str, list[str], list[str] | None]]:
+    """Return the rule, expression, labels, and names of each match of a file's ScanCode detections."""
+    return [
+        (m["rule"], m["expression"], m["labels"], m.get("names"))
+        for d in _detections(document, path)
+        for m in d["matches"]
+    ]
+
+
+def _rule_references(name: str) -> set[str]:
+    output = _recorded(name).output
+    return {r["identifier"] for r in output["license_rule_references"]}
+
+
+def test_manifests_that_scancode_assembles_into_no_package_record_their_license_without_labels() -> None:
+    output = _recorded("unassembled-manifests")
+    assert [p["datafile_paths"] for p in output.output["packages"]] == [["unassembled-manifests-tree/setup.py"]]
+    omitted = {
+        "spdx_license_id_eupl-1.2_for_eupl-1.2.RULE",
+        "spdx_license_id_apache-2.0_for_apache-2.0.RULE",
+        "spdx-license-identifier-mit-5da48780aba670b0860c46d899ed42a0f243ff06",
+    }
+    assert not omitted & _rule_references("unassembled-manifests")
+    document = _build(output, source=SCANCODE_OUTPUT / "unassembled-manifests-tree")
+    assert {f["path"]: f["declaration"]["by"] for f in document["files"]} == {
+        "Cargo.toml": "manifests",
+        "package.json": "manifests",
+        "pyproject.toml": "manifests",
+        "setup.py": "manifests",
+    }
+    assert _matches(document, "Cargo.toml") == [("spdx_license_id_eupl-1.2_for_eupl-1.2.RULE", "EUPL-1.2", [], None)]
+    assert _matches(document, "package.json") == [
+        ("spdx-license-identifier-mit-5da48780aba670b0860c46d899ed42a0f243ff06", "MIT", [], None)
+    ]
+    assert _matches(document, "pyproject.toml") == [
+        ("spdx_license_id_apache-2.0_for_apache-2.0.RULE", "Apache-2.0", [], None)
+    ]
+    assert _matches(document, "setup.py") == [("apache-2.0_217.RULE", "Apache-2.0", ["reference"], None)]
+    contents = determine.file_contents(evidence.Evidence.from_json(document))
+    assert {p: [spdx.render(n) for n in c.licenses] for p, c in contents.items()} == {
+        "Cargo.toml": ["EUPL-1.2"],
+        "package.json": ["MIT"],
+        "pyproject.toml": ["Apache-2.0"],
+        "setup.py": ["Apache-2.0"],
+    }
+
+
+def test_a_manifest_beside_the_one_that_scancode_assembles_records_its_license_without_labels() -> None:
+    assert "apache-2.0_217.RULE" not in _rule_references("second-manifest")
+    document = _build(_recorded("second-manifest"), source=SCANCODE_OUTPUT / "second-manifest-tree")
+    assert _matches(document, "setup.py") == [("apache-2.0_217.RULE", "Apache-2.0", [], None)]
+    assert _matches(document, "package.json") == [
+        ("spdx_license_id_apache-2.0_for_apache-2.0.RULE", "Apache-2.0", ["reference"], None)
+    ]
+    result = _determined("second-manifest")
+    assert (result["status"], result["concluded"], result["open_items"]) == (
+        "determined",
+        {"class": "permissive", "expression": "Apache-2.0"},
+        [],
+    )
+
+
+def test_a_match_whose_rule_scancode_does_not_describe_has_no_labels_and_names_no_file() -> None:
+    notice = _match("MIT", 1, 1, rule="undescribed-notice.RULE")
+    pointer = _match(UNKNOWN_REF, 1, 1, rule="undescribed-pointer.RULE")
+    files = [
+        _file("README.md", [{"license_expression_spdx": "MIT", "matches": [notice]}]),
+        _file("LICENSE", [{"license_expression_spdx": UNKNOWN_REF, "matches": [pointer]}]),
+        _file("COPYING"),
+    ]
+    output = _scancode(files)
+    assert scan.named_files(output.output, _declarations(output, Path("."), REFERENCE), CONTENTS) == {}
+    document = _build(output)
+    assert {f["path"] for f in document["files"]} == {"COPYING", "LICENSE", "README.md"}
+    assert _matches(document, "README.md") == [("undescribed-notice.RULE", "MIT", [], None)]
+    assert _matches(document, "LICENSE") == [("undescribed-pointer.RULE", UNKNOWN_REF, [], None)]
+    contents = determine.file_contents(evidence.Evidence.from_json(document))
+    assert contents["README.md"].licenses == ()
+    assert contents["LICENSE"].texts == (_detections(document, "LICENSE")[0]["text_sha256"],)

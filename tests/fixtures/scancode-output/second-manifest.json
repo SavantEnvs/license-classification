@@ -1,0 +1,202 @@
+{
+  "files": [
+    {
+      "detected_license_expression_spdx": null,
+      "license_clues": [],
+      "license_detections": [],
+      "package_data": [],
+      "path": "second-manifest-tree",
+      "scan_errors": [],
+      "type": "directory"
+    },
+    {
+      "detected_license_expression_spdx": "Apache-2.0",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "apache_2_0-ec759ae0-ea5a-f138-793e-388520e080c0",
+          "license_expression": "apache-2.0",
+          "license_expression_spdx": "Apache-2.0",
+          "matches": [
+            {
+              "end_line": 4,
+              "from_file": "second-manifest-tree/package.json",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "match_coverage": 100.0,
+              "matched_length": 4,
+              "matcher": "2-aho",
+              "rule_identifier": "apache-2.0_65.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/apache-2.0_65.RULE",
+              "score": 100.0,
+              "start_line": 4
+            }
+          ]
+        }
+      ],
+      "package_data": [
+        {
+          "datasource_id": "npm_package_json",
+          "declared_license_expression": "apache-2.0",
+          "declared_license_expression_spdx": "Apache-2.0",
+          "extracted_license_statement": "- Apache-2.0\n",
+          "license_detections": [
+            {
+              "identifier": "apache_2_0-d66ab77d-a5cc-7104-e702-dc7df61fe9e8",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "matches": [
+                {
+                  "end_line": 1,
+                  "from_file": "second-manifest-tree/package.json",
+                  "license_expression": "apache-2.0",
+                  "license_expression_spdx": "Apache-2.0",
+                  "match_coverage": 100.0,
+                  "matched_length": 3,
+                  "matcher": "1-hash",
+                  "rule_identifier": "spdx_license_id_apache-2.0_for_apache-2.0.RULE",
+                  "rule_relevance": 100,
+                  "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/spdx_license_id_apache-2.0_for_apache-2.0.RULE",
+                  "score": 100.0,
+                  "start_line": 1
+                }
+              ]
+            }
+          ],
+          "purl": "pkg:npm/stim@1.0.0"
+        }
+      ],
+      "path": "second-manifest-tree/package.json",
+      "scan_errors": [],
+      "type": "file"
+    },
+    {
+      "detected_license_expression_spdx": "Apache-2.0",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "apache_2_0-b988d78a-d13b-f07f-3b74-c8cab83f686b",
+          "license_expression": "apache-2.0",
+          "license_expression_spdx": "Apache-2.0",
+          "matches": [
+            {
+              "end_line": 6,
+              "from_file": "second-manifest-tree/setup.py",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "match_coverage": 100.0,
+              "matched_length": 3,
+              "matcher": "2-aho",
+              "rule_identifier": "apache-2.0_1168.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/apache-2.0_1168.RULE",
+              "score": 100.0,
+              "start_line": 6
+            }
+          ]
+        }
+      ],
+      "package_data": [
+        {
+          "datasource_id": "pypi_setup_py",
+          "declared_license_expression": "apache-2.0",
+          "declared_license_expression_spdx": "Apache-2.0",
+          "extracted_license_statement": "license: Apache 2\n",
+          "license_detections": [
+            {
+              "identifier": "apache_2_0-a05fc933-85a0-a97a-8bab-1699a4d3956e",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "matches": [
+                {
+                  "end_line": 1,
+                  "from_file": "second-manifest-tree/setup.py",
+                  "license_expression": "apache-2.0",
+                  "license_expression_spdx": "Apache-2.0",
+                  "match_coverage": 100.0,
+                  "matched_length": 2,
+                  "matcher": "1-hash",
+                  "rule_identifier": "apache-2.0_217.RULE",
+                  "rule_relevance": 80,
+                  "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/apache-2.0_217.RULE",
+                  "score": 80.0,
+                  "start_line": 1
+                }
+              ]
+            }
+          ],
+          "purl": "pkg:pypi/stim@1.15.0"
+        }
+      ],
+      "path": "second-manifest-tree/setup.py",
+      "scan_errors": [],
+      "type": "file"
+    }
+  ],
+  "headers": [
+    {
+      "errors": [],
+      "tool_name": "scancode-toolkit",
+      "tool_version": "33.0.0"
+    }
+  ],
+  "license_references": [
+    {
+      "category": "Permissive",
+      "is_unknown": false,
+      "key": "apache-2.0",
+      "spdx_license_key": "Apache-2.0"
+    }
+  ],
+  "license_rule_references": [
+    {
+      "identifier": "apache-2.0_1168.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": true,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "apache-2.0_65.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": true,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "spdx_license_id_apache-2.0_for_apache-2.0.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": true,
+      "is_license_tag": false,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0",
+      "referenced_filenames": []
+    }
+  ],
+  "packages": [
+    {
+      "datafile_paths": [
+        "second-manifest-tree/package.json"
+      ],
+      "declared_license_expression": "apache-2.0",
+      "purl": "pkg:npm/stim@1.0.0"
+    }
+  ],
+  "summary": {
+    "declared_license_expression": "apache-2.0"
+  }
+}

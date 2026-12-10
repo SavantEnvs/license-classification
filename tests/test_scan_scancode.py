@@ -194,3 +194,15 @@ def test_scan_records_a_declaring_file_scancode_fails_on_and_leaves_out_links(tm
         assert ("COPYING", "licensee") in findings
         assert ("LICENSES/BSD-3-Clause.txt", "licensee") in findings
     assert all(path != "LICENSE" for path, _ in findings)
+
+
+def test_a_scan_records_the_license_of_manifests_whose_rules_scancode_does_not_describe(tmp_path: Path) -> None:
+    tree = Path(__file__).parent / "fixtures" / "scancode-output" / "unassembled-manifests-tree"
+    source = Path(shutil.copytree(tree, tmp_path / "manifests"))
+    document = _scan(source, tmp_path / "evidence.json")
+    assert _scancode_findings(document) == {
+        "Cargo.toml": ["EUPL-1.2"],
+        "package.json": ["MIT"],
+        "pyproject.toml": ["Apache-2.0"],
+        "setup.py": ["Apache-2.0"],
+    }

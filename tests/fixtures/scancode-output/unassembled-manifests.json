@@ -1,0 +1,362 @@
+{
+  "files": [
+    {
+      "detected_license_expression_spdx": null,
+      "license_clues": [],
+      "license_detections": [],
+      "package_data": [],
+      "path": "unassembled-manifests-tree",
+      "scan_errors": [],
+      "type": "directory"
+    },
+    {
+      "detected_license_expression_spdx": "EUPL-1.2",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "eupl_1_2-ef4fc87b-1d7f-2be1-f8c1-da4e1e458b32",
+          "license_expression": "eupl-1.2",
+          "license_expression_spdx": "EUPL-1.2",
+          "matches": [
+            {
+              "end_line": 4,
+              "from_file": "unassembled-manifests-tree/Cargo.toml",
+              "license_expression": "eupl-1.2",
+              "license_expression_spdx": "EUPL-1.2",
+              "match_coverage": 100.0,
+              "matched_length": 4,
+              "matcher": "2-aho",
+              "rule_identifier": "eupl-1.2_22.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/eupl-1.2_22.RULE",
+              "score": 100.0,
+              "start_line": 4
+            }
+          ]
+        }
+      ],
+      "package_data": [
+        {
+          "datasource_id": "cargo_toml",
+          "declared_license_expression": "eupl-1.2",
+          "declared_license_expression_spdx": "EUPL-1.2",
+          "extracted_license_statement": "EUPL-1.2",
+          "license_detections": [
+            {
+              "identifier": "eupl_1_2-3e0a2ea7-fc26-e8c3-d99f-cd4cc27f2396",
+              "license_expression": "eupl-1.2",
+              "license_expression_spdx": "EUPL-1.2",
+              "matches": [
+                {
+                  "end_line": 1,
+                  "from_file": "unassembled-manifests-tree/Cargo.toml",
+                  "license_expression": "eupl-1.2",
+                  "license_expression_spdx": "EUPL-1.2",
+                  "match_coverage": 100.0,
+                  "matched_length": 3,
+                  "matcher": "1-hash",
+                  "rule_identifier": "spdx_license_id_eupl-1.2_for_eupl-1.2.RULE",
+                  "rule_relevance": 50,
+                  "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/spdx_license_id_eupl-1.2_for_eupl-1.2.RULE",
+                  "score": 50.0,
+                  "start_line": 1
+                }
+              ]
+            }
+          ],
+          "purl": "pkg:cargo/zola"
+        }
+      ],
+      "path": "unassembled-manifests-tree/Cargo.toml",
+      "scan_errors": [],
+      "type": "file"
+    },
+    {
+      "detected_license_expression_spdx": "MIT",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "mit-3fce6ea2-8abd-6c6b-3ede-a37af7c6efee",
+          "license_expression": "mit",
+          "license_expression_spdx": "MIT",
+          "matches": [
+            {
+              "end_line": 5,
+              "from_file": "unassembled-manifests-tree/package.json",
+              "license_expression": "mit",
+              "license_expression_spdx": "MIT",
+              "match_coverage": 100.0,
+              "matched_length": 2,
+              "matcher": "2-aho",
+              "rule_identifier": "mit_30.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_30.RULE",
+              "score": 100.0,
+              "start_line": 5
+            }
+          ]
+        }
+      ],
+      "package_data": [
+        {
+          "datasource_id": "npm_package_json",
+          "declared_license_expression": "mit",
+          "declared_license_expression_spdx": "MIT",
+          "extracted_license_statement": "- MIT\n",
+          "license_detections": [
+            {
+              "identifier": "mit-a822f434-d61f-f2b1-c792-8b8cb9e7b9bf",
+              "license_expression": "mit",
+              "license_expression_spdx": "MIT",
+              "matches": [
+                {
+                  "end_line": 1,
+                  "from_file": "unassembled-manifests-tree/package.json",
+                  "license_expression": "mit",
+                  "license_expression_spdx": "MIT",
+                  "match_coverage": 100.0,
+                  "matched_length": 1,
+                  "matcher": "1-spdx-id",
+                  "rule_identifier": "spdx-license-identifier-mit-5da48780aba670b0860c46d899ed42a0f243ff06",
+                  "rule_relevance": 100,
+                  "rule_url": null,
+                  "score": 100.0,
+                  "start_line": 1
+                }
+              ]
+            }
+          ],
+          "purl": "pkg:npm/%40react-native/monorepo@1000.0.0"
+        }
+      ],
+      "path": "unassembled-manifests-tree/package.json",
+      "scan_errors": [],
+      "type": "file"
+    },
+    {
+      "detected_license_expression_spdx": "Apache-2.0",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "apache_2_0-ec759ae0-ea5a-f138-793e-388520e080c0",
+          "license_expression": "apache-2.0",
+          "license_expression_spdx": "Apache-2.0",
+          "matches": [
+            {
+              "end_line": 3,
+              "from_file": "unassembled-manifests-tree/pyproject.toml",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "match_coverage": 100.0,
+              "matched_length": 4,
+              "matcher": "2-aho",
+              "rule_identifier": "apache-2.0_65.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/apache-2.0_65.RULE",
+              "score": 100.0,
+              "start_line": 3
+            }
+          ]
+        }
+      ],
+      "package_data": [
+        {
+          "datasource_id": "pypi_pyproject_toml",
+          "declared_license_expression": "apache-2.0",
+          "declared_license_expression_spdx": "Apache-2.0",
+          "extracted_license_statement": "license: Apache-2.0\n",
+          "license_detections": [
+            {
+              "identifier": "apache_2_0-d66ab77d-a5cc-7104-e702-dc7df61fe9e8",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "matches": [
+                {
+                  "end_line": 1,
+                  "from_file": "unassembled-manifests-tree/pyproject.toml",
+                  "license_expression": "apache-2.0",
+                  "license_expression_spdx": "Apache-2.0",
+                  "match_coverage": 100.0,
+                  "matched_length": 3,
+                  "matcher": "1-hash",
+                  "rule_identifier": "spdx_license_id_apache-2.0_for_apache-2.0.RULE",
+                  "rule_relevance": 100,
+                  "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/spdx_license_id_apache-2.0_for_apache-2.0.RULE",
+                  "score": 100.0,
+                  "start_line": 1
+                }
+              ]
+            }
+          ],
+          "purl": "pkg:pypi/tensorstore"
+        }
+      ],
+      "path": "unassembled-manifests-tree/pyproject.toml",
+      "scan_errors": [],
+      "type": "file"
+    },
+    {
+      "detected_license_expression_spdx": "Apache-2.0",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "apache_2_0-b988d78a-d13b-f07f-3b74-c8cab83f686b",
+          "license_expression": "apache-2.0",
+          "license_expression_spdx": "Apache-2.0",
+          "matches": [
+            {
+              "end_line": 6,
+              "from_file": "unassembled-manifests-tree/setup.py",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "match_coverage": 100.0,
+              "matched_length": 3,
+              "matcher": "2-aho",
+              "rule_identifier": "apache-2.0_1168.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/apache-2.0_1168.RULE",
+              "score": 100.0,
+              "start_line": 6
+            }
+          ]
+        }
+      ],
+      "package_data": [
+        {
+          "datasource_id": "pypi_setup_py",
+          "declared_license_expression": "apache-2.0",
+          "declared_license_expression_spdx": "Apache-2.0",
+          "extracted_license_statement": "license: Apache 2\n",
+          "license_detections": [
+            {
+              "identifier": "apache_2_0-a05fc933-85a0-a97a-8bab-1699a4d3956e",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "matches": [
+                {
+                  "end_line": 1,
+                  "from_file": "unassembled-manifests-tree/setup.py",
+                  "license_expression": "apache-2.0",
+                  "license_expression_spdx": "Apache-2.0",
+                  "match_coverage": 100.0,
+                  "matched_length": 2,
+                  "matcher": "1-hash",
+                  "rule_identifier": "apache-2.0_217.RULE",
+                  "rule_relevance": 80,
+                  "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/apache-2.0_217.RULE",
+                  "score": 80.0,
+                  "start_line": 1
+                }
+              ]
+            }
+          ],
+          "purl": "pkg:pypi/stim@1.15.0"
+        }
+      ],
+      "path": "unassembled-manifests-tree/setup.py",
+      "scan_errors": [],
+      "type": "file"
+    }
+  ],
+  "headers": [
+    {
+      "errors": [],
+      "tool_name": "scancode-toolkit",
+      "tool_version": "33.0.0"
+    }
+  ],
+  "license_references": [
+    {
+      "category": "Permissive",
+      "is_unknown": false,
+      "key": "apache-2.0",
+      "spdx_license_key": "Apache-2.0"
+    },
+    {
+      "category": "Copyleft Limited",
+      "is_unknown": false,
+      "key": "eupl-1.2",
+      "spdx_license_key": "EUPL-1.2"
+    },
+    {
+      "category": "Permissive",
+      "is_unknown": false,
+      "key": "mit",
+      "spdx_license_key": "MIT"
+    }
+  ],
+  "license_rule_references": [
+    {
+      "identifier": "apache-2.0_1168.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": true,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "apache-2.0_217.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": true,
+      "is_license_tag": false,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "apache-2.0_65.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": true,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "eupl-1.2_22.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": true,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "eupl-1.2",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "mit_30.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": true,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "mit",
+      "referenced_filenames": []
+    }
+  ],
+  "packages": [
+    {
+      "datafile_paths": [
+        "unassembled-manifests-tree/setup.py"
+      ],
+      "declared_license_expression": "apache-2.0",
+      "purl": "pkg:pypi/stim@1.15.0"
+    }
+  ],
+  "summary": {
+    "declared_license_expression": "apache-2.0"
+  }
+}

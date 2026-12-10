@@ -40,12 +40,15 @@ dev = [
 strict = true
 python_version = "3.11"
 files = ["src", "tests"]
+# The fixture trees hold manifests, such as setup.py, that are data for ScanCode Toolkit, not code of the tool.
+exclude = ["^tests/fixtures/"]
 mypy_path = "src:stubs"
 
 [tool.pyright]
 typeCheckingMode = "strict"
 pythonVersion = "3.11"
 include = ["src", "tests"]
+exclude = ["tests/fixtures"]
 stubPath = "stubs"
 
 [tool.pytest.ini_options]

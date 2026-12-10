@@ -452,14 +452,16 @@ def scancode_rules(output: Mapping[str, Any]) -> dict[str, Rule]:
     }
 
 
-def _rule(match: Mapping[str, Any], rules: Rules, path: str) -> Rule:
+_UNDESCRIBED = Rule(())
+
+
+def _rule(match: Mapping[str, Any], rules: Rules) -> Rule:
+    """Return what ScanCode's rule references say of a match's rule, or a rule with no labels and no referenced file
+    names when they omit it."""
     identifier: str = match["rule_identifier"]
     # A synthetic rule's identifier ends in a hash of the matched text, which the rule references recompute without
     # that text, so such a rule is found by its identifier without the hash.
-    rule = rules.get(identifier, rules.get(_rule_key(identifier, True)))
-    if rule is None:
-        raise ScanError(f"ScanCode Toolkit matched {path} to rule {identifier!r}, which its rule references omit")
-    return rule
+    return rules.get(identifier, rules.get(_rule_key(identifier, True), _UNDESCRIBED))
 
 
 def _matches(matches: Sequence[Mapping[str, Any]], rules: Rules, path: str) -> tuple[evidence.Match, ...]:
@@ -468,7 +470,7 @@ def _matches(matches: Sequence[Mapping[str, Any]], rules: Rules, path: str) -> t
     return tuple(
         evidence.Match(
             match["rule_identifier"],
-            _rule(match, rules, path).labels,
+            _rule(match, rules).labels,
             _check_expression(match["license_expression_spdx"], path, SCANCODE),
             match["start_line"],
             match["end_line"],
@@ -770,7 +772,7 @@ def _with_names(
     def named(match: evidence.Match) -> evidence.Match:
         names = {
             target
-            for name in _rule({"rule_identifier": match.rule}, rules, path).referenced_filenames
+            for name in _rule({"rule_identifier": match.rule}, rules).referenced_filenames
             if (target := _referenced_path(name, directory, regular)) is not None and target != path
         }
         return dataclasses.replace(match, names=tuple(sorted(names)))
@@ -812,7 +814,7 @@ def named_files(
         if entry is None:
             continue
         for match in _recorded_matches(entry, declaration):
-            for name in _rule(match, rules, path).referenced_filenames:
+            for name in _rule(match, rules).referenced_filenames:
                 target = _referenced_path(name, posixpath.dirname(path), regular)
                 if target is not None and target != path:
                     named.setdefault(target, set()).add(path)
