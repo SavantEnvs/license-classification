@@ -459,7 +459,9 @@ the detection. Each match records the identifier of its `rule`, the rule's `labe
 the `start_line` and `end_line` it spans. The labels are ScanCode's own `is_license_*` flags of the rule, written
 without the prefix and in ScanCode's order: `text` for a full license text, `notice` for a license notice, `reference`
 for a mention of a license, `tag` for a structured tag such as `SPDX-License-Identifier`, `intro` for an introduction
-to a license statement, and `clue` for a mere clue. A reader can use them to tell a full license text from a passing
+to a license statement, and `clue` for a mere clue. When ScanCode's output does not describe a match's rule, as for
+the license field of a manifest that ScanCode assembles into no package, the match has no labels and no `names`, and a
+manifest's license counts all the same. A reader can use them to tell a full license text from a passing
 mention, and `determine` uses them to judge a README match by match, so the evidence records enough to recompute which
 matches count without ScanCode's output. A detection without matches, such as every detection of licensee, has no
 `matches` member.

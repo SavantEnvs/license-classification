@@ -254,8 +254,9 @@ evidence document `E` has:
   the rule's expression `m.expression`, the lines `m.start_line` and `m.end_line` that the match spans, and, in a
   declaring file, the sequence `m.names` of the other regular files of the tree that the match names, in code-point
   order and empty when it names none (section 10.3). A label is
-  one of `text`, `notice`, `reference`, `tag`, `intro`, and `clue`, ScanCode's `is_license_*` flags of the rule. A
-  detection without matches, such as every detection of licensee, has the empty sequence;
+  one of `text`, `notice`, `reference`, `tag`, `intro`, and `clue`, ScanCode's `is_license_*` flags of the rule, and
+  a match whose rule ScanCode does not describe has none (section 10.3). A detection without matches, such as every
+  detection of licensee, has the empty sequence;
 - a sequence of readings `E.readings = ⟨r₀, …, rₘ₋₁⟩`, in recorded order. The **position** `pos(r)` of a reading is
   its index in this sequence. Each reading has an `id`, a `date`, a set `files` of cited paths, and a set
   `supersedes` of reading ids. A role reading also has a path `path`, never `.`, and a `role`; a declared reading
@@ -1742,6 +1743,14 @@ files, so the notice "Licensed under either of Apache License, Version 2.0 (LICE
 (LICENSE-MIT)" in a README counts as `Apache-2.0 OR MIT`. When no regular file of the tree is at a referenced name, the
 match names nothing and counts as any other match does, so a license file that says only "see COPYING", in a tree
 without `COPYING`, keeps its unknown text and its open item.
+
+**Rules that ScanCode does not describe.** The scan reads a rule's labels and referenced file names from the rule
+references of ScanCode's output. ScanCode lists there the rules of every match it finds in the text of a file, but of
+the matches in a manifest's license field only those of the packages it assembles. It therefore omits the rule of a
+manifest that it assembles into no package, such as a `Cargo.toml` whose version comes from its workspace, or a
+`setup.py` beside a `package.json` from which ScanCode assembles the directory's package. A match whose rule the
+references omit has no labels and names no file. A manifest's license counts whatever its labels (section 6.3), so it
+counts all the same. In a README, such a match would not be kept, and in a license file it would not be a pointer.
 
 **Symbolic links.** The lists select only regular files. A symbolic link is never a declaring file, and it does not
 make the file it leads to one, so a root `README.md` that links to `doc/README.md` declares nothing.
