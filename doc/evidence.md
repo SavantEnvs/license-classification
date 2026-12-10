@@ -218,7 +218,10 @@ detection drops out and the notice stays. A README match labeled only as a refer
 as "licensed under the wxWindows Licence", and every detection of licensee, which has no matches, is recorded as a fact
 and does not count. A project that declares only by such a mention declares no
 license. Of a manifest, it records only the license field, as ScanCode's package handler reads it, and not what
-ScanCode's handlers fill in from other files beside the manifest. ScanCode's own conclusion, the
+ScanCode's handlers fill in from other files beside the manifest. Of every declaring file, the scan records only the
+matches that ScanCode found in the file itself: when ScanCode resolves a reference, it copies the named file's matches
+into the detection of the file that names it, marked with `from_file`, and the scan records none of these copies. The
+named file, which the reference makes a declaring file, has its own findings. ScanCode's own conclusion, the
 `declared_license_expression` of its summary, is recorded as the `declared_expression` of ScanCode's entry in `tools`,
 and it decides nothing: ScanCode lets a manifest's license override the license files and joins a choice between two
 licenses with `AND`.
