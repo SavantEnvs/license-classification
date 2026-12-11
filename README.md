@@ -284,11 +284,12 @@ conservative reading, so the project concludes `GPL-3.0-only AND MIT`, strong co
 `license-classification review EVIDENCE --add-reading=choice.json` appends the reading. Its expression names every
 license admitted in the two license files, so it replaces their licenses, and the project concludes
 `GPL-3.0-only OR MIT`, which is permissive, since the recipient may pick MIT. It changes nothing in `README.md`, whose
-only detection was excluded, so the README has nothing to restate; citing it records where the reader found the
-choice. A declared reading cannot leave out a license that a scanner admitted or contested in a file it restates, nor
-set a contested statement aside without saying what it means. Nor can it invent a license name: it writes SPDX
-identifiers, `LicenseRef-` names that the scanners reported or that the ruleset's sources list, and, for terms that no
-one has named, `LicenseRef-sha256-` with the digest of the file's text, which the evidence records.
+only detection was excluded, so the README has nothing to restate; citing it records where the reader found the choice.
+A declared reading cannot leave out a license that a scanner admitted or contested in a file it restates, nor set a
+contested statement aside without saying what it means. Nor can it invent a license name: it writes names that the
+scanners reported, SPDX identifiers when the ruleset has an SPDX license list among its sources, `LicenseRef-` names
+that the ruleset's sources list, and, for terms that no one has named, `LicenseRef-sha256-` with the digest of the
+file's text, which the evidence records.
 `review EVIDENCE` lists what is still open and who can settle it. [doc/review.md](doc/review.md) walks through a
 fixture project from its first scan to a determined license, under two rulesets.
 

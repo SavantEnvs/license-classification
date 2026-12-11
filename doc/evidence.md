@@ -518,20 +518,22 @@ How readings take effect:
   contested statement means, but cannot remove a license they found. When the candidate omits a license, it does not
   apply, no older reading is tried in its place, and `review` lists it with the licenses it omits. A file with nothing
   to restate, such as a README whose only detection was excluded, has no candidate, so a declared reading that cites it
-  changes nothing there. A reading that cites several declaring files can state a choice that
-  the files make together: cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the
-  `AND` that the two files would otherwise give.
+  changes nothing there. A reading that cites several declaring files can state a choice that the files make together:
+  cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the `AND` that the two files
+  would otherwise give.
 - A declared reading may name a text as `LicenseRef-sha256-` followed by its digest, such as the `text_sha256` of a
   license file in which no provider found anything because its terms were written for the project alone. The text is
   then a subject of the determination, which a default of the ruleset answers.
 - A note reading has no effect on a determination.
 
-A declared reading names only licenses that someone has already named, so a reader cannot invent one. Each identifier
-of its expression is an SPDX identifier, a `LicenseRef-` name that occurs in the evidence's own detections or that one
-of the ruleset's sources lists, such as `LicenseRef-scancode-commercial-license`, or `LicenseRef-sha256-` followed by
-a text digest that the evidence records. Which names the sources list depends on the ruleset, so this is not a rule of
-the evidence: `review --add-reading` checks a new declared reading against the ruleset it reads, and `determine`
-refuses evidence whose active declared readings name anything else, with exit status 1.
+A declared reading names only licenses that someone has already named, so a reader cannot invent one. Each identifier of
+its expression is a name that occurs in the evidence's own detections, an SPDX identifier that a `spdx-license-list`
+source of the ruleset lists, a `LicenseRef-` name that one of the ruleset's sources lists, such as
+`LicenseRef-scancode-commercial-license`, or `LicenseRef-sha256-` followed by a text digest that the evidence records.
+So a ruleset without a `spdx-license-list` source lets a reading write only the SPDX identifiers that the detections
+name. Which names the sources list depends on the ruleset, so this is not a rule of the evidence: `review --add-reading`
+checks a new declared reading against the ruleset it reads, and `determine` refuses evidence whose active declared
+readings name anything else, with exit status 1.
 [specification.md](specification.md#64-licenses-after-declared-readings) gives the exact rule.
 
 `review --add-reading` refuses a reading that would make the evidence invalid, and three more. The evidence is invalid
