@@ -83,6 +83,12 @@ digest. The global option `--cache-dir`, or the environment variable `LICENSE_CL
 cache is; by default it is `license-classification/sources` in the user's cache directory, `~/.cache` on Linux.
 `fetch` writes only to the cache, and only the files that no location already holds.
 
+`determine` warns on standard error when the version of ScanCode Toolkit that wrote the evidence differs from the
+version of the ScanCode LicenseDB data that the ruleset pins. The determination still treats as unknown the identifiers
+that the evidence marks, while `validate` checks the ruleset's defaults against the identifiers that its own data marks,
+so after an upgrade of one and not the other the two can disagree; the warning changes neither the result nor the exit
+status.
+
 `review` lists the open items of the determination under the configured ruleset, so it needs the ruleset's source
 data, as `determine` does. `review --add-reading` reads the ruleset and its source data too, because it refuses a
 declared reading that names a license which is neither an SPDX identifier, a name in the evidence's own detections, a

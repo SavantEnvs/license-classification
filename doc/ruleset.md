@@ -329,7 +329,9 @@ other things requires a treatment for each of the nine roles, and then checks th
   with neither source cannot tell an exception from a license, so it does not reject such a default, and it classifies
   an exception detected on its own as a license;
 - no default names an unknown identifier of the ruleset, on its own or in `X WITH Y`, since a determination never asks
-  about such an identifier: it asks about the text behind it, by digest;
+  about such an identifier: it asks about the text behind it, by digest. The ruleset's unknown identifiers are those of
+  its own ScanCode LicenseDB data, while a determination uses those that the evidence marks, and `determine` warns when
+  the evidence's ScanCode version differs from the version of that data;
 - every `LicenseRef-` name that a default names, on its own or in `X WITH Y`, is a name that one of the ruleset's
   sources lists, such as `LicenseRef-scancode-warranty-disclaimer` in ScanCode LicenseDB, so that a misspelled name
   fails validation instead of a default that is never consulted;

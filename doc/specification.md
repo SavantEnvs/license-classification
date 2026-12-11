@@ -555,9 +555,12 @@ the category of every key that ScanCode 33.0.0 marks as unknown, and seven of th
 (Appendix). So `LicenseRef-scancode-unknown-license-reference` is an unknown identifier of the reference ruleset, and
 `LicenseRef-scancode-warranty-disclaimer`, whose per-license file does not mark it, is not.
 
-The unknown identifiers of a ruleset serve only the typing of its defaults (section 5.3). What a determination treats
-as unknown is what the evidence records, the identifiers that the providers marked (section 3.3), because those are the
-identifiers that the providers could not identify in the texts they read.
+The unknown identifiers of a ruleset serve only the typing of its defaults (section 5.3), which is a check of the
+ruleset's validity. What a
+determination treats as unknown is what the evidence records, the identifiers that the providers marked (section 3.3),
+because those are the identifiers that the providers could not identify in the texts they read. The two sets agree when
+the evidence was scanned with the version of ScanCode whose data the ruleset pins; section 6.3 says what `determine`
+does when the versions differ.
 
 ### 4.4 Vocabulary
 
@@ -798,6 +801,13 @@ digest of the whole file, and it renders as `GPL-2.0-only OR LicenseRef-sha256-`
 
 Identifiers are compared with `Unk` as exact strings. Only the identifiers that the evidence marks are unknown: a
 ruleset's unknown identifiers (section 4.3) type its defaults, and do not decide what is unknown here.
+
+After an upgrade of ScanCode in the scan and not in the ruleset, or the reverse, the two sets can differ, so that an
+identifier is a text in a determination and a license to `validate`. `determine` therefore writes a warning to standard
+error when the evidence has a provider `scancode-toolkit` whose `version` differs from the `version` of a
+`scancode-licensedb` source of the ruleset, such as ScanCode 33.0.1 in the evidence and 33.0.0 in the reference
+ruleset. The warning changes neither the determination nor the exit status, and it is not written when the evidence has
+no `scancode-toolkit` provider or the ruleset has no `scancode-licensedb` source.
 
 ### 6.4 Licenses after declared readings
 
