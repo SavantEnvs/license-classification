@@ -9,12 +9,12 @@ expression, such as `Apache-2.0 AND BSD-3-Clause`, and a class, such as `permiss
 `non-open-source`, with the authority and data version behind every answer, or the policy answer of whoever wrote the
 ruleset where no authority has one. It is not legal advice.
 
-One idea organizes the tool. The **evidence** holds what the scanners found in those files, as they reported it, plus
-**readings**: statements recorded by people who read its files, about what the scanners could not settle. Each scanner's
-**rules of evidence** mark every detection as admitted, excluded, or contested, the way a court decides what evidence it
-hears, and nothing else in the evidence is an interpretation. A **ruleset** holds the policy. A **determination** is
-the ruleset applied to the evidence, and the same pair always gives the same determination. A tree is scanned once and
-can be classified under any number of rulesets.
+One idea organizes the tool. The **evidence** holds what the scanners, which the evidence calls its **providers**, found
+in those files, as they reported it, plus **readings**: statements recorded by people who read its files, about what the
+scanners could not settle. Each scanner's **rules of evidence** mark every detection as admitted, excluded, or
+contested, the way a court decides what evidence it hears, and nothing else in the evidence is an interpretation. A
+**ruleset** holds the policy. A **determination** is the ruleset applied to the evidence, and the same pair always gives
+the same determination. A tree is scanned once and can be classified under any number of rulesets.
 
 A `determined` result means that the ruleset settled every question, not that the license is right: a scanner can
 take a mention of a license for the license ([Limitations](#limitations)), so check the files that each license lists

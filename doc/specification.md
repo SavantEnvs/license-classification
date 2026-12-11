@@ -261,7 +261,7 @@ fields. Abstractly, an evidence document `E` has:
   with which core config, so that evidence written before a change to either can be found and scanned again;
 - a nonempty set of providers `E.providers`, the evidence providers that ran. Each provider `p` has a name, which is
   `scancode-toolkit` or `licensee`, a version, the config record of its configuration file (section 11.4), which holds
-  its rules of evidence, and the set `U(p)` of the identifiers that the provider marked as unknown in its answers. The
+  its rules of evidence, and the set `Unk(p)` of the identifiers that the provider marked as unknown in its answers. The
   entry of ScanCode Toolkit may also hold ScanCode's own summary of the license the project declares,
   `declared_expression`, which no part of section 6 reads. A provider that is not in `E.providers` did not run, so the
   absence of its findings says nothing about the files;
@@ -280,7 +280,7 @@ fields. Abstractly, an evidence document `E` has:
 
 The roles are `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`.
 
-The **unknown identifiers** of the evidence are `Unk = ⋃ { U(p) | p ∈ E.providers }`, and a license is **unknown**
+The **unknown identifiers** of the evidence are `Unk = ⋃ { Unk(p) | p ∈ E.providers }`, and a license is **unknown**
 when it is unknown in `Unk` (section 3.2). The **own matches** of a detection `x` in a finding of the path `f.path`
 are the matches that cover that file's own text:
 
@@ -850,9 +850,9 @@ its open items. A declared reading has no effect on a file that has no candidate
 
 ### 6.5 Counted files and the open items about files
 
-Only the declaring files whose roles the ruleset counts contribute licenses. A file is **counted** when the treatment
-of its effective role is `count`; `Cnt` is the set of counted files. `U` is the set of declaring files whose effective role has the treatment
-`undetermined`:
+Only the declaring files whose roles the ruleset counts contribute licenses. A file is **counted** when the treatment of
+its effective role is `count`; `Cnt` is the set of counted files. `U` is the set of declaring files whose effective role
+has the treatment `undetermined`:
 
 ```
 Cnt  =  { f ∈ E.files | R.treat(role(f)) = count }
@@ -2064,18 +2064,18 @@ the license field alone; the alternative records both, and S2 then admits a comm
 
 **References.** A declaring file may refer to another file, as in "see the file COPYING". The scan follows every such
 reference that ScanCode recognizes, from every detection of a declaring file, the detections of a manifest's license
-field included, and whatever verdict the rules of evidence give the detection. A declaring file `g` **refers to** a
-file when a match that ScanCode found in `g` itself comes from a rule whose referenced file names include a name `n`,
-and the file is the one that ScanCode's own lookup, `find_referenced_resource` in ScanCode's `licensedcode.detection`,
-finds for `n` from `g`: the file at the path `n` relative to the directory that holds `g`, or, when there is none, the
-file at the path `n` relative to the root, with case compared. The name is taken as written, with its `.` and `..`
-components resolved, so `../LICENSE` in `doc/COPYING` names the root `LICENSE`, and a name that ends with `/` names no
-file. A file found this way is a declaring file when it is a regular file of the tree, is not `g` itself, and is not
-excluded by `declaring_files` as described above; a file that no other row makes a declaring file then records, in code-
-point order, every declaring file that refers to it. The files found in this way are scanned in turn and may refer to
-others, so the scan repeats until no new file is found. A reference matters whether or not its own detection is
-admitted: the README sentence "See LICENSE and COPYING for details" is excluded as a mere mention, and it still makes
-`COPYING` a declaring file if no other row does.
+field included, and whatever verdict the rules of evidence give the detection. A declaring file `g` **refers to** a file
+when a match that ScanCode found in `g` itself comes from a rule whose referenced file names include a name `n`, and the
+file is the one that ScanCode's own lookup, `find_referenced_resource` in ScanCode's `licensedcode.detection`, finds for
+`n` from `g`: the file at the path `n` relative to the directory that holds `g`, or, when there is none, the file at the
+path `n` relative to the root, with case compared. The name is taken as written, with its `.` and `..` components
+resolved, so `../LICENSE` in `doc/COPYING` names the root `LICENSE`, and a name that ends with `/` names no file. A file
+found this way is a declaring file when it is a regular file of the tree, is not `g` itself, and is not excluded by
+`declaring_files` as described above; a file that no other row makes a declaring file then records, in code-point order,
+every declaring file that refers to it. The files found in this way are scanned in turn and may refer to others, so the
+scan repeats until no new file is found. A reference matters whether or not its own detection is admitted: the README
+sentence "See LICENSE and COPYING for details" is excluded as a mere mention, and it still makes `COPYING` a declaring
+file if no other row does.
 
 When ScanCode resolves a reference, it copies the matches of the file it found into the detection of the file that
 refers to it, marks each copy with that file's path in its `from_file`, and writes the expression of the detection
@@ -2148,7 +2148,8 @@ are numbered from 1 and end at each line feed, which belongs to the line it ends
 at the end of the text. This is how ScanCode numbers the lines of a text file. The digest of a piece of text is the
 `sha256` of its UTF-8 encoding, in lowercase hexadecimal:
 
-- `f.text`, the text digest of a declaring file, is the digest of its whole text.
+- `f.text`, the text digest of a declaring file, recorded as the file's `text_sha256`, is the digest of its whole
+  text.
 - `h(m)`, the text digest of a match, is the digest of the whole text of `src(m)` when `src(m)` is a license file or
   `lines(m)` is `⊥`, the digest of the text of the license field as ScanCode extracted it when the match is in the
   license field of a manifest, and otherwise the digest of the lines `m.start_line` to `m.end_line` of the text of
