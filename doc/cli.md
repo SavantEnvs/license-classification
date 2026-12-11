@@ -10,7 +10,7 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 | `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree's declaring files, by default to `license-evidence.json`. |
 | `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
 | `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader, such as contested detections and license files in which nothing was found, and which open items of the determination under the ruleset a reading can settle. |
-| `review EVIDENCE --add-reading=FILE [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given. |
+| `review EVIDENCE --add-reading=FILE [--ruleset=FILE] [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given. |
 | `validate [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
 | `fetch [--ruleset=FILE]` | Downloads the data of the ruleset's sources that no local copy holds, checking each file against its pinned SHA-256 digest. |
 | `config [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Prints where each config file and the source data are found. |
@@ -84,7 +84,10 @@ cache is; by default it is `license-classification/sources` in the user's cache 
 `fetch` writes only to the cache, and only the files that no location already holds.
 
 `review` lists the open items of the determination under the configured ruleset, so it needs the ruleset's source
-data, as `determine` does. `review --add-reading` reads no config.
+data, as `determine` does. `review --add-reading` reads the ruleset and its source data too, because it refuses a
+declared reading that names a license which is neither an SPDX identifier, a name in the evidence's own detections, a
+name of one of the ruleset's sources, nor a text named by a digest that the evidence records; `determine` refuses
+evidence with such a reading in the same way. It reads no other config.
 
 Every command writes its documents in canonical form: UTF-8 JSON with sorted keys, two-space indentation, no
 floating-point numbers, and a trailing newline. The same inputs therefore always give the same bytes, and the SHA-256
@@ -97,7 +100,7 @@ All commands share these exit statuses:
 | Status | Meaning |
 | --- | --- |
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
-| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
+| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, evidence with an active declared reading that names a license the ruleset does not let a reading name, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
 | 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that is not a declaring file, a provider gave an answer in a form that the scan does not read, no local copy of a source's data file matches its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
 | 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
 

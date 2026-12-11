@@ -125,9 +125,6 @@ lists, and states in words what the file holds, in `harbor.json`:
 }
 ```
 
-TODO(decision): naming a text by its digest in a declared reading is a proposal of
-[specification.md](specification.md#64-licenses-after-declared-readings), and this walk-through depends on it.
-
 ```console
 $ license-classification review tiny.evidence.json --add-reading=harbor.json
 tiny.evidence.json: added reading r1

@@ -520,13 +520,18 @@ How readings take effect:
   changes nothing there. A reading that cites several declaring files can state a choice that
   the files make together: cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the
   `AND` that the two files would otherwise give.
-- A declared reading may name an unknown text as `LicenseRef-sha256-` followed by its digest, such as the
-  `text_sha256` of a license file in which no provider found anything because its terms were written for the project
-  alone. The text is then a subject of the determination, which a default of the ruleset answers.
-  TODO(decision): this follows the proposal of
-  [specification.md](specification.md#64-licenses-after-declared-readings) for a license file whose terms have no
-  published name.
+- A declared reading may name a text as `LicenseRef-sha256-` followed by its digest, such as the `text_sha256` of a
+  license file in which no provider found anything because its terms were written for the project alone. The text is
+  then a subject of the determination, which a default of the ruleset answers.
 - A note reading has no effect on a determination.
+
+A declared reading names only licenses that someone has already named, so a reader cannot invent one. Each identifier
+of its expression is an SPDX identifier, a `LicenseRef-` name that occurs in the evidence's own detections or that one
+of the ruleset's sources lists, such as `LicenseRef-scancode-commercial-license`, or `LicenseRef-sha256-` followed by
+a text digest that the evidence records. Which names the sources list depends on the ruleset, so this is not a rule of
+the evidence: `review --add-reading` checks a new declared reading against the ruleset it reads, and `determine`
+refuses evidence whose active declared readings name anything else, with exit status 1.
+[specification.md](specification.md#64-licenses-after-declared-readings) gives the exact rule.
 
 `review --add-reading` refuses a reading that would make the evidence invalid, and three more. The evidence is invalid
 when a reading fails the schema, reuses an id, supersedes an id that no earlier reading with a date no later than its

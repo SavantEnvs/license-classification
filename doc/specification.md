@@ -63,7 +63,8 @@ when, and only when, they appear in all capitals. Text marked as a note, an exam
 An implementation conforms to this specification when all of the following hold:
 
 1. It accepts exactly the evidence documents that section 3.3 calls valid and exactly the rulesets that section 5 calls
-   valid, and it computes no determination for an input that is not valid.
+   valid, and it computes no determination for an input that is not valid, nor for evidence whose active declared
+   readings name a license that section 6.4 does not let them name under the ruleset.
 2. It computes no determination when the data of a ruleset's source is missing, does not match its pinned digest, or
    gives a value outside the source's vocabulary (section 4).
 3. For every valid `E` and `R` whose source data is available, the bytes it writes are `canon(Det(E, R))`, as defined in
@@ -77,14 +78,15 @@ An implementation conforms to this specification when all of the following hold:
 
 The reference implementation reports an invalid input with exit status 1 and unavailable source data with exit
 status 2, and it exits with status 0 after writing a determination, whether that determination is `determined` or
-`undetermined`. An implementation SHOULD do the same. Because three checks of a ruleset need its source data (section
-5), the checks run in a fixed order, and the first that fails gives the status:
+`undetermined`. An implementation SHOULD do the same. Because some checks need the ruleset's source data (sections 5
+and 6.4), the checks run in a fixed order, and the first that fails gives the status:
 
 1. the validity of the evidence (section 3.3) and every check of the ruleset that needs only the ruleset, which fail
    with status 1;
 2. the availability of the source data (section 4), which fails with status 2;
-3. the three checks that need the source data, the typing of a default on an exception identifier and on an unknown
-   identifier (section 5.3) and the coverage rule (section 5.5), which fail with status 1.
+3. the checks that need the source data, which fail with status 1: the typing of a default on an exception identifier
+   and on an unknown identifier and the names of a default (section 5.3), the coverage rule (section 5.5), and the
+   names of the active declared readings (section 6.4).
 
 So a ruleset with an ill-typed default on an exception identifier exits with status 2 when its source data is missing,
 and with status 1 when the data is available.
@@ -373,7 +375,9 @@ Nothing else about readings is a condition of validity. Evidence is valid when a
 has, when a reading's path or scope covers no file, or when two readings supersede the same reading. `review
 --add-reading` refuses to record such a reading ([evidence.md](evidence.md)), but that refusal is a check of the
 command, and section 6 gives such readings a meaning: a cited path without a file and a location that covers no file
-affect nothing, and a reading superseded twice is inactive.
+affect nothing, and a reading superseded twice is inactive. Which license names a declared reading may write depends on
+the ruleset, so it is not a condition of validity either; it is a check of `determine` and of `review --add-reading`
+(section 6.4).
 
 ### 3.4 Ruleset
 
@@ -573,8 +577,7 @@ A source with `Lₛ(ℓ) = ⊥` has no entry for `ℓ`.
 ## 5. Validity of a ruleset
 
 This section lists the checks a ruleset must pass to be valid, and an implementation MUST compute no determination
-under an invalid ruleset. Section 1.3 says which two checks need the source data and the order in which the checks
-run.
+under an invalid ruleset. Section 1.3 says which checks need the source data and the order in which the checks run.
 
 ### 5.1 Form
 
@@ -838,14 +841,33 @@ license need not be named, since a reader who identifies the text names the lice
 reading then replaces the text.
 
 The tree of a reading's expression, `rtree(e)`, is `parse(e)` with every leaf `lic(LicenseRef-sha256-t)` replaced by
-`txt(t)` and the result put in normal form, as `tree` does. A reading may thus name an unknown text by its digest, which
-is how a reader states the terms of a file that no provider identified, such as a license written for the project
-alone: the reading's expression `LicenseRef-sha256-t`, with `t` the text digest `f.text` of the file, makes that text a
-subject, which a default on `{"text_sha256": t}` then answers.
-TODO(decision): the design leaves no way to settle a silent license file whose terms have no published name; this
-paragraph lets a declared reading name a text by its digest, and section 3.3 records the whole-text digest `f.text` of
-every declaring file for it. The alternatives are to let a reading name any `LicenseRef-` identifier, which the
-ruleset's owner then answers with a default, or to leave such a file undetermined.
+`txt(t)` and the result put in normal form, as `tree` does. A reading may thus name a text by its digest, which is how a
+reader states the terms of a file that no provider identified, such as a license written for the project alone. The
+evidence records the digest `f.text` of the whole text of every declaring file (section 10.4), and the reading's
+expression `LicenseRef-sha256-t`, with `t` that digest, makes the file's text a subject, which a default on
+`{"text_sha256": t}` then answers.
+
+**The names a reading may write.** A reader states what a file declares and does not invent a name for it. An
+identifier `n` is **nameable** under `E` and `R` when one of these holds:
+
+1. `n` is `LicenseRef-sha256-` followed by a text digest that the evidence records: the `text_sha256` of a file, of a
+   detection, or of a match;
+2. `n` is an identifier of the expression of a detection or of a match of `E`, compared as an exact string, such as
+   `LicenseRef-scancode-proprietary-license` where ScanCode reported it;
+3. `n` does not begin with `LicenseRef-`, and it is an SPDX identifier: a `spdx-license-list` source of `R` lists it
+   as the `licenseId` of a license or the `licenseExceptionId` of an exception, compared by key (section 4.2);
+4. `n` begins with `LicenseRef-` and not with `LicenseRef-sha256-`, and it is a name of one of the ruleset's pinned
+   sources: some source of `R` has an entry for it, compared by key, as the `scancode` source of the reference ruleset
+   has for `LicenseRef-scancode-commercial-license`.
+
+Every identifier of the expression of every active declared reading MUST be nameable, and `determine` computes no
+determination for evidence with an active declared reading that names an identifier that is not, and exits with
+status 1. `review --add-reading` makes the same check of a new declared reading under the ruleset it resolves (section
+11.2) and refuses the reading when it fails. This is a check of the two commands and not a condition of validity of the
+evidence, because it depends on the ruleset: the evidence is valid or not whatever ruleset determines it (section 8.3),
+while the names that the sources list differ from one ruleset to another. The check needs the source data, so it runs
+in the third step of section 1.3. A superseded reading is not checked, so a reader corrects a name by recording a
+reading that supersedes the one that wrote it.
 
 When the candidate applies, it replaces the licenses of the file:
 
@@ -1382,7 +1404,8 @@ no determination of evidence already written, since section 6 reads the verdicts
 
 The evidence holds nothing derived from a ruleset: its schema has no member that names a ruleset, a source, a
 question, or a class. So `E` can be determined under any number of rulesets `R₁, R₂, …` without scanning again, and
-the determinations `Det(E, Rᵢ)` share their `evidence` member. Two rulesets can hear different providers in the same
+the determinations `Det(E, Rᵢ)` share their `evidence` member. The one dependence runs the other way: a ruleset under
+which an active declared reading of `E` names an identifier that is not nameable determines nothing (section 6.4). Two rulesets can hear different providers in the same
 evidence, as one that hears ScanCode alone and one that hears licensee alone. The core config and the rules of
 evidence, in contrast, are applied by the scan, so taking other files as declaring files, or judging detections by
 other rules, takes a new scan with another configuration. Example 9.2 determines one evidence document under two
@@ -2435,7 +2458,8 @@ A command resolves only the files it reads (section 11.1). `validate` reads the 
 is given none, all four files as resolved here. `scan` resolves and validates `core.json`, `scancode.json`, and
 `licensee.json` before it runs any provider, including `licensee.json` when licensee is not on the `PATH`. `review`
 resolves the ruleset whenever it lists items, so it always lists the open items of the determination under the resolved
-ruleset; `review --add-reading` reads no configuration file.
+ruleset; `review --add-reading` resolves the ruleset and reads its source data to check the names of a declared reading
+(section 6.4), and it reads no other configuration file.
 
 ### 11.3 Where the source data is found
 
