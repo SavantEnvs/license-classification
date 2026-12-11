@@ -339,7 +339,7 @@ A **detection** is what a provider reports as one license statement. Each has:
 | --- | --- |
 | `expression` | The provider's own SPDX expression for the statement, as given: ScanCode's `license_expression_spdx`, or licensee's identifier. Names are kept verbatim, such as licensee's deprecated `GPL-3.0` or `LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06`. |
 | `matches` | The spans of text that make up the statement, at least one. |
-| `text_sha256` | The digest of the statement's text: of the whole file for a license file, and otherwise of the lines from the first to the last of the matches that lie in the file itself. |
+| `text_sha256` | The digest of the statement's text: of the whole file for a license file, and otherwise of the lines from the first to the last of the matches that lie in the file itself. When none of those matches has lines, as in a manifest's license field, it is the `text_sha256` of the first of them, and when the detection has no match in the file itself, it is the digest that combines its matches' digests, which is their common digest when they all have the same one ([specification.md](specification.md#104-what-the-scan-records)). |
 | `verdict` | `admitted`, `excluded`, or `contested`, as the provider's [rules of evidence](#rules-of-evidence) judge the detection. |
 | `rule_of_evidence` | The `id` of the rule that gave the verdict, such as `S2`. It is absent when no rule applied, and the verdict is then `contested`. |
 
