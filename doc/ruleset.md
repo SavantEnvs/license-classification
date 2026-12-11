@@ -1,7 +1,8 @@
 # The ruleset
 
 A ruleset is everything that turns license evidence into a determination, kept in one JSON file and versioned as a
-whole. It names the published sources it consults and pins each to a version and to the checksums of its data. It
+whole. It names the evidence providers whose findings it hears, and in which order. It names the published sources it
+consults and pins each to a version and to the checksums of its data. It
 defines the questions asked of each license and the order in which the sources answer them. It states how the answers
 give a license its class and how the classes of several licenses combine. And it records the defaults: the answers
 its owner gives where no source answers. Its schema is `src/license_classification/schemas/ruleset.schema.json`.
@@ -21,6 +22,7 @@ precisely how a ruleset is validated and applied.
 | `schema_version` | The version of the ruleset format, currently 1. |
 | `name` | A lowercase name, such as `reference`. |
 | `version` | The ruleset's own version, chosen by its owner. |
+| `providers` | The evidence providers it hears, in order, and how their findings combine. |
 | `sources` | The external sources, by name. |
 | `authorities` | The questions asked of each license, by name. |
 | `combination` | How answers give classes, and how classes combine. |
@@ -29,6 +31,38 @@ precisely how a ruleset is validated and applied.
 A determination records the ruleset's name, its version, and the SHA-256 digest of its canonical form, so any change
 to a ruleset, even one that leaves its version alone, shows in the determinations it produces, and so does a ruleset
 picked up from a default location.
+
+## Providers
+
+The evidence holds the findings of every provider that ran, ScanCode Toolkit and licensee, each detection with the
+verdict of the provider's rules of evidence ([evidence.md](evidence.md#rules-of-evidence)). The ruleset says whose
+admitted detections give a file its licenses, just as an authority says which sources answer a question:
+
+| Field | Meaning |
+| --- | --- |
+| `order` | The providers heard, by the names that the evidence uses, `scancode-toolkit` and `licensee`, in order, at least one and none twice. |
+| `combining` | `all`, under which the admitted detections of every provider heard count, or `first-applicable`, under which the first provider in the order that admits or contests something in a file decides that file. |
+
+A provider that is not in the order is a witness that the ruleset does not hear: its findings stay in the evidence and
+`review` shows them, but they change no determination. Under `first-applicable`, a provider that could not read a file,
+did not examine it, or found nothing it admitted or contested in it is passed over, and the next provider is asked.
+These are the choices a ruleset can make:
+
+| `order` | `combining` | Effect |
+| --- | --- | --- |
+| `["scancode-toolkit"]` | either | ScanCode alone |
+| `["licensee"]` | either | licensee alone, as GitHub reads a repository's license |
+| `["scancode-toolkit", "licensee"]` | `all` | the licenses that either provider admits |
+| `["scancode-toolkit", "licensee"]` | `first-applicable` | ScanCode, with licensee for the files in which ScanCode admits and contests nothing |
+| `["licensee", "scancode-toolkit"]` | `first-applicable` | licensee, with ScanCode as the fallback |
+
+The reference ruleset uses `["scancode-toolkit", "licensee"]` with `first-applicable`. ScanCode reports every license
+statement of a file and its rules of evidence judge each of them, so it decides; licensee reports at most one license
+per file, and it decides a file only when ScanCode could not read it or found nothing there that it admitted or
+contested, as for a license text that ScanCode does not know and licensee's Dice matcher recognizes. Under `all`,
+licensee's mistakes would add licenses, such as the deprecated `GPL-3.0` that it reports for some GPL texts, which is
+classified as strong copyleft whatever the project declares. Where the two disagree about a file, `review` lists the
+disagreement, and it raises no open item.
 
 ## Sources
 
@@ -46,13 +80,13 @@ A source is external data published by someone else, pinned so that it can never
 
 The supported formats are `spdx-license-list` (`licenses.json` and `exceptions.json` of
 [spdx/license-list-data](https://github.com/spdx/license-list-data)), `fsf-api` (`licenses-full.json` of
-[spdx/fsf-api](https://github.com/spdx/fsf-api)), `fedora-license-data` (the release tarball of
-[Fedora License Data](https://forge.fedoraproject.org/legal/fedora-license-data)), `blue-oak-copyleft` and
-`blue-oak-list` (the Blue Oak Council's `copyleft.json` and `list.json`), `osadl-copyleft` (OSADL's `copyleft.json`),
-and `scancode-licensedb` (`index.json` of [ScanCode LicenseDB](https://github.com/aboutcode-org/scancode-licensedb)).
-Each format reads its files into one value per license. For example, the SPDX License List gives `osi-approved` or
-`listed` for a license and `exception` for an exception, and Fedora gives a license's statuses, such as `allowed` or
-`allowed-content, allowed-documentation`.
+[spdx/fsf-api](https://github.com/spdx/fsf-api)), `fedora-license-data` (the release tarball of [Fedora License
+Data](https://forge.fedoraproject.org/legal/fedora-license-data)), `blue-oak-copyleft` and `blue-oak-list` (the Blue Oak
+Council's `copyleft.json` and `list.json`), `osadl-copyleft` (OSADL's `copyleft.json`), and `scancode-licensedb`
+(`index.json` of [ScanCode LicenseDB](https://github.com/aboutcode-org/scancode-licensedb), and optionally some of its
+per-license files `<key>.json`). Each format reads its files into one value per license. For example, the SPDX License
+List gives `osi-approved` or `listed` for a license and `exception` for an exception, and Fedora gives a license's
+statuses, such as `allowed` or `allowed-content, allowed-documentation`.
 
 When a publisher serves its data at a URL whose content changes, the reference ruleset pins an Internet Archive
 capture instead and records the publisher's URL as `homepage`:
@@ -73,6 +107,14 @@ capture instead and records the publisher's URL as `homepage`:
   "vocabulary": ["Yes", "Yes (restricted)", "No", "Questionable"]
 }
 ```
+
+A `scancode-licensedb` source can also pin per-license files of LicenseDB, which say whether ScanCode marks a license
+as unknown, a license statement whose license it could not identify. Those are the **unknown identifiers** of the
+ruleset, and no default may name one ([Defaults](#defaults)). The reference ruleset pins, besides `index.json`, the
+per-license files of the 20 keys of ScanCode's category `Unstated License`, the category of every key that ScanCode
+marks as unknown, so its unknown identifiers are `LicenseRef-scancode-free-unknown`,
+`LicenseRef-scancode-license-file-reference`, `LicenseRef-scancode-no-license`, `LicenseRef-scancode-see-license`,
+`LicenseRef-scancode-unknown`, `LicenseRef-scancode-unknown-license-reference`, and `LicenseRef-scancode-unknown-spdx`.
 
 `fetch` downloads every file that neither the cache nor a data directory holds, checks it against its digest, and
 stores it in the cache. The data directories are `license-classification/sources` under each directory of
@@ -142,7 +184,12 @@ rule is skipped, the class itself is an open item.
 
 Under the reference ruleset, a file tagged `SPDX-License-Identifier: MIT OR GPL-2.0-only` keeps its `OR` in the
 concluded expression, and its class is the least restrictive of the choices, here `permissive`, since the recipient
-may pick MIT. The licenses of different files are joined with `AND`, and their class is the most restrictive among
+may pick MIT. Under `least-restrictive`, a choice also moves forward when some of its options are still open: its class
+is picked from the options whose class is known, and it stays open only when every option is open. So `MIT OR
+LicenseRef-sha256-…`, a choice between MIT and a text that no source can classify, is `permissive` at once, and the
+text raises no open item. An open option could only make the choice less restrictive, so the class picked is never
+less restrictive than the truth. Under `most-restrictive`, and for `AND` under either algorithm, any open operand keeps
+the class open. The licenses of different files are joined with `AND`, and their class is the most restrictive among
 them, since all of them apply. A snapshot with that file and an Apache-2.0 file concludes
 `Apache-2.0 AND (GPL-2.0-only OR MIT)`, permissive. The determination also lists each license separately, with its
 own answers, class, and files.
@@ -207,8 +254,7 @@ These are the reference ruleset's treatments:
 
 The roles themselves come from the evidence ([evidence.md](evidence.md#roles)). The scan makes every declaring file
 `project`, so under the reference ruleset every declaration counts, and a role reading is what sets one aside, for
-example a README recorded as `docs` because it only mentions a license. The roles that a deep scan gives the other
-files of the tree take no part in a determination.
+example a root license file that covers only the project's fonts, recorded as `assets`.
 
 ## Defaults
 
@@ -225,7 +271,11 @@ A default is the owner's answer to one question for one subject:
 
 A default on a license or on a text answers a question that no authority answers for it. A text is an unknown text
 of the evidence, identified by its digest, which no published source can ever list, so only a default or a declared
-reading can settle it.
+reading can settle it. A provider writes such a text with an unknown identifier, such as
+`LicenseRef-scancode-unknown-license-reference`, and a determination names it `LicenseRef-sha256-<digest>`, with the
+digest of the text the provider saw: the whole file for a license file, and the lines of the statement otherwise. The
+same identifier stands for different texts in different projects, so a default on the identifier would answer for all
+of them at once; it is rejected, and the owner writes the default on the digest instead.
 
 A ruleset holds policy, which applies to every project alike, so no default names a project or a path in one. The role
 of code in a particular project is a fact about that project, and it is specialized in the project's evidence: a role
@@ -254,6 +304,7 @@ answers only for `X`.
 resolve, the ruleset among them ([cli.md](cli.md#commands)). It checks the ruleset against its schema, which among
 other things requires a treatment for each of the nine roles, and then checks that:
 
+- every provider it hears is one that `scan` runs, `scancode-toolkit` or `licensee`;
 - every source that an authority names exists, every value a map lists is in that source's vocabulary, and every
   answer a map gives is one of the question's answers;
 - every question named by an `ask_when` condition or a class rule exists, the answers listed belong to that question,
@@ -269,12 +320,15 @@ other things requires a treatment for each of the nine roles, and then checks th
   `Classpath-exception-2.0` as a license and `LicenseRef-scancode-classpath-exception-2.0` as an exception. A ruleset
   with neither source cannot tell an exception from a license, so it does not reject such a default, and it classifies
   an exception detected on its own as a license;
+- no default names an unknown identifier of the ruleset, on its own or in `X WITH Y`, since a determination never asks
+  about such an identifier: it asks about the text behind it, by digest;
 - no default on a license covers what an authority answers for that same license, which needs the ruleset's source
   data, from the cache or from a data directory.
 
 `determine` performs the same checks before applying a ruleset, in this order: the checks that need only the ruleset,
 which fail with exit status 1; then the source data, which fails with exit status 2 when it is missing or does not
-match; and then the two checks that need the source data, on exceptions and coverage, which fail with exit status 1.
+match; and then the checks that need the source data, on exceptions, unknown identifiers, and coverage, which fail
+with exit status 1.
 When it opens the source data, it verifies every
 file against its digest, and it fails when a source gives a value that the source's declared vocabulary does not
 list, which would mean the data has changed shape since the ruleset was written.
@@ -296,7 +350,8 @@ answer that anyone can reproduce. It is not a recommendation, and it is not lega
 own license policy writes its own ruleset, or translates the policy into one, and keeps it wherever it keeps that
 policy.
 
-It asks up to three questions of each license. For each question, the sources answer in the order listed. The first
+It hears ScanCode Toolkit and then licensee, `first-applicable`, as [Providers](#providers) describes. It asks up to
+three questions of each license. For each question, the sources answer in the order listed. The first
 source that has an entry for the license, with a value the ruleset maps, decides, and the later sources are not
 consulted.
 
@@ -329,14 +384,15 @@ answers it, with its categories, such as `Non-Commercial` or `Source-available`.
 The answers then give each license one class. The classes rank from most to least restrictive: `non-open-source`,
 `maximal`, `network`, `strong`, `weak`, and `permissive`. A license that is not open source is `non-open-source`.
 Otherwise its copyleft answer names its class, and `none` and `public-domain` are both `permissive`. `A AND B` takes the
-more restrictive class of the two, and `A OR B` takes the less restrictive one, since the recipient may choose either.
+more restrictive class of the two, and `A OR B` takes the less restrictive one, since the recipient may choose either,
+even while some of the choices are open.
 It counts the roles `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and
 leaves the determination undetermined while any declaring file is `unclear`. A license with an exception is answered by
 the walks `["pair", "base"]`, as [Combination](#combination) describes. The reference ruleset has no defaults, so
 whatever the authorities leave open stays open.
 
-These are choices of the reference ruleset, not rules of the tool. Another ruleset can rank the classes differently,
-ask other questions, consult other sources in another order, or treat the roles differently.
+These are choices of the reference ruleset, not rules of the tool. Another ruleset can hear other providers, rank the
+classes differently, ask other questions, consult other sources in another order, or treat the roles differently.
 
 ## Writing a ruleset
 

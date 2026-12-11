@@ -1,9 +1,10 @@
 # The determination
 
 A determination is the result of applying one ruleset to one license evidence document. It concludes the license
-that the project declares, from the [declaring files](evidence.md#the-declared-view) of the evidence alone: the
-discovered files of a deep scan never change it. `determine` computes it; it
-is never edited, and it can always be computed again. The same evidence and the same ruleset always give a
+that the project declares from the [declaring files](evidence.md#the-declaring-files) of the evidence, and from them
+only the detections that the providers' [rules of evidence](evidence.md#rules-of-evidence) admitted, of the providers
+that the ruleset hears ([ruleset.md](ruleset.md#providers)). `determine` computes it; it is never edited, and it can
+always be computed again. The same evidence and the same ruleset always give a
 byte-identical determination, because both inputs are identified by digest and the output is written in canonical
 form. Its schema is `src/license_classification/schemas/determination.schema.json`. This document explains each
 field; [specification.md](specification.md) defines how each is computed and the canonical form of the bytes.
@@ -29,7 +30,7 @@ never invisible: the digest pins its content, whichever file it was read from.
 ```json
 "ruleset": {
   "name": "reference",
-  "sha256": "c737706995f5895469803a01baef504bb4221a5c97cc64b1a82be4adc0b573c6",
+  "sha256": "04ac7b419d85453d1f266a9b0c63d3c2609a32d5fa29722ff2a7921ce0d96aef",
   "version": "1.0.0"
 }
 ```
@@ -40,11 +41,13 @@ the ruleset. `license-classification config` shows which file a command would re
 
 ## Licenses
 
-`licenses` has one entry for each license, or license with an exception, and for each unknown text found in the
-counted declaring files. Each entry names its `subject`, which is `{"kind": "license", "license": ...}` or
-`{"kind": "text", "text_sha256": ...}`, lists the `paths` it was found in, gives its `class`, and gives the `answers`
-to the ruleset's questions. An exception found on its own, outside `X WITH Y`, is a clause without a license to modify,
-so it has no entry, and the concluded expression leaves it out.
+`licenses` has one entry for each license, or license with an exception, and for each unknown text found in the admitted
+detections of the counted declaring files. An unknown text is a statement that a provider saw but could not identify,
+such as "see the file COPYING" when there is no file `COPYING`; it is named by the digest of its text, and the concluded
+expression writes it as `LicenseRef-sha256-<digest>`. Each entry names its `subject`, which is `{"kind": "license",
+"license": ...}` or `{"kind": "text", "text_sha256": ...}`, lists the `paths` it was found in, gives its `class`, and
+gives the `answers` to the ruleset's questions. An exception found on its own, outside `X WITH Y`, is a clause without a
+license to modify, so it has no entry, and the concluded expression leaves it out.
 
 Each answer records:
 
@@ -159,7 +162,7 @@ A license that is not open source is asked what kind of license it is instead of
 of the role, `count`, `ignore`, or `undetermined`, and `settled_by` maps each declaring file that has the role to where
 the role came from: the scan, with its reason, or a role reading, by id. A file's role here is its final role, after
 readings. The scan makes every declaring file `project`, so a file under another role was moved there by a reading,
-such as a README that only mentions a license, recorded as `docs`:
+such as a README whose contested statement a reader found to declare nothing, recorded as `docs`:
 
 ```json
 "docs": {
@@ -174,9 +177,10 @@ such as a README that only mentions a license, recorded as `docs`:
 
 ## The concluded license
 
-When nothing is open, the status is `determined`. The concluded expression is then the `AND` of the expressions found
-in the counted declaring files, with each unknown text named `LicenseRef-sha256-<digest>`, and the concluded class
-combines the classes of its licenses by the ruleset's `and` and `or` rules. Under the reference ruleset, a fixture
+When nothing is open, the status is `determined`. The concluded expression is then the `AND` of the expressions
+admitted in the counted declaring files, with each unknown text named `LicenseRef-sha256-<digest>` and each license
+stated more than once written once, and the concluded class combines the classes of its licenses by the ruleset's
+`and` and `or` rules. Under the reference ruleset, a fixture
 with one declaring file under `MIT OR GPL-3.0-or-later` and one under `LGPL-2.1-or-later` concludes:
 
 ```json
@@ -184,7 +188,10 @@ with one declaring file under `MIT OR GPL-3.0-or-later` and one under `LGPL-2.1-
 ```
 
 The `OR` takes the less restrictive of permissive MIT and strong GPL-3.0-or-later, which is permissive, and the `AND`
-then takes the more restrictive of permissive and weak, which is weak.
+then takes the more restrictive of permissive and weak, which is weak. Under the reference ruleset's `or`,
+`least-restrictive`, a choice is decided as soon as one of its options is: `GPL-2.0-only OR LicenseRef-sha256-…`, a
+choice between the GPL and terms that no source can classify, is strong copyleft, and the text raises no open item,
+although the determination still lists it under `licenses`. A conjunction waits for all of its parts.
 
 Every declaration is joined with `AND`, the most conservative reading. A project that offers a choice between two
 licenses in two files, `LICENSE-GPL` and `LICENSE-MIT`, therefore concludes `GPL-3.0-only AND MIT`, which is strong
@@ -201,7 +208,7 @@ Each open item is a question that a reading or a default can answer:
 
 | Field | Meaning |
 | --- | --- |
-| `kind` | What is open: `license`, `text`, `role`, or `file`. |
+| `kind` | What is open: `license`, `text`, `detection`, `file`, or `role`. |
 | `subject` | The license, the text's digest, or the path. |
 | `topic` | The question left open: the name of an authority, `class`, `license`, or `role`. |
 | `paths` | The files that the item concerns. |
@@ -210,25 +217,32 @@ Each open item is a question that a reading or a default can answer:
 The items arise in these ways:
 
 - A license or text that no source and no default answers for a question that its class needs. The question comes
-  from the authority's `prompt`, for example "Is the license text with SHA-256 57ae6cd7... an open-source license?". A
+  from the authority's `prompt`, for example "Is the license text with SHA-256 49a0abdc... an open-source license?". A
   declared reading can settle a text; only a default can settle a license.
 - A license or text whose answers match no class rule, with the topic `class`.
+- A counted declaring file with a contested detection, with the kind `detection`: a statement that the rules of
+  evidence could neither admit nor exclude, such as a README notice of Apache-2.0 merged with the words "Non
+  Commercial". A declared reading of the file settles it when its expression names every license of the file's
+  admitted and contested detections, so a reader says what the contested statement means; a role reading that sets the
+  file aside settles it too.
+- A counted declaring file that no provider the ruleset hears could read, with the kind `file`, which the newest
+  declared reading that cites the file, with a scope that covers it, settles.
+- A counted license file in which no provider the ruleset hears admitted or contested anything, also with the kind
+  `file`, and settled the same way, by a declared reading of the file.
 - A declaring file whose role has the treatment `undetermined`, such as `unclear` under the reference ruleset, with
   the topic `role`, which a role reading settles. The scan makes every declaring file `project`, so under a ruleset
   that counts `project`, as the reference ruleset does, only a role reading raises such an item. A ruleset that gives
   `project` the treatment `undetermined` raises one for every declaring file.
-- A counted declaring file that a tool could not read, with the kind `file`. The newest declared reading that cites
-  the file, with a scope that covers it, settles the item when its expression names every license that a tool
-  detected there.
 - A project that declares no license, with the subject `NONE` and the topic `license`: the counted declaring files
   hold no license and no unknown text once the exceptions found on their own are left out. This happens when no
-  declaring file is counted, when no counted declaring file has a counted detection, as when a README only mentions a
-  license, or when every license detected in them is an exception on its own, such as `Classpath-exception-2.0`. A
-  license found elsewhere in the tree does not fill the gap. No default settles it. A reading can, when some declaring
-  file is unread or has a counted detection: a declared reading that cites a counted file and names every license
-  detected there and a license besides an exception, or a role reading that makes a declaring file with a license
-  count. When every declaring file is readable and has no counted detection, only a new scan settles it: a scan of a
+  declaring file is counted, when no counted declaring file has an admitted detection, as when a README only mentions a
+  license, or when every license admitted in them is an exception on its own, such as `Classpath-exception-2.0`. No
+  default settles it. A reading can, when some declaring file is unread, is a silent license file, or has an admitted
+  or contested detection: a declared reading that applies to a counted file and names a license besides an exception,
+  or a role reading that makes a declaring file with a license count. Otherwise only a new scan settles it: a scan of a
   snapshot that declares a license, or one under a core config that makes the file that declares it a declaring file.
+
+A text that is an open option of a decided choice raises no listed item, since the choice does not wait for it.
 
 `review` lists the open items of the determination under the configured ruleset in three groups: those a reading can
 settle, those only the ruleset's owner can settle, and the item of a project that declares no license.
