@@ -228,13 +228,13 @@ names its ruleset by name, version, and digest, and cites any default it used.
 
 ### Determinations and open items
 
-A determination is `determined` when nothing is left open. Otherwise it is `undetermined`, its `concluded` members
-are null, and it lists its **open items**, each a question with the paths it concerns. These are left open: in a
-declaring file, a question about a license that no source or default answers, a text that matches no published
-license, a contested statement, a counted file that no scanner the ruleset hears could read, or a license file in
-which those scanners found nothing; the role of a declaring file that a reading made `unclear`; and a project that declares no license. Licenses
-found elsewhere in the tree never fill that last gap. A nonzero exit
-status means that the command failed.
+A determination is `determined` when nothing is left open. Otherwise it is `undetermined`, its `concluded` members are
+null, and it lists its **open items**, each a question with the paths it concerns. These are left open: in a declaring
+file, a question about a license that no source or default answers, a text that matches no published license, a
+contested statement, a counted file that no scanner the ruleset hears could read, or a license file in which those
+scanners found nothing; the role of a declaring file that a reading made `unclear`; and a project that declares no
+license. Licenses found elsewhere in the tree never fill that last gap. A nonzero exit status means that the command
+failed.
 
 ### Readings and review
 

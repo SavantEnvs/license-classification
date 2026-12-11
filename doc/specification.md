@@ -429,20 +429,19 @@ takes part in the determination, through its treatment:
 The reference ruleset counts `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and
 `optional`, and gives `unclear` the treatment `undetermined`. Only declaring files take part in a determination, and
 each has the role `project` unless a role reading gives it another, so under the reference ruleset every declaration
-counts until a reader records another role. A role
-reading is the one way to set a whole declaring file aside: a license file that covers only the project's fonts, for
-example, is recorded as `assets` or `docs`, as its reader judges. A declared reading cannot do this by stating the
-file's license, because it applies only when it names every license of the file's admitted and contested detections
-(section 6.4).
+counts until a reader records another role. A role reading is the one way to set a whole declaring file aside: a license
+file that covers only the project's fonts, for example, is recorded as `assets` or `docs`, as its reader judges. A
+declared reading cannot do this by stating the file's license, because it applies only when it names every license of
+the file's admitted and contested detections (section 6.4).
 
-The `license` string has an exact form, which the ruleset schema checks: one name over `A–Z a–z 0–9 . + -`,
-optionally followed by ` WITH ` and a second such name, where `WITH` is in capitals with exactly one space on each
-side. Neither name may begin with `DocumentRef-`, `AdditionRef-`, or `LicenseRef-sha256-`, the last because a text is
-the subject `{"text_sha256": t}` and never a license. So `X with Y`, `X  WITH Y`, and `LicenseRef-sha256-…` fail the
-schema, while `LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06` passes it. The string is not split into tokens; it is the
-subject as written. Rule 5 of section 5.3 adds that neither name is a keyword, and rule 6 that a `LicenseRef-` name is
-one that a source of the ruleset lists, which the Liferay name above is not under the reference ruleset. Two subjects are equal when they have the
-same type and equal strings, compared exactly. Section 5.3 says which defaults are well typed.
+The `license` string has an exact form, which the ruleset schema checks: one name over `A–Z a–z 0–9 . + -`, optionally
+followed by ` WITH ` and a second such name, where `WITH` is in capitals with exactly one space on each side. Neither
+name may begin with `DocumentRef-`, `AdditionRef-`, or `LicenseRef-sha256-`, the last because a text is the subject
+`{"text_sha256": t}` and never a license. So `X with Y`, `X  WITH Y`, and `LicenseRef-sha256-…` fail the schema, while
+`LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06` passes it. The string is not split into tokens; it is the subject as
+written. Rule 5 of section 5.3 adds that neither name is a keyword, and rule 6 that a `LicenseRef-` name is one that a
+source of the ruleset lists, which the Liferay name above is not under the reference ruleset. Two subjects are equal
+when they have the same type and equal strings, compared exactly. Section 5.3 says which defaults are well typed.
 
 ## 4. Source data
 
@@ -691,9 +690,9 @@ changes no role and no licenses even when it is active, but it can deactivate th
 
 ### 6.2 Effective roles
 
-The effective role of a declaring file is `project`, replaced by the role of the most specific active role reading
-that covers it. The evidence records no role of its own for a file. The ruleset takes no part in it, so the roles of one project are specialized only by role
-readings in its evidence.
+The effective role of a declaring file is `project`, replaced by the role of the most specific active role reading that
+covers it. The evidence records no role of its own for a file. The ruleset takes no part in it, so the roles of one
+project are specialized only by role readings in its evidence.
 
 For a file `f`, the role reading that applies is, among the active role readings whose path covers the file, the one
 with the longest path, then the latest date, then the latest position:
