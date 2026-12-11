@@ -919,10 +919,7 @@ Four kinds of open item arise here. Their fields are listed in section 6.13.
 - For each counted file `f` that is silent and has `decl(f) = ⊥`, a **silent-file item** asks for its license.
 - For each counted file `f` with `C(f) ≠ ∅` and `decl(f) = ⊥`, a **detection item** asks what its contested
   detections declare. One item covers all the contested detections of the file, since one declared reading of the file
-  settles them all.
-  TODO(decision): the design describes one detection item per contested detection; this text raises one per file,
-  because the settlement, a declared reading of the file, is per file, and one item per file gives every item a
-  distinct key.
+  settles them all, and the item's key names the file, so no two detection items share a key.
 - For each file `f ∈ U`, a file whose role's treatment is `undetermined`, a **role item** asks for its role.
 
 These items have a fixed precedence. A file item and a silent-file item never arise for one file, since one needs the
@@ -2107,10 +2104,9 @@ states, as ScanCode's package handler for that manifest reads it, and licensee's
 field is empty, ScanCode's handlers may fill a license in from other files beside the manifest, with matches whose
 `from_file` is the other file; the scan records such a detection as ScanCode gives it, and the rule of evidence S1
 excludes it, since none of its matches covers the manifest's own text (section 10.5). A manifest's license is one
-declaration among the others, joined with them like any other (section 6.12), and it never overrides them.
-TODO(decision): the design does not say whether the scan also records ScanCode's detections in the rest of a
-manifest's text, such as a license comment at the top of `setup.py`. This text keeps the current rule, which records
-the license field alone; the alternative records both, and S2 then admits a comment's license too.
+declaration among the others, joined with them like any other (section 6.12), and it never overrides them. The scan
+records nothing else of a manifest: ScanCode's detections in the rest of its text, such as a license comment at the
+top of `setup.py`, are not recorded, since the license field is where a manifest declares.
 
 **References.** A declaring file may refer to another file, as in "see the file COPYING". The scan follows every such
 reference that ScanCode recognizes, from every detection of a declaring file, the detections of a manifest's license
@@ -2211,9 +2207,8 @@ at the end of the text. This is how ScanCode numbers the lines of a text file. T
 - `h(x)`, the text digest of a detection `x` of a file `f`, is `f.text` when `f` is a license file. Otherwise, when
   some own match of `x` has lines, it is the digest of the lines from the least `start_line` to the greatest `end_line`
   of those matches; when own matches exist but none has lines, it is `h(m)` of the first own match; and when `x` has no
-  own match, it is `dig(⟨h(m) | m ∈ M(x)⟩)` of section 6.3.
-  TODO(decision): the design leaves the text digest of a manifest's license field, and of a detection whose own matches
-  have no lines, unstated; this text keeps the current digest of the field and falls back as shown.
+  own match, it is `dig(⟨h(m) | m ∈ M(x)⟩)` of section 6.3. So a detection in a manifest's license field, whose own
+  matches have no lines, has the digest of the field.
 
 **ScanCode Toolkit.** The scan runs ScanCode with its license, classification, license-reference, summary, and
 package scans, with the minimum score and the per-file timeout of `scancode.json` (section 11.1), over the declaring
@@ -2305,10 +2300,8 @@ a member of `scancode.json`, is a nonempty list without repetition of ScanCode's
 names are `leaves(parse(e(m)))`, compared as exact strings, so a pair is one license and no expression is built: S5
 below compares the licenses that matches name one by one, and it never combines them. A `matchers` list is nonempty,
 without repetition, and holds licensee's own names of its matchers, which are lowercase, such as `exact` and `dice`.
-TODO(decision): the design fixes the rules S1 to S6 and L1 and L2 and puts them in each provider's configuration, but
-not the form in which a configuration states them. This section proposes the form above, a first-applicable list over
-a few conditions in each provider's terms, with a default verdict of `contested` when no rule applies; the alternative
-is to fix the rules in the code and keep only their parameters, such as `declaring_flags`, in the configuration.
+No rule is fixed in the code: the scan applies whatever rules the configuration states, in this form, and the evidence
+records them, so a reader of the evidence finds every rule that gave a verdict in the configuration it holds.
 
 **The reference rules for ScanCode.** Call the flags `is_license_text`, `is_license_notice`, and `is_license_tag` the
 declaring flags. The reference rules are applied in this order:
@@ -2326,7 +2319,15 @@ S3 to S6 judge a file of kind `reference` like a README, because a file that is 
 names it may be source code, whose statements are not all declarations. A referenced file whose name is a license
 file's has the kind `license` and is judged by S2 (section 10.3). The unknown licenses that S5 lets a non-declaring
 match name are those of an introduction such as "licensed as follows", which ScanCode reads as an unknown reference
-next to the notice it introduces. ScanCode's minimum score, `license_score`, is where a rule on reliability would go,
+next to the notice it introduces.
+
+The rules of evidence decide only whether a detection is heard, and they never change what it says. An unknown
+identifier in a provider's expression of an admitted detection becomes a text subject (section 6.3), whichever rule
+admitted the detection, S5 included. Under ScanCode 33.0.0, among the scans of real projects that the reference rules
+were checked against, none of the 86 detections that S5 admits has an unknown identifier in its expression. That is
+observed behavior of ScanCode and not a property that the rules rely on: when a detection that S5 admits does have
+one, as a later version of ScanCode or another project may give, the detection gives a text subject, as any admitted
+detection does. ScanCode's minimum score, `license_score`, is where a rule on reliability would go,
 and its reference value is 0, which filters nothing.
 
 This is the reference `scancode.json`, whose digest is
