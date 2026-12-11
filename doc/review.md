@@ -1,8 +1,8 @@
 # Review: from a first scan to a determined license
 
 This page walks the small fixture project in `tests/fixtures/tiny-project` from its first scan to a determined
-license. It shows what the scan reads, what it cannot decide, how two rulesets reach different conclusions from the
-same evidence, and what a deep scan adds. Every command and output below is real; the commands run in an empty
+license. It shows what the scan reads, what it cannot decide, how a reader settles it, and how two rulesets reach
+different conclusions from the same evidence. Every command and output below is real; the commands run in an empty
 directory next to a clone of this repository, with the reference ruleset's data already fetched, licensee on the
 `PATH`, and no config installed under `~/.config/license-classification/` or `/etc/xdg/license-classification/`, so
 the reference configs apply unless an option names another file.
@@ -40,14 +40,14 @@ $ git -C tiny remote add origin https://github.com/example/tiny.git
 
 ```console
 $ license-classification scan --commit="$(git -C tiny rev-parse HEAD)" --output=tiny.evidence.json tiny
-tiny.evidence.json: 3 files, 3 findings
+tiny.evidence.json: 3 files, 4 findings
 ```
 
 The scan reads only the three files in which the project declares its license: `LICENSE` and `NOTICE`, which are
 license files at the root, and `README.md`, the root README. The rest of the tree is not read. ScanCode finds MIT in
-`LICENSE` and nothing in `README.md`, and licensee agrees on `LICENSE`. ScanCode matches nothing at all in `NOTICE`,
-so the scan records the whole file as an unknown text, by its SHA-256 digest. The evidence records a copy of the core
-config and of each scanning tool's config.
+`LICENSE`, which its rule of evidence S2 admits, as it admits every statement of a license file, and licensee agrees.
+ScanCode matches nothing at all in `NOTICE` or in `README.md`. The evidence records a copy of the core config and of
+each provider's config, with the provider's rules of evidence.
 
 ## The first determination
 
@@ -65,44 +65,84 @@ $ license-classification review tiny.evidence.json
 Evidence of https://github.com/example/tiny.git at f4e04ccb8324adaf259b32cf71e176d4f59b2c8a
 
 Files that declare the license: 3
-  LICENSE (license_files 'licen[cs]e'): MIT
-  NOTICE (license_files 'notice'): unknown text 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68
-  README.md (declaring_files '/readme[-_.]?*'): nothing
-Files a tool could not read: 0
-Texts that match no published license: 1
-  10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68: NOTICE
-Files in which the tools found different licenses: 0
+  LICENSE (license 'licen[cs]e')
+    licensee: MIT, admitted by L1
+    scancode-toolkit: MIT, admitted by S2
+  NOTICE (license 'notice')
+    scancode-toolkit: nothing
+  README.md (readme '/readme[-_.]?*')
+    scancode-toolkit: nothing
+Files a provider could not read: 0
+Contested detections: 0
+License files in which nothing was found: 1
+  NOTICE: text 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68
+Texts that match no published license: 0
+Files in which the providers found different licenses: 0
 Declared readings that do not apply: 0
-Discovered findings: none recorded, since the scan was not deep
 
 Open items under the ruleset reference 1.0.0 that a reading can settle: 1
-  Is the license text with SHA-256 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?
+  What license does NOTICE carry, since no provider that the ruleset hears found one in it?
     read: NOTICE
-    record: a declared reading citing each of these files, whose expression names every license found in them, or a default for the text in the ruleset
+    record: a declared reading citing this file
 Open items only the ruleset's owner can settle: 0
 Open items of a project that declares no license: 0
 ```
 
-Each declaring file is listed with the member of the core config and the pattern that made it one, and with what the
-tools found in it. For a README, it lists what counts, the expressions of the matches whose rules carry a declaring
-label, and after `not counted:` the expressions of the matches that do not, such as a mention of a license that
-ScanCode labels only a reference. A README whose detection merges a notice of Apache-2.0 with a mention of a
-proprietary license is listed as `README.md (declaring_files '/readme[-_.]?*'): Apache-2.0; not counted:
-LicenseRef-scancode-proprietary-license`. `review --json` writes the same lists as JSON, for a program that assigns
-the items to readers; [the JSON form](#the-json-form) at the end of this page describes its members.
+Each declaring file is listed with its kind and the pattern of the core config that made it one, and under it what
+each provider answered: each detection with its verdict and the rule of evidence that gave it, `nothing` when the
+provider read the file and found nothing, and `could not read` when it failed. A provider that did not examine the
+file is left out, as licensee is for `README.md` here. A README whose detection merges a notice of Apache-2.0 with the
+words "Non Commercial" is listed as `scancode-toolkit: Apache-2.0 AND LicenseRef-scancode-proprietary-license,
+contested by S6`, and it appears again under the contested detections, with the lines it covers, so that a reader can
+find it. `review --json` writes the same lists as JSON, for a program that assigns the items to readers; [the JSON
+form](#the-json-form) at the end of this page describes its members.
 
 A reading **cites** the files in its `files`, and it is **active** when no other reading supersedes it. A file that an
-active reading cites, a note reading included, is left out of the lists of unread files, unknown texts, and files in
-which the tools disagree, because a reader has already looked at it. The open items still show what the determination
-leaves open, whatever the readings cite.
+active reading cites, a note reading included, is left out of the lists of unread files, contested detections, license
+files in which nothing was found, unknown texts, and files in which the providers disagree, because a reader has
+already looked at it. The open items still show what the determination leaves open, whatever the readings cite.
 
-A reader opens `NOTICE` and finds the Quiet Harbor License, terms written for this project that have no SPDX
-identifier and no ScanCode key. `review` lists every open item about a text as one that a reading can settle, because
-a text that the scanners did not recognize often turns out to be a published license, which a declared reading then
-names. This text is not one: the expression of a reading may name only SPDX identifiers and `LicenseRef-scancode-`
-names, and the Quiet Harbor License has neither, so the reader has no reading to record. What remains is the other
-course that the hint names, a default for the text in the ruleset. Whether such terms are acceptable is not a fact
-about the project; it is a decision, and it belongs to the owner of the ruleset.
+## Reading the notice
+
+A reader opens `NOTICE` and finds "The Quiet Harbor License", terms written for this project that have no SPDX
+identifier and no ScanCode key, which is why neither provider found anything. A license file in which no provider
+found anything is not a file that declares nothing: it is where the project states its terms, so the determination
+waits for a reader. The reader cannot name the terms, so the reading names the text by its digest, which `review`
+lists, and states in words what the file holds, in `harbor.json`:
+
+```json
+{
+  "id": "r1",
+  "kind": "declared",
+  "scope": ".",
+  "expression": "LicenseRef-sha256-10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68",
+  "statement": "NOTICE holds the Quiet Harbor License, terms written for this project, which permit reading, keeping, and handing on the files and nothing more.",
+  "files": ["NOTICE"],
+  "reader": {"kind": "person", "id": "jane@example.com"},
+  "date": "2026-12-08",
+  "supersedes": []
+}
+```
+
+TODO(decision): naming a text by its digest in a declared reading is a proposal of
+[specification.md](specification.md#64-licenses-after-declared-readings), and this walk-through depends on it.
+
+```console
+$ license-classification review tiny.evidence.json --add-reading=harbor.json
+tiny.evidence.json: added reading r1
+$ license-classification review tiny.evidence.json --add-reading=harbor.json
+harbor.json: duplicate reading id 'r1'
+```
+
+The second attempt is refused, because the id is taken. Readings are appended and never edited. If the reader later
+finds `r1` wrong, a new reading with its own id lists `"supersedes": ["r1"]`, and from then on only the new reading
+applies; [evidence.md](evidence.md#the-readings) gives the rules.
+
+The reading applies to `NOTICE`, so the file now contributes the text. Under the reference ruleset the determination
+is still undetermined, with one open item, `Is the license text with SHA-256
+10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?`. No source can answer for a
+text written for one project. Whether such terms are acceptable is not a fact about the project; it is a decision, and
+it belongs to the owner of the ruleset.
 
 ## The determination under two rulesets
 
@@ -156,8 +196,8 @@ The same evidence is now determined:
 "status": "determined"
 ```
 
-The concluded expression names the unknown text by its digest, and the determination's entry for the text cites the
-defaults that answered it:
+The concluded expression names the text by its digest, and the determination's entry for the text cites the defaults
+that answered it:
 
 ```json
 {
@@ -182,73 +222,9 @@ answer the same question differently, or leave it open, without anyone scanning 
 `determine` command a second time, on this machine or in the image, writes the same bytes, although the image finds the
 reference ruleset under `/etc/xdg/license-classification/` and this machine finds it inside the package.
 
-## A deep scan
-
-A deep scan also reads the rest of the tree and records what it finds there as discovered findings. It gives each
-discovered file a role from a roles file; this one uses the example roles file of the repository, which assigns roles
-by the names of directories and files:
-
-```console
-$ ROLES=../license-classification/examples/roles/conventional.json
-$ license-classification scan --deep --roles="$ROLES" --commit="$(git -C tiny rev-parse HEAD)" --output=tiny.deep.json tiny
-tiny.deep.json: 10 files, 10 findings
-$ license-classification determine --ruleset=acme.json --output=tiny.deep.acme.json tiny.deep.json
-```
-
-The determination is the same as before, with another evidence digest: discovered findings never change the concluded
-license or its class. `review` lists them, one line for each license and unknown text, with the files it was found in
-and their roles:
-
-```console
-$ license-classification review --ruleset=acme.json tiny.deep.json
-...
-Discovered findings, which do not change the determination: 7 files
-  BSD-3-Clause: lib/zstd/LICENSE (vendored), vendor/bsdlib/LICENSE (vendored)
-  GPL-2.0-or-later: tests/helper.c (test)
-  MIT: src/main.c (project)
-  Zlib: src/minizip/LICENSE (unclear)
-  unknown text 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68: extras/weird/LICENSE (unclear)
-  unknown text 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0: src/odd.c (project)
-...
-```
-
-The roles come from the locations: `tests/helper.c` is `test`, `vendor/bsdlib/LICENSE` and `lib/zstd/LICENSE` are
-`vendored`, and the two nested license files, `src/minizip/LICENSE` and `extras/weird/LICENSE`, make their
-directories `unclear`, because a license file inside a project's own tree suggests a bundled copy of another project,
-but the location alone cannot show it. `src/odd.c` names terms that it does not state.
-
-None of this is a declaration of the project, so a reader who wants the roles right for their own purposes, for
-example to know which code is bundled, records role readings. A reader opens `src/minizip/LICENSE`, finds the zlib
-license of minizip, and records in `minizip.json` that `src/minizip` is vendored code:
-
-```json
-{
-  "id": "r1",
-  "kind": "role",
-  "path": "src/minizip",
-  "role": "vendored",
-  "statement": "src/minizip is a copy of minizip, which zlib distributes; its LICENSE is the zlib license of that project, and the files under it are compiled into the program.",
-  "files": ["src/minizip/LICENSE"],
-  "reader": {"kind": "person", "id": "jane@example.com"},
-  "date": "2026-12-08",
-  "supersedes": []
-}
-```
-
-```console
-$ license-classification review tiny.deep.json --add-reading=minizip.json
-tiny.deep.json: added reading r1
-$ license-classification review tiny.deep.json --add-reading=minizip.json
-minizip.json: duplicate reading id 'r1'
-```
-
-The second attempt is refused, because the id is taken. `review` now lists `src/minizip/LICENSE` as `vendored`, and
-the determination is still the same. A role reading on a declaring file is different: it decides whether the file
-counts, as when a README that only mentions a license is recorded as `docs`.
-
-Readings are appended and never edited. If the reader later finds `r1` wrong, a new reading with its own id lists
-`"supersedes": ["r1"]`, and from then on only the new reading applies; [evidence.md](evidence.md#the-readings) gives
-the rules.
+A role reading is the other kind of reading that changes a determination. It gives a declaring file a role, which
+decides whether the file counts: a root license file that covers only the project's fonts, for example, is recorded as
+`assets` or `docs`, and the ruleset then counts or ignores it by the treatment of that role.
 
 ## The JSON form
 
@@ -260,30 +236,26 @@ text form:
 | --- | --- | --- |
 | `evidence` | the first line | The evidence reviewed: `sha256`, the digest of its canonical form, and its `snapshot`, with `repository`, `commit`, and `tree`. |
 | `declaring_files` | Files that declare the license | One object for each declaring file, sorted by path. |
-| `unread_files` | Files a tool could not read | The declaring files that a tool could not read and that no active reading cites, sorted by path, each with its `path` and its `errors`, each error with its `tool`, a `name` and a `version`, and its `message`. |
-| `unknown_texts` | Texts that match no published license | The unknown texts found in declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
-| `disagreements` | Files in which the tools found different licenses | The declaring files, cited by no active reading, in which the tools found different licenses or texts, sorted by path. Each has its `path` and, under `tools`, what each tool found: its `tool`, the `expressions` it detected, and the digests of the unknown `texts`. |
-| `unapplied_readings` | Declared readings that do not apply | For each declaring file whose newest declared reading does not apply, the `reading` by id, the `path`, and the detected licenses the reading `omitted`, sorted by path. |
-| `discovered` | Discovered findings | `null` when the scan was not deep, and otherwise what it found outside the declaring files. |
+| `unread_files` | Files a provider could not read | The declaring files that a provider could not read and that no active reading cites, sorted by path, each with its `path` and its `errors`, each error with its `provider`, a `name` and a `version`, and its `message`. |
+| `contested` | Contested detections | The contested detections of declaring files that no active reading cites, sorted by path, each with the `path`, the `provider` by name, the `expression`, the `rule_of_evidence`, and the `lines` it covers in the file, `[first, last]`, or null when it has none. |
+| `silent_files` | License files in which nothing was found | The license files, cited by no active reading, in which no provider that the ruleset hears admitted or contested anything, sorted by path, each with its `path` and its `text_sha256`. |
+| `unknown_texts` | Texts that match no published license | The unknown texts of the admitted detections of declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
+| `disagreements` | Files in which the providers found different licenses | The declaring files, cited by no active reading, in which the providers that read them admitted different licenses or texts, sorted by path. Each has its `path` and, under `providers`, what each provider admitted: its `provider`, the `expressions` it admitted, and the digests of the unknown `texts`. |
+| `unapplied_readings` | Declared readings that do not apply | For each declaring file whose newest declared reading does not apply, the `reading` by id, the `path`, and the licenses of its admitted and contested detections that the reading `omitted`, sorted by path. |
 | `determination` | Open items | The open items of the determination under the configured ruleset, split by who can settle them. |
 
-A declaring file has its `path`, its `declaration` as the evidence records it, its `role` after role readings, and two
-lists of strings, each a license expression or `unknown text` followed by a digest. `counted` holds what counts in the
-file: in a README, the expressions of the matches whose rules carry a declaring label, and in any other declaring file,
-every detection except an unknown text whose matches only point to other files, as in "see COPYING"
-([evidence.md](evidence.md#the-findings)). `not_counted` holds the rest, such as a detection of licensee or a match that
-ScanCode labels only a reference in a README, and an unknown text that only points to other files in any declaring file.
-Declared readings change neither list.
-
-`discovered` has `files`, the number of discovered files; `licenses`, one object for each license and then each
-unknown text found in them, with its `license` or its `text_sha256` and its `paths`; and `unread`, the discovered files
-that a tool could not read. Each path in `licenses` and `unread` is an object with the `path` and the file's `role`.
+A declaring file has its `path`, its `kind`, its `pattern` or its `referenced_by` as the evidence records them, its
+`role` after role readings, and `answers`, one object for each provider that answered about the file, sorted by
+provider name. An answer has the `provider` by name and either `error`, true when the provider could not read the file,
+or `detections`, a list of objects with the `expression`, the `verdict`, and the `rule_of_evidence`, which is null when
+no rule applied. Declared readings change none of these.
 
 `determination` names its `ruleset` by `name`, `version`, and `sha256`, and has three lists of open items, each item
 with the members it has in the determination (`kind`, `subject`, `topic`, `paths`, and `question`):
 
-- `for_readers` holds the role items, the file items, and the items about unknown texts. Each item has one more
-  member, `reading`, the kind of reading that would settle it: `role` for a role item, and `declared` for the others.
+- `for_readers` holds the role items, the detection items, the file items, and the items about unknown texts. Each
+  item has one more member, `reading`, the kind of reading that would settle it: `role` for a role item, and
+  `declared` for the others.
 - `for_ruleset_owner` holds the items about licenses, which only the ruleset's owner settles.
 - `for_new_scan` holds the item of a project that declares no license, whose subject is `NONE`.
 
@@ -293,10 +265,13 @@ Each list is sorted by kind, subject, topic, and question. The first review of t
 {
   "declaring_files": [
     {
-      "counted": ["MIT"],
-      "declaration": {"by": "license_files", "pattern": "licen[cs]e"},
-      "not_counted": [],
+      "answers": [
+        {"detections": [{"expression": "MIT", "rule_of_evidence": "L1", "verdict": "admitted"}], "provider": "licensee"},
+        {"detections": [{"expression": "MIT", "rule_of_evidence": "S2", "verdict": "admitted"}], "provider": "scancode-toolkit"}
+      ],
+      "kind": "license",
       "path": "LICENSE",
+      "pattern": "licen[cs]e",
       "role": "project"
     },
     ...
@@ -305,18 +280,20 @@ Each list is sorted by kind, subject, topic, and question. The first review of t
     "for_new_scan": [],
     "for_readers": [
       {
-        "kind": "text",
+        "kind": "file",
         "paths": ["NOTICE"],
-        "question": "Is the license text with SHA-256 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?",
+        "question": "What license does NOTICE carry, since no provider that the ruleset hears found one in it?",
         "reading": "declared",
-        "subject": "10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68",
-        "topic": "open-source"
+        "subject": "NOTICE",
+        "topic": "license"
       }
     ],
     "for_ruleset_owner": [],
-    "ruleset": {"name": "reference", "sha256": "c737706995f5895469803a01baef504bb4221a5c97cc64b1a82be4adc0b573c6", "version": "1.0.0"}
+    "ruleset": {"name": "reference", "sha256": "04ac7b419d85453d1f266a9b0c63d3c2609a32d5fa29722ff2a7921ce0d96aef", "version": "1.0.0"}
   },
-  "discovered": null,
+  "silent_files": [
+    {"path": "NOTICE", "text_sha256": "10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68"}
+  ],
   ...
 }
 ```

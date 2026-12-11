@@ -76,8 +76,8 @@ core, dev, docs, examples, and tests. It does not classify licenses as copyleft 
   decides, and a source with no entry for a license is not applicable. XACML combines only permit and deny decisions,
   so the classes and their ranking are defined by each ruleset; the tool borrows the algorithm and its terms, not the
   policy language.
-- **Declared and discovered.** As in ClearlyDefined, the declared license, which decides, is kept apart from the
-  licenses discovered in the rest of the tree, which a deep scan records and which decide nothing.
+- **Declared and discovered.** As in ClearlyDefined, the declared license is kept apart from the licenses discovered
+  in the rest of the tree. The tool concludes the declared license alone and does not read the rest of the tree.
 - **Roles.** The roles follow the reasons of ORT's
   [path excludes](https://github.com/oss-review-toolkit/ort/blob/main/model/src/main/kotlin/config/PathExcludeReason.kt),
   as the table in [evidence.md](evidence.md#roles) shows, and they resemble ClearlyDefined's facets.

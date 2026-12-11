@@ -7,13 +7,14 @@ scanners. It then answers questions about each license declared, such as "Is it 
 of authorities such as the Open Source Initiative (OSI) and the Blue Oak Council. The result is an SPDX license
 expression, such as `Apache-2.0 AND BSD-3-Clause`, and a class, such as `permissive`, `strong` copyleft, or
 `non-open-source`, with the authority and data version behind every answer, or the policy answer of whoever wrote the
-ruleset where no authority has one. A deep scan of the whole tree is optional and off by default; what it finds outside
-those files is recorded for a reader and never changes the result. It is not legal advice.
+ruleset where no authority has one. It is not legal advice.
 
-One idea organizes the tool. The **evidence** holds what the scanners found in those files, plus **readings**:
-statements recorded by people who read its files, about what the scanners could not settle. A **ruleset** holds the
-policy. A **determination** is the ruleset applied to the evidence, and the same pair always gives the same
-determination. A tree is scanned once and can be classified under any number of rulesets.
+One idea organizes the tool. The **evidence** holds what the scanners found in those files, as they reported it, plus
+**readings**: statements recorded by people who read its files, about what the scanners could not settle. Each scanner's
+**rules of evidence** mark every detection as admitted, excluded, or contested, the way a court decides what evidence it
+hears, and nothing else in the evidence is an interpretation. A **ruleset** holds the policy. A **determination** is
+the ruleset applied to the evidence, and the same pair always gives the same determination. A tree is scanned once and
+can be classified under any number of rulesets.
 
 A `determined` result means that the ruleset settled every question, not that the license is right: a scanner can
 take a mention of a license for the license ([Limitations](#limitations)), so check the files that each license lists
@@ -108,20 +109,19 @@ output for one file. The determination, trimmed to the members that state the re
 So MIT is open source because the SPDX License List 3.29.0 records it as OSI-approved, and has no copyleft because
 version 16 of the Blue Oak Council's list of permissive licenses rates it `Silver`. The tree holds more licenses than
 cJSON declares: the test suite in `tests/json-patch-tests`, which cJSON copies from another project, is under
-Apache-2.0. That is the license of the copied suite, not a declaration of cJSON, so the scan does not read it. A deep
-scan, `scan --deep`, records such licenses as **discovered** findings, which `review` lists and which never change the
-result.
+Apache-2.0. That is the license of the copied suite, not a declaration of cJSON, so the scan does not read it.
 
 ## How it works
 
-### Evidence and the declared view
+### Evidence and the declaring files
 
 The tool is committed to finding the license that a project declares; whether the project's files keep to it is out
 of its scope. `scan` writes the evidence: the repository, commit, and git tree id of the snapshot; each declaring
-file, with the reason it declares; each scanner's findings in it; the versions of the scanners and of
-license-classification itself, recorded as the `producer`; and a copy of each config the scan used. What `scan`
-writes depends only on the snapshot, those versions, and those configs, never on a ruleset. A file that ScanCode fails
-on is recorded with the error and its license is left open.
+file, with its kind, which says why it declares; each scanner's detections in it, as the scanner reported them, with
+the verdict of the scanner's rules of evidence; the versions of the scanners and of license-classification itself,
+recorded as the `producer`; and a copy of each config the scan used. What `scan` writes depends only on the snapshot,
+those versions, and those configs, never on a ruleset. A file that ScanCode fails on is recorded with the error and its
+license is left open.
 
 The **declaring files** are the license files at the root, such as `LICENSE`, `COPYING`, and the files of a REUSE
 `LICENSES/` directory, the root README, the license field of each root package manifest, such as `package.json` or
@@ -129,23 +129,24 @@ The **declaring files** are the license files at the root, such as `LICENSE`, `C
 are is decided by the patterns of the **core config**, the config of the tool's own core, so a project that declares in
 a file of another name, in another language for instance, adds a pattern to its core config and needs no change to the
 code. A file or directory that lists the licenses of bundled components, such as `third-party-licenses/` or
-`LICENSE-THIRD-PARTY`, is not a declaration, but a `NOTICE` that mixes them with the project's license is. A README
-counts only for the matches that ScanCode labels a license text, a license notice, or a tag such as `License: MIT`,
-each judged on its own, not where it only mentions a license.
-[doc/evidence.md](doc/evidence.md#the-declared-view) gives the details.
+`LICENSE-THIRD-PARTY`, is not a declaration, but a `NOTICE` that mixes them with the project's license is.
+[doc/evidence.md](doc/evidence.md#the-declaring-files) gives the details.
 
-With `--deep`, `scan` also reads every other file of the tree and records what it finds there as discovered findings.
-A deep scan gives each discovered file a **role**, which says what part its code plays: `project`, `vendored`
-(third-party code compiled or linked in), `build`, `test`, `docs`, `example`, `optional` (not needed by the program),
-`assets` (fonts, images, and other data), or `unclear`. It assigns them by location, with the rules of a **roles
-file**, an ordered list of patterns in the format of a `.gitignore` file, such as `vendor/` or `*.png`, each with a
-role. The repository has an example, [examples/roles/conventional.json](examples/roles/conventional.json). Discovered
-findings and their roles never change a determination.
+The **rules of evidence** live in each scanner's own config and are written in its own terms. Under the reference
+configs, every license statement that ScanCode finds in a license file or a manifest's license field is admitted. In a
+README, a statement that ScanCode flags as a license text, a license notice, or a tag such as `License: MIT` is
+admitted; a mere mention, such as "see LICENSE" or "we don't support the proprietary PSD format", is excluded; and a
+notice that ScanCode merged with a mention of another license, such as the words "Non Commercial" two lines below an
+Apache License notice, is contested and left for a reader. Excluded and contested detections stay in the evidence, and
+`review` shows them. [doc/evidence.md](doc/evidence.md#rules-of-evidence) lists the rules.
 
 ### Rulesets and their sources
 
-A **ruleset** is one JSON file with a name and a version. Its `sources` are the published data of authorities, each
-pinned to a version and to the SHA-256 digest of every file, which `fetch` checks. The reference ruleset has seven:
+A **ruleset** is one JSON file with a name and a version. It names the scanners whose admitted detections it hears,
+in order: the reference ruleset hears ScanCode and falls back to licensee for a file in which ScanCode admits and
+contests nothing ([doc/ruleset.md](doc/ruleset.md#providers)). Its `sources` are the published data of authorities,
+each pinned to a version and to the SHA-256 digest of every file, which `fetch` checks. The reference ruleset has
+seven:
 
 | Source | Authority and data | Question it answers, and its place in that question's order |
 | --- | --- | --- |
@@ -182,13 +183,15 @@ The answers give each license a **class**. The reference ruleset's classes, most
 
 ### How licenses combine
 
-The licenses of the declaring files are joined with `AND` and take the most restrictive class, since all of them
-apply. A choice such as `MIT OR GPL-2.0-only` takes the least restrictive class, since the recipient may pick either.
-So a project that offers that choice in two files, `LICENSE-MIT` and `LICENSE-GPL`, comes out with the stricter of
-the two, strong copyleft, until a reader records the choice ([Readings and review](#readings-and-review)). The
-ruleset also gives each role a treatment, `count`, `ignore`, or `undetermined`. The scan makes every declaring file
-`project`, which the reference ruleset counts, and a role reading can set one aside, such as a README that only
-mentions a license. [doc/ruleset.md](doc/ruleset.md#combination) has an example and covers exceptions (`WITH`).
+The licenses of the declaring files are joined with `AND` and take the most restrictive class, since all of them apply.
+A choice such as `MIT OR GPL-2.0-only` takes the least restrictive class, since the recipient may pick either, and it
+does so even while one of its options is open, such as a text that no source can classify. So a project that offers that
+choice in two files, `LICENSE-MIT` and `LICENSE-GPL`, comes out with the stricter of the two, strong copyleft, until a
+reader records the choice ([Readings and review](#readings-and-review)). The ruleset also gives each declaring file's
+**role** a treatment, `count`, `ignore`, or `undetermined`. The role says what part the code that a file covers plays,
+such as `project`, `vendored`, `docs`, or `assets`. The scan makes every declaring file `project`, which the reference
+ruleset counts, and a role reading can set one aside, such as a root license file that covers only the project's fonts.
+[doc/ruleset.md](doc/ruleset.md#combination) has an example and covers exceptions (`WITH`).
 
 ### Defaults and the ruleset's owner
 
@@ -224,8 +227,9 @@ names its ruleset by name, version, and digest, and cites any default it used.
 A determination is `determined` when nothing is left open. Otherwise it is `undetermined`, its `concluded` members
 are null, and it lists its **open items**, each a question with the paths it concerns. These are left open: in a
 declaring file, a question about a license that no source or default answers, a text that matches no published
-license, or a file a scanner could not read; the role of a declaring file that a reading made `unclear`; and a
-project that declares no license. Licenses found elsewhere in the tree never fill that last gap. A nonzero exit
+license, a contested statement, a file a scanner could not read, or a license file in which the scanners found
+nothing; the role of a declaring file that a reading made `unclear`; and a project that declares no license. Licenses
+found elsewhere in the tree never fill that last gap. A nonzero exit
 status means that the command failed.
 
 ### Readings and review
@@ -250,14 +254,13 @@ $ jq -c .status,.concluded zlib.determination.json
 
 The scan read no other file. zlib's `FAQ` asks "Is zlib under the GNU license?", which ScanCode reads as the GPL,
 `inffast.c` holds the words "use at your own risk", which ScanCode reads as a warranty disclaimer, and `contrib/`
-holds third-party contributions under their own terms. None of them is a declaration, so none changes the result, and
-a deep scan records them as discovered findings for a reader.
+holds third-party contributions under their own terms. None of them is a declaration, so none changes the result.
 
-A project that offers a choice between licenses in separate files does need a reader. Suppose that `LICENSE-GPL`
-holds the GPL 3.0, `LICENSE-MIT` the MIT license, and `README.md` says "This project is licensed under either the GPL
-3.0 or the MIT license, at your option." ScanCode labels that sentence only a reference to the two licenses, so it does
-not count as a declaration. The reference ruleset joins the two license files with `AND`, the most conservative
-reading, so the project concludes `GPL-3.0-only AND MIT`, strong copyleft. A reader records the choice in
+A project that offers a choice between licenses in separate files does need a reader. Suppose that `LICENSE-GPL` holds
+the GPL 3.0, `LICENSE-MIT` the MIT license, and `README.md` says "This project is licensed under either the GPL 3.0 or
+the MIT license, at your option." ScanCode flags that sentence only as a reference to the two licenses, so the rule of
+evidence for a mere mention excludes it. The reference ruleset joins the two license files with `AND`, the most
+conservative reading, so the project concludes `GPL-3.0-only AND MIT`, strong copyleft. A reader records the choice in
 `choice.json`:
 
 ```json
@@ -277,15 +280,14 @@ reading, so the project concludes `GPL-3.0-only AND MIT`, strong copyleft. A rea
 `license-classification review EVIDENCE --add-reading=choice.json` appends the reading. Its expression names every
 license detected in the files it cites, so it replaces their contents, and the project concludes
 `GPL-3.0-only OR MIT`, which is permissive, since the recipient may pick MIT. A declared reading cannot leave out a
-license that a scanner detected in a file it cites. `review EVIDENCE` lists what is still open and who can settle it.
-[doc/review.md](doc/review.md) walks through a fixture project from its first scan to a determined license, under two
-rulesets and with a deep scan.
+license that a scanner detected in a file it cites, nor set a contested statement aside without saying what it means.
+`review EVIDENCE` lists what is still open and who can settle it. [doc/review.md](doc/review.md) walks through a
+fixture project from its first scan to a determined license, under two rulesets.
 
 ## Commands
 
 - `fetch` downloads the data of the ruleset's sources into the cache and checks each file's digest.
-- `scan TREE --commit=SHA` writes the evidence of a clean git checkout, from the files that declare its license, or,
-  with `--deep`, from the whole tree.
+- `scan TREE --commit=SHA` writes the evidence of a clean git checkout, from the files that declare its license.
 - `determine EVIDENCE` applies the ruleset to evidence and writes the determination.
 - `validate` checks that the configs are well formed, and that the ruleset is consistent with its sources' data.
 - `review EVIDENCE` lists what needs a reader; with `--add-reading=FILE`, it appends a reading.
@@ -295,9 +297,9 @@ Only `fetch` uses the network. [doc/cli.md](doc/cli.md) gives every option, the 
 
 ## Configuration
 
-Each component reads its own config file: the ruleset reads `ruleset.json`, the tool's own core reads `core.json`, the
-role assignment of `scan --deep` reads `roles.json`, and the two scanners read `scancode.json` and `licensee.json`. A
-command takes each file from its option (`--ruleset`, `--core`, `--roles`, `--scancode`, or `--licensee`), else from
+Each component reads its own config file: the ruleset reads `ruleset.json`, the tool's own core reads `core.json`, and
+the two scanners read `scancode.json` and `licensee.json`, which hold their rules of evidence. A command takes each
+file from its option (`--ruleset`, `--core`, `--scancode`, or `--licensee`), else from
 `~/.config/license-classification/`, else from `/etc/xdg/license-classification/`, else from the reference configs
 inside the package. The evidence keeps a copy of each config the scan used, and the determination records the name,
 version, and digest of the ruleset it applied, so a default never goes unseen. Both record a config by its content, not
@@ -313,14 +315,15 @@ container image; [doc/cli.md](doc/cli.md#the-github-action) describes it.
 ## Limitations
 
 - **The declared license is what the project says.** The tool does not check it against the rest of the tree: code
-  bundled under other terms, or a file of the project's own under another license, does not change the result. A
-  deep scan records them for a reader, and never more than that.
+  bundled under other terms, or a file of the project's own under another license, does not change the result.
 - **A README counts only for license texts, notices, and tags.** A README that declares only by a bare mention, such as
   "licensed under the wxWindows Licence", declares nothing, and the project is undetermined unless another file
-  declares.
-- **A mention of a license in a declaring file can be detected as that license.** A license file or a README notice
-  that only mentions the GPL can read as the GPL, and since the GPL is classified, no open item is raised, so check
-  the files that each license lists under `paths`. A reader records such a file as `docs` with a role reading.
+  declares. A README notice that ScanCode merged with a mention of another license is contested and waits for a
+  reader.
+- **A mention of a license in a license file can be detected as that license.** Every statement of a license file
+  counts, so a license file that only mentions the GPL can read as the GPL, and since the GPL is classified, no open
+  item is raised. Check the files that each license lists under `paths`; a reader records such a file as `docs` with a
+  role reading.
 - **Bundled licenses in a mixed file count.** A `NOTICE` or a `LICENSE` that appends the notices of bundled
   components declares all of them, since the name cannot tell them apart.
 - **A choice between licenses in separate files reads as all of them.** The declarations are joined with `AND` until
@@ -328,14 +331,12 @@ container image; [doc/cli.md](doc/cli.md#the-github-action) describes it.
 - **Only the files the core config names are read.** A license stated in a file of another name, or below the root,
   is missed until the core config has a pattern for it. A reference to another file is followed only when ScanCode
   recognizes it.
-- **The scanners can disagree.** `determine` counts every license that either scanner found in a declaring file,
-  except in a README, where only the matches that ScanCode labels a license text, a notice, or a tag count, so
-  licensee's findings there never do. `review` lists the files in which the scanners differ.
+- **The scanners can disagree.** The reference ruleset hears licensee only for a file in which ScanCode admits and
+  contests nothing, so licensee's view of the other files does not count. `review` lists the files in which the
+  scanners differ.
 - **Detection is not exact.** A match can be a few words, and a license in a form neither scanner recognizes is
   missed. The tool adds no detection of its own.
 - **Readings are trusted as recorded.** The tool checks neither a reading's statement nor its reader.
-- **A deep scan takes time.** A scan of the declaring files takes a few seconds; a deep scan reads every file, and
-  zlib took about 28 seconds on 20 cores (`scan --processes=N`).
 - **One snapshot at a time.** A new commit needs a new scan, and its readings must be recorded again.
 
 ## Why a new tool?
@@ -364,7 +365,7 @@ own, must keep those notices with it.
 ## Documentation
 
 - [doc/cli.md](doc/cli.md): commands, exit statuses, the image, and the GitHub Action.
-- [doc/evidence.md](doc/evidence.md): the evidence format, roles, and readings.
+- [doc/evidence.md](doc/evidence.md): the evidence format, the rules of evidence, roles, and readings.
 - [doc/ruleset.md](doc/ruleset.md): the ruleset format, validation, and the reference ruleset.
 - [doc/determination.md](doc/determination.md): the determination format.
 - [doc/review.md](doc/review.md): walk-throughs from a first scan to a determined license.
