@@ -251,9 +251,9 @@ fields. Abstractly, an evidence document `E` has:
   `κ(f) ∈ {license, readme, manifest, reference}`, which says why it declares; the **selecting pattern** `f.pattern`
   that made it a declaring file of its kind, which is `⊥` for a file of kind `reference`; the set `f.referenced_by` of
   the paths of the declaring files that refer to it, which is empty unless the file is a declaring file only because
-  others refer to it; a role `f.role` with its reason `f.reason`; and a sequence of errors `f.errors`, each naming a
-  provider that could not read the file, which is empty when the file's `errors` member is absent. Several errors may
-  name the same provider;
+  others refer to it; and a sequence of errors `f.errors`, each naming a provider that could not read the file, which
+  is empty when the file's `errors` member is absent. Several errors may name the same provider. A file records no
+  role: its role is `project` unless a role reading gives it another (section 6.2);
 - a producer `E.producer`, with a name, a version, and the **config record** of its core config (section 11.4): the
   program that wrote the evidence by running the providers and recording their answers. `scan` records itself,
   `license-classification`, with the version of its package and the core config that decided which files declare and
@@ -412,8 +412,8 @@ subject, question, and answer are its `applies_to`, `question`, and `answer`. Th
 | `text t` | `{"text_sha256": "t"}` | a question of an authority |
 
 A ruleset holds only policy, which applies to every project alike, so no subject names a project or a location in one.
-The role of a file is a fact about its project, and only the evidence gives it: the scan gives every declaring file the
-role `project` (section 10.3), and role readings replace it (section 6.2). What the ruleset decides is how each role
+The role of a file is a fact about its project, and only the evidence gives it: every declaring file has the role
+`project` unless a role reading gives it another (section 6.2). What the ruleset decides is how each role
 takes part in the determination, through its treatment:
 
 | Treatment | Effect on a declaring file whose effective role has it |
@@ -424,7 +424,8 @@ takes part in the determination, through its treatment:
 
 The reference ruleset counts `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and
 `optional`, and gives `unclear` the treatment `undetermined`. Only declaring files take part in a determination, and
-the scan gives every one of them the role `project`, so under the reference ruleset every declaration counts. A role
+each has the role `project` unless a role reading gives it another, so under the reference ruleset every declaration
+counts until a reader records another role. A role
 reading is the one way to set a whole declaring file aside: a license file that covers only the project's fonts, for
 example, is recorded as `assets` or `docs`, as its reader judges. A declared reading cannot do this by stating the
 file's license, because it applies only when it names every license of the file's admitted and contested detections
@@ -676,8 +677,8 @@ changes no role and no licenses even when it is active, but it can deactivate th
 
 ### 6.2 Effective roles
 
-The effective role of a declaring file is the role the scan gave it, `project`, replaced by the most specific active
-role reading that covers it. The ruleset takes no part in it, so the roles of one project are specialized only by role
+The effective role of a declaring file is `project`, replaced by the role of the most specific active role reading
+that covers it. The evidence records no role of its own for a file. The ruleset takes no part in it, so the roles of one project are specialized only by role
 readings in its evidence.
 
 For a file `f`, the role reading that applies is, among the active role readings whose path covers the file, the one
@@ -697,12 +698,12 @@ The effective role of the file, with where it came from, is
 
 ```
 role(f), set(f)  =  rr(f).role, reading(rr(f).id)    if rr(f) ≠ ⊥
-                    f.role, scan(f.reason)            otherwise
+                    project, scan                     otherwise
 ```
 
-`set(f)` is the **settlement** of the file's role. A file whose effective role has the treatment `undetermined`,
-whether the scan gave it that role or a role reading did, raises a role item (section 6.5), which only another role
-reading settles.
+`set(f)` is the **settlement** of the file's role: `scan` when no role reading covers the file, and the reading
+otherwise. A file whose effective role has the treatment `undetermined`, whether it is `project` or a role reading gave
+it, raises a role item (section 6.5), which only another role reading settles.
 
 ### 6.3 The detections heard, and unknown texts
 
@@ -1257,7 +1258,7 @@ An **answer record** is `{"answer": null, "decided_by": null}` when `ans(q, x) =
 
 The member of `roles` named by a role is `{"treatment": t, "settled_by": {…}}`, where `t` is `R.treat` of the role,
 and `settled_by` has a member for each declaring file `f` whose effective role it is, named by `f.path`, whose value
-is the settlement `set(f)`: `{"kind": "scan", "reason"}` or `{"kind": "reading", "reading"}` with the reading's id.
+is the settlement `set(f)`: `{"kind": "scan"}` or `{"kind": "reading", "reading"}` with the reading's id.
 
 An **open item** is `{"kind", "subject", "topic", "paths", "question"}`, as in section 6.13.
 
@@ -2057,8 +2058,8 @@ not available, since a pattern without a trailing `/` matches both. The `pattern
 is its selecting pattern in the list of its row (section 10.2), and a file of kind `license` that is a declaring file
 only because others refer to it records both its pattern and the files that refer to it. A file that a list selects
 is a declaring file whether or not a provider finds anything in it, so the evidence lists a README that names no
-license. The scan gives every declaring file the role `project`, with the reason `declares the project's license`; only
-a role reading changes it (section 6.2).
+license. The scan records no role: every declaring file has the role `project` unless a role reading gives it another
+(section 6.2).
 
 **Manifests.** Of a manifest, the scan records the detections of the license that the manifest's own license field
 states, as ScanCode's package handler for that manifest reads it, and licensee's report on the file. When the license

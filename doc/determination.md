@@ -160,9 +160,9 @@ A license that is not open source is asked what kind of license it is instead of
 
 `roles` has an entry for every role, whether or not any declaring file has it. `treatment` is the ruleset's treatment
 of the role, `count`, `ignore`, or `undetermined`, and `settled_by` maps each declaring file that has the role to where
-the role came from: the scan, with its reason, or a role reading, by id. A file's role here is its final role, after
-readings. The scan makes every declaring file `project`, so a file under another role was moved there by a reading,
-such as a README whose contested statement a reader found to declare nothing, recorded as `docs`:
+the role came from: `scan` for the role `project` that every declaring file has unless a role reading covers it, or a
+role reading, by id. A file's role here is its final role, after readings. A file under another role was moved there
+by a reading, such as a README whose contested statement a reader found to declare nothing, recorded as `docs`:
 
 ```json
 "docs": {
@@ -171,7 +171,7 @@ such as a README whose contested statement a reader found to declare nothing, re
 },
 "project": {
   "treatment": "count",
-  "settled_by": {"LICENSE": {"kind": "scan", "reason": "declares the project's license"}}
+  "settled_by": {"LICENSE": {"kind": "scan"}}
 }
 ```
 

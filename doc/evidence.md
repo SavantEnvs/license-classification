@@ -236,8 +236,6 @@ file of the tree, never a symbolic link. Each entry has these fields:
 | `kind` | `license`, `readme`, `manifest`, or `reference` ([The declaring files](#the-declaring-files)). |
 | `pattern` | For the kinds `license`, `readme`, and `manifest`, the pattern of the core config that selected the file. |
 | `referenced_by` | Only for a file that is a declaring file because others refer to it: the declaring files that do, in code-point order. |
-| `role` | The role of the code the file covers, `project` as the scan gives it ([Roles](#roles)). |
-| `role_reason` | Why the file has this role, `declares the project's license`. |
 | `errors` | Present only when a provider could not read the file: each error names the provider and gives its message. |
 
 ```json
@@ -245,8 +243,6 @@ file of the tree, never a symbolic link. Each entry has these fields:
   "kind": "license",
   "path": "LICENSE",
   "pattern": "licen[cs]e",
-  "role": "project",
-  "role_reason": "declares the project's license",
   "sha256": "af7d839fb80752aa7faf8a512adc9ae09a46e4213099270ba6cb165360ab871a",
   "text_sha256": "af7d839fb80752aa7faf8a512adc9ae09a46e4213099270ba6cb165360ab871a"
 }
@@ -257,8 +253,6 @@ file of the tree, never a symbolic link. Each entry has these fields:
   "kind": "reference",
   "path": "GNU_GPL-2.0",
   "referenced_by": ["COPYING"],
-  "role": "project",
-  "role_reason": "declares the project's license",
   "sha256": "...",
   "text_sha256": "..."
 }
@@ -281,8 +275,6 @@ the evidence depend on where the scan ran:
   "kind": "license",
   "path": "LICENSE.pdf",
   "pattern": "licen[cs]e[-_.]?*",
-  "role": "project",
-  "role_reason": "declares the project's license",
   "sha256": "db9ffdd05205b21068e0b00af8618ed52ef35a78e8096eee6452ed0451b3684b",
   "text_sha256": "..."
 }
@@ -322,7 +314,8 @@ follow the reasons of the path excludes of the [OSS Review Toolkit (ORT)](https:
 | `assets` | Fonts, images, sounds, and other data files. | `DATA_FILE_OF` |
 | `unclear` | Code whose role is not decided. | |
 
-The scan gives every declaring file the role `project`, and only a role reading changes it. The ruleset decides what
+The evidence records no role for a file: every declaring file has the role `project` unless a role reading gives it
+another. The ruleset decides what
 the role of a declaring file does to the determination, with one of three treatments: `count`, whose licenses join
 the concluded license; `ignore`, which is recorded as not counted; and `undetermined`, which leaves the determination
 undetermined, with an open item for the file, until a role reading gives it a role whose treatment is `count` or

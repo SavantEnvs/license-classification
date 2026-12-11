@@ -191,8 +191,9 @@ does so even while one of its options is open, such as a text that no source can
 choice in two files, `LICENSE-MIT` and `LICENSE-GPL`, comes out with the stricter of the two, strong copyleft, until a
 reader records the choice ([Readings and review](#readings-and-review)). The ruleset also gives each declaring file's
 **role** a treatment, `count`, `ignore`, or `undetermined`. The role says what part the code that a file covers plays,
-such as `project`, `vendored`, `docs`, or `assets`. The scan makes every declaring file `project`, which the reference
-ruleset counts, and a role reading can set one aside, such as a root license file that covers only the project's fonts.
+such as `project`, `vendored`, `docs`, or `assets`. Every declaring file is `project`, which the reference ruleset
+counts, unless a role reading gives it another role, as a reader does to set aside a root license file that covers
+only the project's fonts.
 [doc/ruleset.md](doc/ruleset.md#combination) has an example and covers exceptions (`WITH`).
 
 ### Defaults and the ruleset's owner
