@@ -59,7 +59,7 @@ These are the choices a ruleset can make:
 The reference ruleset uses `["scancode-toolkit", "licensee"]` with `first-applicable`. ScanCode reports every license
 statement of a file and its rules of evidence judge each of them, so it decides; licensee reports at most one license
 per file, and it decides a file only when ScanCode could not read it or found nothing there that it admitted or
-contested, as for a license text that ScanCode does not know and licensee's Dice matcher recognizes. Under `all`,
+contested, as for a license text that ScanCode does not know and licensee's `dice` matcher recognizes. Under `all`,
 licensee's mistakes would add licenses, such as the deprecated `GPL-3.0` that it reports for some GPL texts, which is
 classified as strong copyleft whatever the project declares. Where the two disagree about a file, `review` lists the
 disagreement, and it raises no open item.

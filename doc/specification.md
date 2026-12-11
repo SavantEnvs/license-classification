@@ -739,7 +739,7 @@ Under `first-applicable`, the first provider in the order that testifies decides
 are not weighed. A provider whose answer is `fail` or `⊥`, or whose detections are all excluded, is passed over, as a
 source without an entry is in an authority walk. Under the reference ruleset, `⟨scancode-toolkit, licensee⟩` with
 `first-applicable`, licensee decides a file only when ScanCode could not read it or admitted and contested nothing in
-it, as for a license text that ScanCode does not know and licensee's Dice matcher recognizes.
+it, as for a license text that ScanCode does not know and licensee's `dice` matcher recognizes.
 
 The **admitted** and the **contested** detections of `f` are those of `X(f)` with that verdict:
 
