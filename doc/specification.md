@@ -276,7 +276,10 @@ fields. Abstractly, an evidence document `E` has:
 - a sequence of readings `E.readings = ⟨r₀, …, rₘ₋₁⟩`, in recorded order. The **position** `pos(r)` of a reading is
   its index in this sequence. Each reading has an `id`, a `date`, a set `files` of cited paths, and a set
   `supersedes` of reading ids. A role reading also has a path `path`, never `.`, and a `role`; a declared reading
-  also has a location `scope` and an expression `expression`; a note reading has nothing more.
+  also has a location `scope` and an expression `expression`; a note reading has nothing more. Every reading also has
+  a `kind`, which is `role`, `declared`, or `note`, a `statement` in the reader's words, and a `reader`, with its own
+  `kind`, `person` or `agent`, and an `id`. Section 6 reads the kind of a reading and neither its statement nor its
+  reader.
 
 The roles are `project`, `vendored`, `build`, `test`, `docs`, `example`, `optional`, `assets`, and `unclear`.
 
@@ -394,6 +397,11 @@ Abstractly, a ruleset `R` has:
   `treat`, a total map from the nine roles to the treatments `count`, `ignore`, and `undetermined`;
 - **defaults** `R.defaults`, a sequence of defaults. Each default `d` has an `id`, a subject `subj(d)`, a question
   `q(d)`, an `answer(d)`, and a `reference(d)`.
+
+In the ruleset's JSON, `R.providers` and `R.hearing` are the members `order` and `combining` of `providers`; `rank`,
+`walks`, and `treat` are the members `ranking`, `exceptions.walks`, and `roles` of `combination`; and a default's
+subject, question, and answer are its `applies_to`, `question`, and `answer`. The `reason` of `exceptions` and the
+`reason` of a default tell a reader why the owner chose them, and no part of section 6 reads them.
 
 **Typed subjects.** The subject of a default has one of three types, read from `applies_to`:
 
