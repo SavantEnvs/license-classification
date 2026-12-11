@@ -2,8 +2,9 @@
 
 This page walks the small fixture project in `tests/fixtures/tiny-project` from its first scan to a determined
 license. It shows what the scan reads, what it cannot decide, how a reader settles it, and how two rulesets reach
-different conclusions from the same evidence. Every command and output below is real; the commands run in an empty
-directory next to a clone of this repository, with the reference ruleset's data already fetched, licensee on the
+different conclusions from the same evidence. The outputs below are written against the specification, and they will
+be regenerated from real runs when the implementation lands. The commands run in an empty directory next to a clone of
+this repository, with the reference ruleset's data already fetched, licensee on the
 `PATH`, and no config installed under `~/.config/license-classification/` or `/etc/xdg/license-classification/`, so
 the reference configs apply unless an option names another file.
 
@@ -140,9 +141,11 @@ applies; [evidence.md](evidence.md#the-readings) gives the rules.
 
 The reading applies to `NOTICE`, so the file now contributes the text. Under the reference ruleset the determination
 is still undetermined, with one open item, `Is the license text with SHA-256
-10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?`. No source can answer for a
-text written for one project. Whether such terms are acceptable is not a fact about the project; it is a decision, and
-it belongs to the owner of the ruleset.
+10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?`. Either a reader or the
+ruleset's owner can settle an item about a text: a reader by a declared reading that names the published license the
+text turns out to be, and the owner by a default on its digest. The Quiet Harbor License has no published name, so no
+reading can name it, and no source can answer for a text written for one project. Whether such terms are acceptable
+is not a fact about the project; it is a decision, and here it belongs to the owner of the ruleset.
 
 ## The determination under two rulesets
 
@@ -236,12 +239,12 @@ text form:
 | --- | --- | --- |
 | `evidence` | the first line | The evidence reviewed: `sha256`, the digest of its canonical form, and its `snapshot`, with `repository`, `commit`, and `tree`. |
 | `declaring_files` | Files that declare the license | One object for each declaring file, sorted by path. |
-| `unread_files` | Files a provider could not read | The declaring files that a provider could not read and that no active reading cites, sorted by path, each with its `path` and its `errors`, each error with its `provider`, a `name` and a `version`, and its `message`. |
+| `unread_files` | Files a provider could not read | The declaring files that no provider the ruleset hears read, because each of them failed on the file, did not run, or did not examine it, and that no active reading cites, sorted by path. Each has its `path` and its `errors`, the errors that the evidence records for the file, each with its `provider`, a `name` and a `version`, and its `message`; the list is empty when no provider failed on the file. |
 | `contested` | Contested detections | The contested detections of declaring files that no active reading cites, sorted by path, each with the `path`, the `provider` by name, the `expression`, the `rule_of_evidence`, and the `lines` it covers in the file, `[first, last]`, or null when it has none. |
-| `silent_files` | License files in which nothing was found | The license files, cited by no active reading, in which no provider that the ruleset hears admitted or contested anything, sorted by path, each with its `path` and its `text_sha256`. |
+| `silent_files` | License files in which nothing was found | The declaring files of the kind `license`, cited by no active reading, that some provider the ruleset hears read and in which none of those providers admitted or contested anything, sorted by path, each with its `path` and its `text_sha256`. |
 | `unknown_texts` | Texts that match no published license | The unknown texts of the admitted detections of declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
 | `disagreements` | Files in which the providers found different licenses | The declaring files, cited by no active reading, in which the providers that read them admitted different licenses or texts, sorted by path. Each has its `path` and, under `providers`, what each provider admitted: its `provider`, the `expressions` it admitted, and the digests of the unknown `texts`. |
-| `unapplied_readings` | Declared readings that do not apply | For each declaring file whose newest declared reading does not apply, the `reading` by id, the `path`, and the licenses of its admitted and contested detections that the reading `omitted`, sorted by path. |
+| `unapplied_readings` | Declared readings that do not apply | For each declaring file whose candidate, the newest active declared reading that cites the file and whose scope covers it, does not apply because it omits a license ([evidence.md](evidence.md#the-readings)), the `reading` by id, the `path`, and the licenses of the file's admitted and contested detections that the reading `omitted`, sorted by path. A reading that cites a file with nothing to restate, such as a README whose only detection was excluded, is no candidate there and is not listed. |
 | `determination` | Open items | The open items of the determination under the configured ruleset, split by who can settle them. |
 
 A declaring file has its `path`, its `kind`, its `pattern` or its `referenced_by` as the evidence records them, its
@@ -255,9 +258,13 @@ with the members it has in the determination (`kind`, `subject`, `topic`, `paths
 
 - `for_readers` holds the role items, the detection items, the file items, and the items about unknown texts. Each
   item has one more member, `reading`, the kind of reading that would settle it: `role` for a role item, and
-  `declared` for the others.
-- `for_ruleset_owner` holds the items about licenses, which only the ruleset's owner settles.
-- `for_new_scan` holds the item of a project that declares no license, whose subject is `NONE`.
+  `declared` for the others. The ruleset's owner can also settle an item about an unknown text, with a default on its
+  digest, as the walk-through above does.
+- `for_ruleset_owner` holds the items about licenses, which the ruleset's owner settles with a default.
+- `for_new_scan` holds the item of a project that declares no license, whose subject is `NONE`. A reading settles it
+  when some declaring file has something to restate: a file that no provider the ruleset hears read, a license file in
+  which they found nothing, or a file with an admitted or a contested detection. When no declaring file has, only a
+  new scan settles it.
 
 Each list is sorted by kind, subject, topic, and question. The first review of this page writes, in part:
 
