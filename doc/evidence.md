@@ -27,7 +27,7 @@ digest identifies it. Determinations cite that digest.
 | `snapshot` | The snapshot the evidence describes. |
 | `producer` | The program that wrote the evidence, with its version and the core config it ran with. |
 | `providers` | The evidence providers that ran, each with its name, its version, the config it ran with, and the identifiers it marked as unknown. |
-| `files` | Every [declaring file](#the-declaring-files), with its kind, its digests, and its role. |
+| `files` | Every [declaring file](#the-declaring-files), with its kind and its digests. |
 | `findings` | What each provider answered about each declaring file. |
 | `readings` | What readers established, in the order they were recorded. |
 
@@ -298,9 +298,10 @@ exit status 2.
 
 ## Roles
 
-Each declaring file carries the role of the code it covers. A test helper under the GPL plays another part than a
-vendored copy of a GPL library compiled into the program, and the role records which part a file plays. The roles
-follow the reasons of the path excludes of the [OSS Review Toolkit (ORT)](https://oss-review-toolkit.org/):
+A declaring file has a role, which is the part that the code it covers plays. A test helper under the GPL plays
+another part than a vendored copy of a GPL library compiled into the program, and the role says which part a file
+plays. The roles follow the reasons of the path excludes of the
+[OSS Review Toolkit (ORT)](https://oss-review-toolkit.org/):
 
 | Role | Meaning | ORT's path-exclude reason |
 | --- | --- | --- |
@@ -315,15 +316,14 @@ follow the reasons of the path excludes of the [OSS Review Toolkit (ORT)](https:
 | `unclear` | Code whose role is not decided. | |
 
 The evidence records no role for a file: every declaring file has the role `project` unless a role reading gives it
-another. The ruleset decides what
-the role of a declaring file does to the determination, with one of three treatments: `count`, whose licenses join
-the concluded license; `ignore`, which is recorded as not counted; and `undetermined`, which leaves the determination
-undetermined, with an open item for the file, until a role reading gives it a role whose treatment is `count` or
-`ignore`. The reference ruleset counts
-`project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and gives `unclear`
-the treatment `undetermined`. So every declaration counts unless a reader records otherwise: a root license file that
-covers only the project's fonts is set aside with a role reading that records it as `assets` or `docs`, because a
-declared reading can restate a file's licenses but never remove one that the providers found.
+another. The ruleset decides what the role of a declaring file does to the determination, with one of three treatments:
+`count`, whose licenses join the concluded license; `ignore`, which is recorded as not counted; and `undetermined`,
+which leaves the determination undetermined, with an open item for the file, until a role reading gives it a role whose
+treatment is `count` or `ignore`. The reference ruleset counts `project`, `vendored`, and `assets`, ignores `test`,
+`build`, `docs`, `example`, and `optional`, and gives `unclear` the treatment `undetermined`. So every declaration
+counts unless a reader records otherwise: a root license file that covers only the project's fonts is set aside with a
+role reading that records it as `assets` or `docs`, because a declared reading can restate a file's licenses but never
+remove one that the providers found.
 
 ## The findings
 
@@ -506,7 +506,8 @@ How readings take effect:
 
 - For each declaring file, the active role reading with the most specific location covering it gives its role. Among
   equally specific ones, the reading with the latest `date` wins, and among those with the same date, the one recorded
-  last. The role reading replaces the role the scan gave, and so decides whether the file counts.
+  last. The role reading replaces the role `project` that the file has without one, and so decides whether the file
+  counts.
 - An active declared reading is considered for each declaring file it cites that lies within its scope and that has
   something to restate: an admitted or a contested detection, no provider the ruleset hears that read it, or, for a
   file of the kind `license`, nothing that those providers admitted or contested. Among the readings considered for a
