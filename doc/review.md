@@ -259,9 +259,11 @@ with the members it has in the determination (`kind`, `subject`, `topic`, `paths
   digest, as the walk-through above does.
 - `for_ruleset_owner` holds the items about licenses, which the ruleset's owner settles with a default.
 - `no_license` holds the item of a project that declares no license, whose subject is `NONE`, which a reading or a new
-  scan settles. A reading settles it when some declaring file has something to restate: a file that no provider the ruleset hears read, a license file in
-  which they found nothing, or a file with an admitted or a contested detection. When no declaring file has, only a
-  new scan settles it.
+  scan settles. A declared reading settles it when it applies to a counted file and gives that file a license, and a
+  role reading settles it when it gives a role whose treatment is `count` to a declaring file that has a license.
+  Either needs a declaring file with something to restate: a file that no provider the ruleset hears read, a license
+  file in which they found nothing, or a file with an admitted or a contested detection. When no declaring file has
+  one, only a new scan settles it.
 
 Each list is sorted by kind, subject, topic, and question. The first review of this page writes, in part:
 
