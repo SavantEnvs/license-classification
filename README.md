@@ -200,7 +200,8 @@ only the project's fonts.
 
 A ruleset's **owner** is whoever writes or copies it. The reference ruleset is a reproducible baseline, not a
 recommendation, and has no defaults. A **default** is the owner's answer to a question about one license where no
-source answers; `validate` rejects one where a source does. An owner who disagrees with an authority changes the
+source answers; `validate` rejects one where a source does, and one on a `LicenseRef-` name that no source of the
+ruleset lists. An owner who disagrees with an authority changes the
 order of the sources or the translation of their values, in plain view.
 
 To make your own ruleset, copy the reference ruleset, give it a new name and version, add defaults, and validate it.

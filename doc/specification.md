@@ -440,7 +440,8 @@ optionally followed by ` WITH ` and a second such name, where `WITH` is in capit
 side. Neither name may begin with `DocumentRef-`, `AdditionRef-`, or `LicenseRef-sha256-`, the last because a text is
 the subject `{"text_sha256": t}` and never a license. So `X with Y`, `X  WITH Y`, and `LicenseRef-sha256-…` fail the
 schema, while `LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06` passes it. The string is not split into tokens; it is the
-subject as written. Rule 5 of section 5.3 adds that neither name is a keyword. Two subjects are equal when they have the
+subject as written. Rule 5 of section 5.3 adds that neither name is a keyword, and rule 6 that a `LicenseRef-` name is
+one that a source of the ruleset lists, which the Liferay name above is not under the reference ruleset. Two subjects are equal when they have the
 same type and equal strings, compared exactly. Section 5.3 says which defaults are well typed.
 
 ## 4. Source data
@@ -627,6 +628,13 @@ some walk asks about.
 5. **Names.** In a default whose `applies_to` is `{"license": s}`, every name in `s` is an identifier in the sense of
    section 3.2, so none equals `AND`, `OR`, or `WITH` regardless of case. A default on `{"license": "AND"}` or on
    `{"license": "Foo WITH or"}` makes the ruleset invalid, although the schema accepts both.
+6. **Source names.** In a default whose `applies_to` is `{"license": s}`, every name in `s` that begins with
+   `LicenseRef-` is a name of one of the ruleset's pinned sources: some source of `R` has an entry for it, compared by
+   key (section 4.2). A default on a misspelled name would validate and never be consulted, and the sources are the
+   ruleset's own record of which names exist, so a name that none of them lists makes the ruleset invalid. Under the
+   reference ruleset, a default on `LicenseRef-scancode-warranty-disclaimer` passes this rule, since the `scancode`
+   source has an entry for it, and a default on `LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06` fails it. An identifier
+   without the prefix `LicenseRef-` is not checked by this rule.
 
 ### 5.4 Gates
 
