@@ -48,10 +48,10 @@ This document specifies five things:
 - the **configuration** of each component: which file each component reads, where it is found, and how the file used
   is recorded (section 11).
 
-It does not specify how the providers are run, beyond the options that their configuration files fix, how readings are
-recorded (`review`), how source data is downloaded (`fetch`), the wording of error messages, or the command line beyond
-the options and the `config` command of section 11. Section 1.3 says which observable behavior of the command line
-conforms.
+It does not specify how the providers are run, beyond the options that their configuration files fix, how `review` shows
+what needs a reader and records readings, beyond the readings that `review --add-reading` must refuse (sections 6.4 and
+11.2), how source data is downloaded (`fetch`), the wording of error messages, or the command line beyond the options
+and the `config` command of section 11. Section 1.3 says which observable behavior of the command line conforms.
 
 ### 1.2 Normative language
 
@@ -85,8 +85,8 @@ and 6.4), the checks run in a fixed order, and the first that fails gives the st
    with status 1;
 2. the availability of the source data (section 4), which fails with status 2;
 3. the checks that need the source data, which fail with status 1: the typing of a default on an exception identifier
-   and on an unknown identifier and the names of a default (section 5.3), the coverage rule (section 5.5), and the
-   names of the active declared readings (section 6.4).
+   and on an unknown identifier and the source names of a default (rule 6 of section 5.3), the coverage rule (section
+   5.5), and the names of the active declared readings (section 6.4).
 
 So a ruleset with an ill-typed default on an exception identifier exits with status 2 when its source data is missing,
 and with status 1 when the data is available.
