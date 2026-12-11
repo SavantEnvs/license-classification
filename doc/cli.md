@@ -9,7 +9,7 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 | --- | --- |
 | `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree's declaring files, by default to `license-evidence.json`. |
 | `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
-| `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader, such as contested detections and license files in which nothing was found, and which open items of the determination under the ruleset a reading can settle. |
+| `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader, such as contested detections and license files in which nothing was found, and the open items of the determination under the ruleset in three lists: the items a reading settles, the items the ruleset's owner settles with a default, and the item of a project that declares no license. |
 | `review EVIDENCE --add-reading=FILE [--ruleset=FILE] [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given. |
 | `validate [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
 | `fetch [--ruleset=FILE]` | Downloads the data of the ruleset's sources that no local copy holds, checking each file against its pinned SHA-256 digest. |
@@ -91,9 +91,11 @@ status.
 
 `review` lists the open items of the determination under the configured ruleset, so it needs the ruleset's source
 data, as `determine` does. `review --add-reading` reads the ruleset and its source data too, because it refuses a
-declared reading that names a license which is neither an SPDX identifier, a name in the evidence's own detections, a
-name of one of the ruleset's sources, nor a text named by a digest that the evidence records; `determine` refuses
-evidence with such a reading in the same way. It reads no other config.
+declared reading that names a license which is neither an SPDX identifier that a `spdx-license-list` source of the
+ruleset lists, a name in the evidence's own detections, a `LicenseRef-` name of one of the ruleset's sources, nor a
+text named by a digest that the evidence records; `determine` refuses evidence with such a reading in the same way.
+Both forms of `review` take the ruleset given with `--ruleset`, and without that option they find it at the locations
+above, as the other commands do. `review` reads no other config.
 
 Every command writes its documents in canonical form: UTF-8 JSON with sorted keys, two-space indentation, no
 floating-point numbers, and a trailing newline. The same inputs therefore always give the same bytes, and the SHA-256
