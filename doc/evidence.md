@@ -149,8 +149,8 @@ reads on a given machine, run `license-classification config`.
 A **license file** is a file whose name says that it holds a license, a copyright, or a notice, such as `LICENSE`,
 `COPYING.LESSER`, `NOTICE`, or `LICENSES/MIT.txt`. The core config decides which names those are, with one list,
 `license_files`, read as a `.gitignore` file is, without regard to case: the last pattern that matches a name wins, and
-a pattern that starts with `!` makes the files it matches not license files. A directory that the patterns make a
-license file in this way, such as `LICENSES`, is a **license directory**, and every file under it is a license file,
+a pattern that starts with `!` makes the files it matches not license files. A directory that the list selects in this
+way, such as `LICENSES`, is a **license directory**, and every file under it is a license file,
 whatever its extension. The reference core config lists the license file names first; then `!*/`, so that a directory
 such as `src/notice/` does not become a license directory just because its name matches; then `licenses/`,
 `licences/`, `license/`, and `licence/`, the only names of license directories; and last exceptions such as `!*.c`
@@ -325,7 +325,8 @@ follow the reasons of the path excludes of the [OSS Review Toolkit (ORT)](https:
 The scan gives every declaring file the role `project`, and only a role reading changes it. The ruleset decides what
 the role of a declaring file does to the determination, with one of three treatments: `count`, whose licenses join
 the concluded license; `ignore`, which is recorded as not counted; and `undetermined`, which leaves the determination
-undetermined, with an open item for the file, until a role reading gives it another role. The reference ruleset counts
+undetermined, with an open item for the file, until a role reading gives it a role whose treatment is `count` or
+`ignore`. The reference ruleset counts
 `project`, `vendored`, and `assets`, ignores `test`, `build`, `docs`, `example`, and `optional`, and gives `unclear`
 the treatment `undetermined`. So every declaration counts unless a reader records otherwise: a root license file that
 covers only the project's fonts is set aside with a role reading that records it as `assets` or `docs`, because a
@@ -469,11 +470,14 @@ license tag, the `declaring_flags` of `scancode.json`, and they are applied in t
 | Rule | When | Verdict |
 | --- | --- | --- |
 | S1 | none of the detection's matches lies in its own file, as when ScanCode filled an empty license field of a manifest from `COPYING` | excluded |
-| S2 | the file is a license file or a manifest | admitted |
-| S3 | the file is a README or a referred file, and every match of the file is declaring | admitted |
-| S4 | the file is a README or a referred file, and no match of the file is declaring, as in "see LICENSE" or "we don't support the proprietary PSD format" | excluded |
-| S5 | the file is a README or a referred file, and every license that a match of the file mentions without declaring is also declared by another of its matches, or is unknown, as a notice that also names its own license | admitted |
-| S6 | the file is a README or a referred file | contested |
+| S2 | the file is of the kind `license` or `manifest` | admitted |
+| S3 | the file is of the kind `readme` or `reference`, and every match of the file is declaring | admitted |
+| S4 | the file is of the kind `readme` or `reference`, and no match of the file is declaring, as in "see LICENSE" or "we don't support the proprietary PSD format" | excluded |
+| S5 | the file is of the kind `readme` or `reference`, and every license that a match of the file mentions without declaring is also declared by another of its matches, or is unknown, as a notice that also names its own license | admitted |
+| S6 | the file is of the kind `readme` or `reference` | contested |
+
+The rules test the file's kind, not its name. A file whose name is a license file's but that `declaring_files` selects
+below the root, such as `docs/licence.txt`, has the kind `readme` and is judged by S3 to S6.
 
 So a README whose notice of the Apache License 2.0 ScanCode merged with the words "Non Commercial" two lines below, as
 `Apache-2.0 AND LicenseRef-scancode-proprietary-license`, has a contested detection: a person has to read whether those
@@ -502,22 +506,25 @@ declared reading adds `scope`, which is `.` for the whole snapshot or a path, an
 project declares for that scope. A note reading adds nothing.
 
 A reading is never edited or removed. A newer reading replaces older ones by listing them under `supersedes`, and
-the evidence is invalid if a reading supersedes itself, one that is not earlier, or one with a later date. A reading
-that no other reading supersedes is active.
+the evidence is invalid if a reading supersedes an id that no reading has, itself, one that is not earlier, or one
+with a later date. A reading that no other reading supersedes is active.
 
 How readings take effect:
 
 - For each declaring file, the active role reading with the most specific location covering it gives its role. Among
   equally specific ones, the reading with the latest `date` wins, and among those with the same date, the one recorded
   last. The role reading replaces the role the scan gave, and so decides whether the file counts.
-- An active declared reading applies to each declaring file it cites that lies within its scope and that has something
-  to restate: an admitted or a contested detection, no provider that could read it, or, for a license file, nothing
-  that the providers found. Its expression replaces the licenses and unknown texts of the file, but only when it names
-  every license of the file's admitted and contested detections, other than the unknown ones, so a reading can restate
-  or complete what the providers found, and say what a contested statement means, but cannot remove a license they
-  found. When several declared readings apply to one file, only the one with the latest `date`, or the last recorded
-  among those with the same date, is tried, and when it omits a license, no older one is tried in its place; `review`
-  lists such a reading with the licenses it omits. A reading that cites several declaring files can state a choice that
+- An active declared reading is considered for each declaring file it cites that lies within its scope and that has
+  something to restate: an admitted or a contested detection, no provider the ruleset hears that read it, or, for a
+  file of the kind `license`, nothing that those providers admitted or contested. Among the readings considered for a
+  file, the one with the latest `date`, or the last recorded among those with the same date, is the file's
+  **candidate**, and no other is tried. The candidate **applies** when its expression names every license of the
+  file's admitted and contested detections, other than the unknown ones, and its expression then replaces the licenses
+  and unknown texts of the file. So a reading can restate or complete what the providers found, and say what a
+  contested statement means, but cannot remove a license they found. When the candidate omits a license, it does not
+  apply, no older reading is tried in its place, and `review` lists it with the licenses it omits. A file with nothing
+  to restate, such as a README whose only detection was excluded, has no candidate, so a declared reading that cites it
+  changes nothing there. A reading that cites several declaring files can state a choice that
   the files make together: cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the
   `AND` that the two files would otherwise give.
 - A declared reading may name an unknown text as `LicenseRef-sha256-` followed by its digest, such as the
@@ -528,10 +535,13 @@ How readings take effect:
   published name.
 - A note reading has no effect on a determination.
 
-`review --add-reading` refuses a reading that fails the schema, reuses an id, cites a file that the evidence does not
-list, covers no file of the evidence, or supersedes a reading that is already superseded. Only the first two make the
-evidence invalid. The other three are checks that `review` makes to catch a reader's mistake, and evidence that holds
-such a reading is still valid. The walk-through in [review.md](review.md) records readings against a fixture project.
+`review --add-reading` refuses a reading that would make the evidence invalid, and three more. The evidence is invalid
+when a reading fails the schema, reuses an id, supersedes an id that no earlier reading with a date no later than its
+own has, has an expression outside the SPDX grammar, or names an identifier that begins with `LicenseRef-sha256-` but
+is not followed by exactly 64 lowercase hexadecimal digits. The three more are a reading that cites a file that the
+evidence does not list, one that covers no file of the evidence, and one that supersedes a reading that is already
+superseded. These are checks that `review` makes to catch a reader's mistake, and evidence that holds such a reading
+is still valid. The walk-through in [review.md](review.md) records readings against a fixture project.
 
 A new scan writes evidence without readings. Readings rest on the files of one snapshot, so the readings for a new
 snapshot are recorded against its evidence.
