@@ -73,7 +73,7 @@ Files that declare the license: 3
     scancode-toolkit: nothing
   README.md (readme '/readme[-_.]?*')
     scancode-toolkit: nothing
-Files a provider could not read: 0
+Files no heard provider read: 0
 Contested detections: 0
 License files in which nothing was found: 1
   NOTICE: text 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68
@@ -236,7 +236,7 @@ text form:
 | --- | --- | --- |
 | `evidence` | the first line | The evidence reviewed: `sha256`, the digest of its canonical form, and its `snapshot`, with `repository`, `commit`, and `tree`. |
 | `declaring_files` | Files that declare the license | One object for each declaring file, sorted by path. |
-| `unread_files` | Files a provider could not read | The declaring files that no provider the ruleset hears read, because each of them failed on the file, did not run, or did not examine it, and that no active reading cites, sorted by path. Each has its `path` and its `errors`, the errors that the evidence records for the file, each with its `provider`, a `name` and a `version`, and its `message`; the list is empty when no provider failed on the file. |
+| `unread_files` | Files no heard provider read | The declaring files that no provider the ruleset hears read, and that no active reading cites, sorted by path: a provider may have failed on the file, not run, or not examined it, as licensee does not examine a file outside the root. Each has its `path` and its `errors`, the errors that the evidence records for the file, each with its `provider`, a `name` and a `version`, and its `message`; the list is empty when no provider failed on the file. |
 | `contested` | Contested detections | The contested detections of declaring files that no active reading cites, sorted by path, each with the `path`, the `provider` by name, the `expression`, the `rule_of_evidence`, and the `lines` it covers in the file, `[first, last]`, or null when it has none. |
 | `silent_files` | License files in which nothing was found | The declaring files of the kind `license`, cited by no active reading, that some provider the ruleset hears read and in which none of those providers admitted or contested anything, sorted by path, each with its `path` and its `text_sha256`. |
 | `unknown_texts` | Texts that match no published license | The unknown texts of the admitted detections of declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
@@ -258,8 +258,8 @@ with the members it has in the determination (`kind`, `subject`, `topic`, `paths
   `declared` for the others. The ruleset's owner can also settle an item about an unknown text, with a default on its
   digest, as the walk-through above does.
 - `for_ruleset_owner` holds the items about licenses, which the ruleset's owner settles with a default.
-- `for_new_scan` holds the item of a project that declares no license, whose subject is `NONE`. A reading settles it
-  when some declaring file has something to restate: a file that no provider the ruleset hears read, a license file in
+- `no_license` holds the item of a project that declares no license, whose subject is `NONE`, which a reading or a new
+  scan settles. A reading settles it when some declaring file has something to restate: a file that no provider the ruleset hears read, a license file in
   which they found nothing, or a file with an admitted or a contested detection. When no declaring file has, only a
   new scan settles it.
 
@@ -281,7 +281,6 @@ Each list is sorted by kind, subject, topic, and question. The first review of t
     ...
   ],
   "determination": {
-    "for_new_scan": [],
     "for_readers": [
       {
         "kind": "file",
@@ -293,6 +292,7 @@ Each list is sorted by kind, subject, topic, and question. The first review of t
       }
     ],
     "for_ruleset_owner": [],
+    "no_license": [],
     "ruleset": {"name": "reference", "sha256": "04ac7b419d85453d1f266a9b0c63d3c2609a32d5fa29722ff2a7921ce0d96aef", "version": "1.0.0"}
   },
   "silent_files": [

@@ -282,7 +282,7 @@ the evidence depend on where the scan ran:
 
 A provider that could not read a file has no finding for it. When no provider that the ruleset hears could read a
 counted declaring file, the determination leaves its license open, with an open item of kind `file`, until a declared
-reading states it, and `review` lists the file among the files a provider could not read. An error of the scan as a
+reading states it, and `review` lists the file among the files no heard provider read. An error of the scan as a
 whole, as when ScanCode cannot load its license index, writes no evidence and exits with status 2.
 
 ### licensee's reports
