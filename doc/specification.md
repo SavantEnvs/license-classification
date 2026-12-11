@@ -2150,10 +2150,12 @@ at the end of the text. This is how ScanCode numbers the lines of a text file. T
 
 - `f.text`, the text digest of a declaring file, recorded as the file's `text_sha256`, is the digest of its whole
   text.
-- `h(m)`, the text digest of a match, is the digest of the whole text of `src(m)` when `src(m)` is a license file or
-  `lines(m)` is `⊥`, the digest of the text of the license field as ScanCode extracted it when the match is in the
-  license field of a manifest, and otherwise the digest of the lines `m.start_line` to `m.end_line` of the text of
-  `src(m)`, where lines beyond the end of the text contribute nothing. Because the digest of a match in a license file
+- `h(m)`, the text digest of a match, is the first of these that applies: the digest of the whole text of `src(m)`
+  when `src(m)` is a license file; the digest of the text of the license field as ScanCode extracted it when the match
+  is in the license field of a manifest; the digest of the whole text of `src(m)` when `lines(m)` is `⊥`; and
+  otherwise the digest of the lines `m.start_line` to `m.end_line` of the text of `src(m)`, where lines beyond the end
+  of the text contribute nothing. A match in a manifest's license field has no lines, so the order matters: such a
+  match gets the digest of the field, not of the whole manifest. Because the digest of a match in a license file
   covers the whole file, a ruling on the text of a custom `LICENSE` stays valid when ScanCode splits that text into
   matches differently.
 - `h(x)`, the text digest of a detection `x` of a file `f`, is `f.text` when `f` is a license file. Otherwise, when

@@ -356,7 +356,7 @@ Each **match** has:
 | `expression` | The match's own SPDX expression. |
 | `from_file` | The path of the file whose text the match covers. It is the detection's own file, except for a match that ScanCode copied from a file that the detection refers to, or that its package handler took from a file beside a manifest. |
 | `start_line`, `end_line` | The lines the match covers, absent when the provider gives none, as for licensee and for a manifest's license field. |
-| `text_sha256` | The digest of the match's text: of the whole of `from_file` when it is a license file or when the match has no lines, of the license field when it is a manifest's, and otherwise of the lines it covers. |
+| `text_sha256` | The digest of the match's text, by the first case that applies: of the whole of `from_file` when it is a license file; of the license field, as ScanCode extracted it, when the match is in a manifest's license field; of the whole of `from_file` when the match has no lines; and otherwise of the lines it covers. |
 | `raw` | The provider's own description of the match, verbatim. For ScanCode: the `rule_identifier`, the rule's flags `is_license_text`, `is_license_notice`, `is_license_reference`, `is_license_tag`, `is_license_intro`, and `is_license_clue`, its `referenced_filenames`, and the match's `score`, `matched_length`, `match_coverage`, and `rule_relevance`. For licensee: its `matcher`, with the matcher's `name` and `confidence`. |
 
 The text of a file, for its digests, is its bytes decoded as UTF-8, or as Latin-1 when they are not valid UTF-8, with
