@@ -178,11 +178,14 @@ These are the reference ruleset's class rules and ranking:
 "ranking": ["non-open-source", "maximal", "network", "strong", "weak", "permissive"]
 ```
 
-The rules are tried in order. A rule is skipped when one of its conditions is answered and fails. When the first
+The rules are tried in order. A rule is skipped when one of its conditions fails, which happens when the question it
+names is decided and the condition does not list the result: the question is answered with an answer that is not
+listed, or its `ask_when` rules it out. When the first
 rule that is not skipped depends on an open question, the class is open until that question is answered. When every
 rule is skipped, the class itself is an open item.
 
-Under the reference ruleset, a file tagged `SPDX-License-Identifier: MIT OR GPL-2.0-only` keeps its `OR` in the
+Under the reference ruleset, a root `LICENSE` whose only line is `SPDX-License-Identifier: MIT OR GPL-2.0-only` keeps
+its `OR` in the
 concluded expression, and its class is the least restrictive of the choices, here `permissive`, since the recipient
 may pick MIT. Under `least-restrictive`, a choice also moves forward when some of its options are still open: its class
 is picked from the options whose class is known, and it stays open only when every option is open. So `MIT OR
@@ -190,7 +193,8 @@ LicenseRef-sha256-…`, a choice between MIT and a text that no source can class
 text raises no open item. An open option could only make the choice less restrictive, so the class picked is never
 less restrictive than the truth. Under `most-restrictive`, and for `AND` under either algorithm, any open operand keeps
 the class open. The licenses of different files are joined with `AND`, and their class is the most restrictive among
-them, since all of them apply. A snapshot with that file and an Apache-2.0 file concludes
+them, since all of them apply. A snapshot with that `LICENSE` and a `LICENSE-APACHE` that holds the Apache License 2.0
+concludes
 `Apache-2.0 AND (GPL-2.0-only OR MIT)`, permissive. The determination also lists each license separately, with its
 own answers, class, and files.
 
@@ -273,7 +277,10 @@ A default on a license or on a text answers a question that no authority answers
 of the evidence, identified by its digest, which no published source can ever list, so only a default or a declared
 reading can settle it. A provider writes such a text with an unknown identifier, such as
 `LicenseRef-scancode-unknown-license-reference`, and a determination names it `LicenseRef-sha256-<digest>`, with the
-digest of the text the provider saw: the whole file for a license file, and the lines of the statement otherwise. The
+digest of the text that the provider's matches carrying that identifier cover: the whole file for a license file, and
+the lines of those matches otherwise. When several matches carry it, one digest of their digests stands for all of
+them, and only when no match carries it, as when the provider writes the identifier in the statement's expression
+alone, is the digest that of the whole statement. The
 same identifier stands for different texts in different projects, so a default on the identifier would answer for all
 of them at once; it is rejected, and the owner writes the default on the digest instead.
 
@@ -311,7 +318,8 @@ other things requires a treatment for each of the nine roles, and then checks th
   and no question depends on itself through `ask_when`;
 - every class that a class rule gives is in the ranking;
 - default ids are unique, no two defaults answer the same question for the same subject, each answer is one of the
-  question's answers, and each license a default names is a valid SPDX expression;
+  question's answers, and each license a default names is a single license name, or two joined as `X WITH Y`, in the
+  exact form that the schema checks, with no name that is `AND`, `OR`, or `WITH` in any case;
 - every default can be consulted: none names a license exception on its own, such as `Classpath-exception-2.0`, since
   an exception is a clause added to a license and no question is asked about it, and none names `X WITH Y` unless
   `walks` has a `pair` walk. An identifier is an exception when the ruleset's SPDX License List data lists it as one,
@@ -397,7 +405,32 @@ classes differently, ask other questions, consult other sources in another order
 ## Writing a ruleset
 
 Start from a copy of the reference ruleset, change `name` and `version`, and edit what you need. This walk-through
-adds a default for an unknown license text that the reference ruleset leaves open:
+adds defaults for an unknown license text that the reference ruleset leaves open. In a copy saved as `acme.json`, with
+`name` set to `acme`, the defaults go into the list `defaults`, keyed on the text's digest:
+
+```json
+"defaults": [
+  {
+    "id": "harbor-open-source",
+    "applies_to": {"text_sha256": "10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68"},
+    "question": "open-source",
+    "answer": "no",
+    "reason": "The Quiet Harbor License permits no use beyond reading, keeping, and handing on the files.",
+    "reference": "Acme open-source policy, section 4.2"
+  },
+  {
+    "id": "harbor-kind",
+    "applies_to": {"text_sha256": "10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68"},
+    "question": "kind",
+    "answer": "free-restricted",
+    "reason": "The license lets anyone hold and pass on the files, under restrictions.",
+    "reference": "Acme open-source policy, section 4.2"
+  }
+]
+```
+
+The first default answers whether the text is open source, and the second answers what kind of license it is, the
+question that the reference ruleset asks of a license that is not open source. Then validate the copy and apply it:
 
 ```console
 $ license-classification validate --ruleset=acme.json
