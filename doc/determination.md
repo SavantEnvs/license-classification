@@ -218,7 +218,9 @@ The items arise in these ways:
 
 - A license or text that no source and no default answers for a question that its class needs. The question comes
   from the authority's `prompt`, for example "Is the license text with SHA-256 49a0abdc... an open-source license?". A
-  declared reading can settle a text; only a default can settle a license.
+  default on the license or text settles it. A declared reading can also settle a text, by naming the license it turns
+  out to be, and a role reading that sets aside every counted file in which the license or text was found removes it
+  from the determination.
 - A license or text whose answers match no class rule, with the topic `class`.
 - A counted declaring file with a contested detection, with the kind `detection`: a statement that the rules of
   evidence could neither admit nor exclude, such as a README notice of Apache-2.0 merged with the words "Non
@@ -234,9 +236,10 @@ The items arise in these ways:
   that counts `project`, as the reference ruleset does, only a role reading raises such an item. A ruleset that gives
   `project` the treatment `undetermined` raises one for every declaring file.
 - A project that declares no license, with the subject `NONE` and the topic `license`: the counted declaring files
-  hold no license and no unknown text once the exceptions found on their own are left out. This happens when no
-  declaring file is counted, when no counted declaring file has an admitted detection, as when a README only mentions a
-  license, or when every license admitted in them is an exception on its own, such as `Classpath-exception-2.0`. No
+  hold no license and no unknown text after declared readings, once the exceptions found on their own are left out.
+  This happens when no declaring file is counted, when no counted declaring file has a license from an admitted
+  detection or from a declared reading that applies to it, as when a README only mentions a license, or when every
+  license left in them is an exception on its own, such as `Classpath-exception-2.0`. No
   default settles it. A reading can, when some declaring file is unread, is a silent license file, or has an admitted
   or contested detection: a declared reading that applies to a counted file and names a license besides an exception,
   or a role reading that makes a declaring file with a license count. Otherwise only a new scan settles it: a scan of a
@@ -245,4 +248,6 @@ The items arise in these ways:
 A text that is an open option of a decided choice raises no listed item, since the choice does not wait for it.
 
 `review` lists the open items of the determination under the configured ruleset in three groups: those a reading can
-settle, those only the ruleset's owner can settle, and the item of a project that declares no license.
+settle, those about licenses, which the ruleset's owner settles with a default, and the item of a project that
+declares no license, which a reading settles when some declaring file has something to restate, and a new scan
+otherwise.
