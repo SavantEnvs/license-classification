@@ -120,8 +120,9 @@ of its scope. `scan` writes the evidence: the repository, commit, and git tree i
 file, with its kind, which says why it declares; each scanner's detections in it, as the scanner reported them, with
 the verdict of the scanner's rules of evidence; the versions of the scanners and of license-classification itself,
 recorded as the `producer`; and a copy of each config the scan used. What `scan` writes depends only on the snapshot,
-those versions, and those configs, never on a ruleset. A file that ScanCode fails on is recorded with the error and its
-license is left open.
+those versions, and those configs, never on a ruleset. A file that a scanner fails on is recorded with the error.
+Under the reference ruleset, licensee can still decide a file that ScanCode failed on, when licensee read it, and a
+counted file's license is left open only when no scanner that the ruleset hears could read it.
 
 The **declaring files** are the license files at the root, such as `LICENSE`, `COPYING`, and the files of a REUSE
 `LICENSES/` directory, the root README, the license field of each root package manifest, such as `package.json` or
@@ -133,11 +134,12 @@ code. A file or directory that lists the licenses of bundled components, such as
 [doc/evidence.md](doc/evidence.md#the-declaring-files) gives the details.
 
 The **rules of evidence** live in each scanner's own config and are written in its own terms. Under the reference
-configs, every license statement that ScanCode finds in a license file or a manifest's license field is admitted. In a
-README, a statement that ScanCode flags as a license text, a license notice, or a tag such as `License: MIT` is
-admitted; a mere mention, such as "see LICENSE" or "we don't support the proprietary PSD format", is excluded; and a
-notice that ScanCode merged with a mention of another license, such as the words "Non Commercial" two lines below an
-Apache License notice, is contested and left for a reader. Excluded and contested detections stay in the evidence, and
+configs, every license statement that ScanCode finds in a declaring file of the kind `license` or in a manifest's
+license field is admitted. In a README, or in another declaring file of the kind `readme` or `reference`, a statement
+that ScanCode flags as a license text, a license notice, or a tag such as `License: MIT` is admitted; a mere mention,
+such as "see LICENSE" or "we don't support the proprietary PSD format", is excluded; and a notice that ScanCode merged
+with a mention of another license, such as the words "Non Commercial" two lines below an Apache License notice, is
+contested and left for a reader. Excluded and contested detections stay in the evidence, and
 `review` shows them. [doc/evidence.md](doc/evidence.md#rules-of-evidence) lists the rules.
 
 ### Rulesets and their sources
@@ -227,8 +229,8 @@ names its ruleset by name, version, and digest, and cites any default it used.
 A determination is `determined` when nothing is left open. Otherwise it is `undetermined`, its `concluded` members
 are null, and it lists its **open items**, each a question with the paths it concerns. These are left open: in a
 declaring file, a question about a license that no source or default answers, a text that matches no published
-license, a contested statement, a file a scanner could not read, or a license file in which the scanners found
-nothing; the role of a declaring file that a reading made `unclear`; and a project that declares no license. Licenses
+license, a contested statement, a counted file that no scanner the ruleset hears could read, or a license file in
+which those scanners found nothing; the role of a declaring file that a reading made `unclear`; and a project that declares no license. Licenses
 found elsewhere in the tree never fill that last gap. A nonzero exit
 status means that the command failed.
 
@@ -278,9 +280,11 @@ conservative reading, so the project concludes `GPL-3.0-only AND MIT`, strong co
 ```
 
 `license-classification review EVIDENCE --add-reading=choice.json` appends the reading. Its expression names every
-license detected in the files it cites, so it replaces their contents, and the project concludes
-`GPL-3.0-only OR MIT`, which is permissive, since the recipient may pick MIT. A declared reading cannot leave out a
-license that a scanner detected in a file it cites, nor set a contested statement aside without saying what it means.
+license admitted in the two license files, so it replaces their licenses, and the project concludes
+`GPL-3.0-only OR MIT`, which is permissive, since the recipient may pick MIT. It changes nothing in `README.md`, whose
+only detection was excluded, so the README has nothing to restate; citing it records where the reader found the
+choice. A declared reading cannot leave out a license that a scanner admitted or contested in a file it restates, nor
+set a contested statement aside without saying what it means.
 `review EVIDENCE` lists what is still open and who can settle it. [doc/review.md](doc/review.md) walks through a
 fixture project from its first scan to a determined license, under two rulesets.
 
