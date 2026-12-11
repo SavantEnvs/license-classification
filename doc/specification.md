@@ -1445,13 +1445,14 @@ outside such a choice is classified before the determination is determined.
 
 ## 9. Worked examples
 
-Each example below was computed by hand from the rules above and the source data pinned by the reference ruleset, and
-then confirmed with `license-classification determine`. Each evidence document has a single declaring file,
-`LICENSE`, in the `project` role, with one ScanCode detection, except where the example says otherwise, and every file
-of the examples is a declaring file in the `project` role. Examples 9.2 and 9.5 also use
-two rulesets derived from the reference ruleset. The ranks `ρ` of the reference ranking are `non-open-source` 0,
-`maximal` 1, `network` 2, `strong` 3, `weak` 4, and `permissive` 5. The appendix gives the reference ruleset in the
-notation of this document, with the source values of every license used below.
+Each example below was computed by hand from the rules above and the source data pinned by the reference ruleset.
+Each evidence document has a single declaring file, `LICENSE`, of kind `license`, with one ScanCode detection that the
+rule of evidence S2 admits, except where the example says otherwise, and every file of the examples is a declaring file
+in the `project` role. The reference ruleset hears ScanCode and then licensee, `first-applicable`, and where licensee
+did not run its answer is `⊥` and changes nothing. Examples 9.2 and 9.5 also use two rulesets derived from the
+reference ruleset. The ranks `ρ` of the reference ranking are `non-open-source` 0, `maximal` 1, `network` 2, `strong`
+3, `weak` 4, and `permissive` 5. The appendix gives the reference ruleset in the notation of this document, with the
+source values of every license used below.
 
 ### 9.1 MIT
 
@@ -1468,7 +1469,7 @@ The source values for `MIT` are: `spdx` `osi-approved`, `fsf-api` `libre`, `fedo
 
 The class rules are tried in order. `non-open-source` fails on `open-source`, the four copyleft rules fail on
 `copyleft = none`, and `permissive` holds. The concluded license is `(permissive, MIT)`, and the status is determined.
-The tool gives:
+The determination gives:
 
 ```json
 "answers": {
@@ -1600,11 +1601,22 @@ This is the case of section 8.5 in which adding a default changes a decided answ
 
 ### 9.6 An unknown text, and a declared reading
 
-Here the evidence has two counted files: `LICENSE` with `MIT`, and `README`, declared by `declaring_files`, with one
-unknown detection, the text `t = 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0`, whose one match
-comes from a rule that ScanCode labels a license notice. Were that match's rule labeled only a reference, the match
-would not be kept and the detection would not count (section 6.3), `README` would contribute nothing, and the project
-would conclude `MIT` at once.
+Here the evidence has two counted files: `LICENSE`, with an admitted ScanCode detection of `MIT`, and `README.md`, of
+kind `readme`, which reads:
+
+```
+# Harbor
+
+This library is licensed under the Harbor terms.
+```
+
+ScanCode reports one detection in `README.md`, `LicenseRef-scancode-unknown-license-reference`, with one match on line
+3 from a rule that it flags as a license notice, and it marks the identifier as unknown. The match is declaring, so S3
+admits the detection. Its identifier is unknown, so its leaf becomes a text (section 6.3): `Mu` is the one match, and
+the subject is its digest `h(m)`, the digest of line 3 with its line feed,
+`t = 49a0abdc61bcf92fee572cb35ad5dac138bb5c91028edd3fd26b246d8211c87d`. Had the rule been flagged only as a reference,
+S4 would have excluded the detection, `README.md` would have contributed nothing, and the project would have concluded
+`MIT` at once.
 
 The chain of `t` is `⟨(–, text t)⟩`, so each question is `D(q, text t)` alone, and the reference ruleset has no
 defaults. `open-source` is asked and open, and it raises the question item `(text, t, open-source)`. The gates of
@@ -1617,32 +1629,36 @@ open item:
 ```json
 {
   "kind": "text",
-  "paths": ["README"],
-  "question": "Is the license text with SHA-256 57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0 an open-source license?",
-  "subject": "57ae6cd7846f8ccfbdaeeff4a5fb591a713e7d1c5b69ee722db33170887b94b0",
+  "paths": ["README.md"],
+  "question": "Is the license text with SHA-256 49a0abdc61bcf92fee572cb35ad5dac138bb5c91028edd3fd26b246d8211c87d an open-source license?",
+  "subject": "49a0abdc61bcf92fee572cb35ad5dac138bb5c91028edd3fd26b246d8211c87d",
   "topic": "open-source"
 }
 ```
 
-A reader then adds a declared reading with scope `.`, the expression `MIT`, and `README` among its files. For
-`README`, no license was detected, so the set of detected licenses is empty and is contained in `{MIT}`: the reading
-applies, and it replaces the text with `MIT` (6.3). The only subject is now `MIT`, found in `LICENSE` and `README`,
-and the determination is determined with the concluded license `(permissive, MIT)`.
+A reader finds that the Harbor terms are the MIT license, which the project's `LICENSE` states, and adds a declared
+reading with scope `.`, the expression `MIT`, and `README.md` among its files. The file has an admitted detection, so
+the reading is its candidate. The only license of the detection is unknown, so `Req(README.md)` is empty and is
+contained in `{MIT}`: the reading applies, and it replaces the text with `MIT` (section 6.4). The only subject is now
+`MIT`, found in `LICENSE` and `README.md`, and the determination is determined with the concluded license
+`(permissive, MIT)`.
 
-The condition of section 6.3 looks only at detected licenses, never at texts, so a reading always replaces the texts
-of a file it cites that has no detected license. It stops applying as soon as a tool detects a license it does not
-name: if a tool had also detected `Apache-2.0` in `README`, the reading would not apply, the file would keep the
-text and `Apache-2.0`, and the open item above would remain. It has no effect on a readable file with no detection,
-nor on a file it does not cite, such as `LICENSE` here.
+The condition of section 6.4 sets aside only unknown licenses, so the reading stops applying as soon as a provider
+admits a license it does not name: had ScanCode also admitted `Apache-2.0` in `README.md`, the reading would not apply,
+the file would keep the text and `Apache-2.0`, and the open item above would remain. The reading has no effect on a
+file it does not cite, such as `LICENSE` here.
 
 ### 9.7 Dropped exceptions, an unread file, and a declared reading
 
-This example shows how the declared readings of 6.3, the file items of 6.4, and the dropping of 6.5 work together. The
-evidence lists two tools, ScanCode and licensee, and two counted files:
+This example shows how the declared readings of 6.4, the file items of 6.5, and the dropping of 6.6 work together. Only
+ScanCode ran, and the evidence has three counted files, all of kind `license`:
 
-- `LICENSE`, with the ScanCode detection `MIT AND ((Apache-2.0 AND EPL-1.0) OR Classpath-exception-2.0)`;
-- `COPYING`, which licensee could not read, so the file is unread, and in which ScanCode detected
-  `Classpath-exception-2.0` alone.
+- `LICENSE`, with the admitted detection `MIT AND ((Apache-2.0 AND EPL-1.0) OR Classpath-exception-2.0)`;
+- `COPYING`, with the admitted detection `Classpath-exception-2.0` alone;
+- `NOTICE`, which ScanCode could not read, so that the file has an error of ScanCode and no finding.
+
+The reference ruleset hears ScanCode and then licensee. licensee did not run, so its answer is `⊥` for every file,
+and `NOTICE`, which no provider heard could read, is unread.
 
 **Nested dropping.** The tree of `LICENSE` is `op(AND, ⟨op(OR, ⟨op(AND, ⟨Apache-2.0, EPL-1.0⟩),
 Classpath-exception-2.0⟩), MIT⟩)`, writing a leaf by its license. Dropping removes the bare exception from the inner
@@ -1650,32 +1666,170 @@ Classpath-exception-2.0⟩), MIT⟩)`, writing a leaf by its license. Dropping r
 …)` then flattens that operand into its own, so the file contributes the single tree `Apache-2.0 AND EPL-1.0 AND MIT`,
 not `(Apache-2.0 AND EPL-1.0) AND MIT`.
 
-**A reading that does not apply.** A reader records a declared reading `r1` with scope `.`, `COPYING` among its files,
-and the expression `GPL-2.0-only WITH Classpath-exception-2.0`. It is the candidate for `COPYING`, but it does not
-apply: the detected license `Classpath-exception-2.0` is not among its leaves, because the pair is one license. So
-`decl(COPYING) = ⊥`, the file keeps its detection, and, being unread, it raises a file item. Dropping then removes
-its only license, so it contributes no subject. The subjects are `Apache-2.0`, `EPL-1.0`, and `MIT`, and the
+**A reading that does not apply.** A reader records a declared reading `r1` with scope `.`, `COPYING` as its only
+file, and the expression `GPL-2.0-only WITH Classpath-exception-2.0`. It is the candidate for `COPYING`, but it does
+not apply: the admitted license `Classpath-exception-2.0` is not among its leaves, because the pair is one license. So
+`COPYING` keeps its detection, and dropping removes its only license, so it contributes no subject. `NOTICE` is
+unread and no reading cites it, so it raises a file item. The subjects are `Apache-2.0`, `EPL-1.0`, and `MIT`, and the
 determination is undetermined with one open item:
 
 ```json
 {
   "kind": "file",
-  "paths": ["COPYING"],
-  "question": "What license does COPYING carry, since licensee could not read it?",
-  "subject": "COPYING",
+  "paths": ["NOTICE"],
+  "question": "What license does NOTICE carry, since no provider that the ruleset hears could read it?",
+  "subject": "NOTICE",
   "topic": "license"
 }
 ```
 
-**A reading that applies.** The reader records a newer reading `r2` that supersedes `r1`, with the same scope and files
-and the expression `GPL-2.0-only AND Classpath-exception-2.0`. It names the detected license, so it applies: the
-contents of `COPYING` become that tree, and the file item is no longer raised. Dropping comes after the reading and
-removes the exception, so the file contributes `GPL-2.0-only`, whose class is strong. The concluded class is
+**A reading that applies.** The reader then reads `NOTICE`, finds the GPL 2.0 with the Classpath exception stated as
+two separate texts in both files, and records a newer reading `r2` that supersedes `r1`, with the same scope, the files
+`COPYING` and `NOTICE`, and the expression `GPL-2.0-only AND Classpath-exception-2.0`. For `COPYING` it names the
+admitted license, and for `NOTICE`, which has no detections, there is nothing it must name, so it applies to both: the
+licenses of each file become that tree, and the file item is no longer raised. Dropping comes after the reading and
+removes the exception, so each file contributes `GPL-2.0-only`, whose class is strong. The concluded class is
 `most-restrictive` over permissive, weak, strong, and permissive, and the determination is determined:
 
 ```json
 "concluded": {"class": "strong", "expression": "Apache-2.0 AND EPL-1.0 AND GPL-2.0-only AND MIT"}
 ```
+
+### 9.8 A contested README detection
+
+Here the evidence has two counted files: `LICENSE`, with an admitted ScanCode detection of `Apache-2.0`, and
+`README.md`, in which ScanCode reports two detections:
+
+| Detection | Its expression | Its own matches | Verdict |
+| --- | --- | --- | --- |
+| `x₁`, lines 3–4 | `Apache-2.0` | a notice of `Apache-2.0` on line 3 and a reference to `Apache-2.0` on line 4 | S5, admitted |
+| `x₂`, lines 10–12 | `Apache-2.0 AND LicenseRef-scancode-proprietary-license` | a notice of `Apache-2.0` on line 10, from the rule `apache-2.0_23.RULE`, and a reference to `LicenseRef-scancode-proprietary-license` on line 12, from the rule `proprietary-license_544.RULE`, which matched the words "Non Commercial" | S6, contested |
+
+In `x₁`, the one non-declaring match names `Apache-2.0`, which the notice names too, so the detection repeats its own
+license and S5 admits it. In `x₂`, the non-declaring match names a license that no declaring match names and that is
+not unknown, so neither S3, S4, nor S5 applies, and S6 contests it.
+
+So `Lic(README.md) = {lic(Apache-2.0)}`, from `x₁`, and `C(README.md) = {x₂}`, which gives no license. The only subject
+is `Apache-2.0`, found in `LICENSE` and `README.md`, and its class is permissive, but the contested detection raises a
+detection item, and the determination is undetermined:
+
+```json
+{
+  "kind": "detection",
+  "paths": ["README.md"],
+  "question": "What does README.md declare in its contested statements, which read as Apache-2.0 AND LicenseRef-scancode-proprietary-license?",
+  "subject": "README.md",
+  "topic": "license"
+}
+```
+
+A reader who records a declared reading of `README.md` with the expression `Apache-2.0` finds that it does not apply:
+`Req(README.md)` is `{Apache-2.0, LicenseRef-scancode-proprietary-license}`, since it holds the licenses of the
+contested detection too, and the reading leaves one out. `review` lists the reading with the license it omits. A
+reading cannot set a contested statement aside without saying what it means.
+
+The reader reads the README and finds that "Non Commercial" names the edition of another product that the README
+advertises, and that the README declares nothing beyond what `LICENSE` states. The reader records a role reading that
+gives `README.md` the role `docs`. The reference ruleset ignores `docs`, so the file is no longer counted, it raises no
+detection item, and the determination is determined with the concluded license `(permissive, Apache-2.0)`, found in
+`LICENSE` alone. Had the reader found that the README does restrict the project's use, the declared reading
+`Apache-2.0 AND LicenseRef-scancode-proprietary-license` would have applied, and since ScanCode LicenseDB files that
+license under `Commercial`, which the `open-source` order maps to `no`, the project would have concluded the class
+`non-open-source`.
+
+### 9.9 A silent license file
+
+Here the evidence has one declaring file, `LICENSE`, which holds a reformatted copy of the MIT license that ScanCode
+read and in which it found nothing: its finding has no detections. licensee did not run. `LICENSE` is read, since
+ScanCode's answer is a sequence, and the ruleset hears no admitted and no contested detection in it, so it is silent.
+It contributes nothing, so the project declares no license, and the determination is undetermined with two open items,
+in this order:
+
+```json
+[
+  {
+    "kind": "file",
+    "paths": ["LICENSE"],
+    "question": "What license does LICENSE carry, since no provider that the ruleset hears found one in it?",
+    "subject": "LICENSE",
+    "topic": "license"
+  },
+  {
+    "kind": "license",
+    "paths": ["LICENSE"],
+    "question": "The project declares no license in the files that declare it; which license applies to it?",
+    "subject": "NONE",
+    "topic": "license"
+  }
+]
+```
+
+A reader records a declared reading of `LICENSE` with the expression `MIT`. A silent license file has a candidate, and
+it has no admitted or contested detection, so `Req(LICENSE)` is empty and the reading applies. It settles both items,
+and the determination is determined with the concluded license `(permissive, MIT)`.
+
+Had licensee run and reported `MIT` for `LICENSE` with its `dice` matcher, L1 would have admitted the detection.
+ScanCode, first in the order, testifies about nothing in the file, so licensee, second, decides it under
+`first-applicable`: `Lic(LICENSE) = {lic(MIT)}`, and the project concludes `(permissive, MIT)` with no reading at all.
+Under a ruleset that hears ScanCode alone, the same evidence is silent again, as above.
+
+### 9.10 A choice with an open option
+
+Here the evidence has one declaring file, `LICENSE`, which reads:
+
+```
+You may use this program under the GNU General Public License, version 2,
+or under the Harbor terms that the author grants on request.
+```
+
+ScanCode reports one detection, `GPL-2.0-only OR LicenseRef-scancode-unknown-license-reference`, with a match of
+`GPL-2.0-only` on line 1 and a match of `LicenseRef-scancode-unknown-license-reference` on line 2, and S2 admits it. In
+a license file every match has the digest of the whole file, so the subject of the unknown license is
+`t = 1ab7cd8f5459789d61d24872cad37bac6f7a4c156383675e128599c8add08aa9`, and the tree of the detection is
+`op(OR, ⟨lic(GPL-2.0-only), txt(t)⟩)`, in that order, since `GPL-2.0-only` comes before `LicenseRef-sha256-…`.
+
+`GPL-2.0-only` is strong, as in 9.4's base walk, and the class of `t` is open, as in 9.6. The `or` algorithm of the
+reference ruleset is `least-restrictive`, so the choice is decided by its decided option (section 6.11):
+`choose(⟨val(strong), open(…)⟩) = val(strong)`. The text blocks nothing, so the determination is determined:
+
+```json
+"concluded": {"class": "strong", "expression": "GPL-2.0-only OR LicenseRef-sha256-1ab7cd8f5459789d61d24872cad37bac6f7a4c156383675e128599c8add08aa9"}
+```
+
+The determination still lists `t` among its `licenses`, with its `open-source` question unanswered and its class null,
+and `review` lists it among the texts that match no published license, so that a reader or the ruleset's owner can
+look at it. A ruleset with defaults that answer `open-source = yes` and `copyleft = none` for `t` makes the choice
+`permissive`: the class of a determined determination can become less restrictive when a default is added, never more
+(section 8.5). Had the file said `and` instead of `or`, ScanCode's expression would join the two with `AND`, the strict
+combination would leave the class open, and the question item of `t` would keep the determination undetermined.
+
+### 9.11 A resolved reference
+
+Here the tree holds four declaring files:
+
+| File | Kind | Text | ScanCode's detection | Verdict |
+| --- | --- | --- | --- | --- |
+| `LICENSE` | `license` | "For licencing details, see COPYING." | `Apache-2.0`, with an own match of `LicenseRef-scancode-unknown-license-reference` from a rule whose referenced file names are `COPYING`, and the matches of the Apache License 2.0 that ScanCode copied from `COPYING` | S2, admitted |
+| `COPYING` | `license` | the Apache License 2.0 | `Apache-2.0`, with one text match | S2, admitted |
+| `README.md` | `readme` | "This is Free Software. See LICENSE and COPYING for details." | one own match that ScanCode flags only as a clue, and the matches it copied from `LICENSE` and `COPYING` | S4, excluded |
+| `package.json` | `manifest` | a manifest whose license field is empty | the license that ScanCode's handler filled in from `COPYING`, all of whose matches have the `from_file` `COPYING` | S1, excluded |
+
+ScanCode found `COPYING` beside `LICENSE` and wrote the detection of `LICENSE` from the license it found there, so its
+expression is `Apache-2.0` and holds no unknown identifier. The ruleset hears `Apache-2.0` in `LICENSE` and in
+`COPYING`, and nothing in `README.md` or `package.json`, so the determination is determined:
+
+```json
+"concluded": {"class": "permissive", "expression": "Apache-2.0"}
+```
+
+and the one subject, `Apache-2.0`, has the paths `COPYING` and `LICENSE`. The license appears once in the concluded
+expression, since `combine` removes duplicates.
+
+In a tree without `COPYING`, ScanCode finds no file for the reference, so the detection of `LICENSE` is
+`LicenseRef-scancode-unknown-license-reference`, with its own match alone, and S2 admits it. Its subject is the text of
+the whole file, `400294bfb1dd093e4c0fcc03983023205ea44233fd1f19a93af6c8bb023b151b`, and its `open-source` question item
+keeps the determination undetermined until a reader or a default settles it. The README still says only "see LICENSE
+and COPYING", and S4 still excludes it.
 
 ## 10. Declaring files and what the scan records
 
