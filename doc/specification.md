@@ -2123,8 +2123,10 @@ records nothing else of a manifest: ScanCode's detections in the rest of its tex
 top of `setup.py`, are not recorded, since the license field is where a manifest declares.
 
 **References.** A declaring file may refer to another file, as in "see the file COPYING". The scan follows every such
-reference that ScanCode recognizes, from every detection of a declaring file, the detections of a manifest's license
-field included, and whatever verdict the rules of evidence give the detection. A declaring file `g` **refers to** a file
+reference that ScanCode recognizes, from every detection that the evidence records for a declaring file, whatever
+verdict the rules of evidence give the detection. Of a manifest, the evidence records only the detections of its license
+field, so ScanCode's other detections of a manifest, such as its `other_license_detections` or those in the rest of its
+text, are neither recorded nor followed. A declaring file `g` **refers to** a file
 when a match that ScanCode found in `g` itself comes from a rule whose referenced file names include a name `n`, and the
 file is the one that ScanCode's own lookup, `find_referenced_resource` in ScanCode's `licensedcode.detection`, finds for
 `n` from `g`: the file at the path `n` relative to the directory that holds `g`, or, when there is none, the file at the
