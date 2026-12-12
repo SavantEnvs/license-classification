@@ -526,24 +526,43 @@ def _statement_text(statement: object) -> str:
     return statement if isinstance(statement, str) else json.dumps(statement, sort_keys=True, ensure_ascii=False)
 
 
-@dataclass(frozen=True)
-class _Found:
-    """A detection of ScanCode's output and, for one in a manifest's package data, the text of the license field."""
+def _field_detections(entry: Mapping[str, Any]) -> list[tuple[Mapping[str, Any], str]]:
+    """Return the detections of a manifest's license field, each with the text of the field as ScanCode extracted it.
 
-    detection: Mapping[str, Any]
-    field: str | None = None
+    A package without a license statement has no field, and ScanCode copies the manifest's own text detections into
+    it, so those copies are left out, while detections that ScanCode fills in from other files are kept."""
+    text_detections: list[Mapping[str, Any]] = entry.get("license_detections", [])
+    packages: list[Mapping[str, Any]] = entry.get("package_data") or []
+    found: list[tuple[Mapping[str, Any], str]] = []
+    for package in packages:
+        statement: object = package.get("extracted_license_statement")
+        detections: list[Mapping[str, Any]] = package.get("license_detections") or []
+        for detection in detections:
+            if not statement and detection in text_detections:
+                continue
+            found.append((detection, _statement_text(statement)))
+    return found
 
 
-def _found(entry: Mapping[str, Any], kind: evidence.Kind) -> list[_Found]:
+def _match_key(match: Mapping[str, Any]) -> str:
+    return json.dumps(match, sort_keys=True)
+
+
+def _field_matches(entry: Mapping[str, Any]) -> dict[str, str]:
+    """Return the text of the license field of each match of a manifest's field detections, keyed by the match."""
+    return {
+        _match_key(m): field
+        for detection, field in _field_detections(entry)
+        for m in detection["matches"]
+        if m.get("from_file") == entry["path"]
+    }
+
+
+def _found(entry: Mapping[str, Any], kind: evidence.Kind) -> list[Mapping[str, Any]]:
     """Return ScanCode's detections of a declaring file: of its license field for a manifest, of its text otherwise."""
     if kind != "manifest":
-        return [_Found(d) for d in entry.get("license_detections", [])]
-    packages: list[Mapping[str, Any]] = entry.get("package_data") or []
-    found: list[_Found] = []
-    for package in packages:
-        detections: list[Mapping[str, Any]] = package.get("license_detections") or []
-        found.extend(_Found(d, _statement_text(package.get("extracted_license_statement"))) for d in detections)
-    return found
+        return list(entry.get("license_detections", []))
+    return [detection for detection, _ in _field_detections(entry)]
 
 
 @dataclass(frozen=True)
@@ -560,29 +579,31 @@ class ScanCodeAnswers:
 @dataclass(frozen=True)
 class _Context:
     """What turning ScanCode's matches into the evidence's needs: the declaring files and their texts, the license-file
-    test, the descriptions of ScanCode's rules, and the prefix of ScanCode's paths."""
+    test, the descriptions of ScanCode's rules, the prefix of ScanCode's paths, and the matches of each manifest's
+    license field with the field's text."""
 
     files: Mapping[str, Declaring]
     source: SourceTree
     license_files: licensefiles.LicenseFiles
     rules: Mapping[str, Mapping[str, Any]]
     prefix: str
+    fields: Mapping[str, Mapping[str, str]]
 
 
-def _match(context: _Context, path: str, item: _Found, match: Mapping[str, Any]) -> evidence.Match:
+def _match(context: _Context, path: str, match: Mapping[str, Any]) -> evidence.Match:
     """Return the evidence's record of one of ScanCode's matches in a detection of a declaring file."""
     src = str(match.get("from_file") or f"{context.prefix}{path}").removeprefix(context.prefix)
     if src not in context.files:
         raise ScanError(f"ScanCode Toolkit copied a match into {path} from {src!r}, which is not a declaring file")
-    in_field = item.field is not None and src == path
-    start: int | None = None if in_field else match.get("start_line")
-    end: int | None = None if in_field else match.get("end_line")
+    field = context.fields.get(src, {}).get(_match_key(match))
+    start: int | None = None if field is not None else match.get("start_line")
+    end: int | None = None if field is not None else match.get("end_line")
     if start is None or end is None:
         start = end = None
     if context.license_files.is_license_file(src):
         text_sha256 = digest(context.source.text(src))
-    elif item.field is not None and in_field:
-        text_sha256 = digest(item.field)
+    elif field is not None:
+        text_sha256 = digest(field)
     elif start is None or end is None:
         text_sha256 = digest(context.source.text(src))
     else:
@@ -612,8 +633,9 @@ def scancode_answers(
     missing = sorted(set(files) - set(entries))
     if missing:
         raise ScanError(f"ScanCode Toolkit did not scan the declaring files {', '.join(map(repr, missing))}")
-    context = _Context(files, source, license_files, scancode_rules(output), prefix)
-    found: dict[str, list[_Found]] = {}
+    fields = {p: _field_matches(entries[p]) for p, declared in files.items() if declared.kind == "manifest"}
+    context = _Context(files, source, license_files, scancode_rules(output), prefix, fields)
+    found: dict[str, list[Mapping[str, Any]]] = {}
     file_errors: dict[str, tuple[str, ...]] = {}
     for path, declared in files.items():
         messages = [file_error_message(str(e)) or "unspecified error" for e in entries[path].get("scan_errors", [])]
@@ -625,7 +647,7 @@ def scancode_answers(
         name
         for items in found.values()
         for item in items
-        for m in [item.detection, *item.detection["matches"]]
+        for m in [item, *item["matches"]]
         for name in evidence.identifiers(m["license_expression_spdx"])
     }
     unknown = frozenset(written & unknown_identifiers(output))
@@ -633,12 +655,12 @@ def scancode_answers(
     for path, items in found.items():
         detections: list[evidence.Detection] = []
         for item in items:
-            matches = tuple(_match(context, path, item, m) for m in item.detection["matches"])
+            matches = tuple(_match(context, path, m) for m in item["matches"])
             holds = scancode_holds(path, files[path].kind, matches, config["declaring_flags"], unknown)
             verdict, rule_id = judge(config["rules_of_evidence"], holds)
             detections.append(
                 evidence.Detection(
-                    expression=check_expression(item.detection["license_expression_spdx"], path, SCANCODE),
+                    expression=check_expression(item["license_expression_spdx"], path, SCANCODE),
                     text_sha256=detection_digest(path, matches, source, license_files),
                     verdict=verdict,
                     rule_of_evidence=rule_id,

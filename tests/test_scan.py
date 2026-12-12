@@ -253,6 +253,34 @@ def test_a_manifest_records_its_license_field_without_lines_and_with_the_digest_
     assert (detection.verdict, detection.rule_of_evidence) == ("admitted", "S2")
 
 
+def test_a_manifest_without_a_license_field_records_none_of_its_text_detections(tmp_path: Path) -> None:
+    source = _tree(tmp_path, {"setup.py": "# Licensed under the Apache License 2.0\nsetup()\n", "LICENSE": "MIT\n"})
+    text_detection = _detection("Apache-2.0", _match("Apache-2.0", 1, 1, rule="apache-2.0_7.RULE"))
+    sibling = _detection("MIT", _match("MIT", 1, 1, from_file="tiny/LICENSE"))
+    # ScanCode copies the manifest's text detections into a package whose license field is empty.
+    package = {"extracted_license_statement": None, "license_detections": [text_detection, sibling]}
+    output = _output(_entry("setup.py", text_detection, package_data=[package]), _entry("LICENSE"))
+    answers = _answers(output, _files(("setup.py", "manifest"), ("LICENSE", "license")), source)
+    [detection] = answers.findings["setup.py"]
+    assert [m.from_file for m in detection.matches] == ["LICENSE"]
+    assert (detection.verdict, detection.rule_of_evidence) == ("excluded", "S1")
+
+
+def test_a_copied_match_of_a_license_field_has_no_lines_and_the_digest_of_the_field(tmp_path: Path) -> None:
+    source = _tree(
+        tmp_path,
+        {"package.json": '{\n  "license": "MIT"\n}\n', "README.md": "# x\n\nSame license as the x package.\n"},
+    )
+    field = _match("MIT", 1, 1, rule="spdx-license-identifier-mit", from_file="tiny/package.json")
+    package = {"extracted_license_statement": "MIT", "license_detections": [_detection("MIT", field)]}
+    readme = _detection("MIT", _match(UNKNOWN_REF, 3, 3, rule="unknown-license-reference_9.RULE"), dict(field))
+    output = _output(_entry("package.json", package_data=[package]), _entry("README.md", readme))
+    answers = _answers(output, _files(("package.json", "manifest"), ("README.md", "readme")), source)
+    [[own], [_, copy]] = [answers.findings[p][0].matches for p in ("package.json", "README.md")]
+    assert (copy.start_line, copy.end_line) == (None, None)
+    assert copy.text_sha256 == own.text_sha256 == _sha("MIT")
+
+
 @pytest.mark.parametrize(
     ("matches", "verdict"),
     [
