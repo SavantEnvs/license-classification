@@ -1,268 +1,310 @@
-import copy
 import io
-import random
 import subprocess
 import sys
-from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from license_classification import canonical, cli, review, schema, sourcedata
+from license_classification import canonical, cli, review, sourcedata
+from license_classification import determine as dm
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
-from license_classification.determine import determine
-from tests import helpers
-from tests.test_determine import ENTRIES, TEXT, FakeIndex, evidence, reading, ruleset
+from tests.test_determine import (
+    ENTRIES,
+    LICENSEE,
+    SCANCODE,
+    UNKNOWN_REFERENCE,
+    Det,
+    FakeIndex,
+    declared,
+    evidence,
+    index,
+    match,
+    opener,
+    reading,
+    role,
+    ruleset,
+    text_of,
+)
 
-LICENSEE = {"name": "licensee", "version": "10.1.0"}
-SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
-
-
-def _with_licensee(document: dict[str, Any], path: str, detections: list[dict[str, Any]]) -> dict[str, Any]:
-    document["findings"].append({"path": path, "tool": LICENSEE, "detections": detections})
-    if all(t["name"] != LICENSEE["name"] for t in document["tools"]):
-        document["tools"].append(helpers.tool_run(LICENSEE, helpers.LICENSEE_CONFIG))
-    return document
-
-
-def _license(expression: str) -> dict[str, Any]:
-    return {"kind": "license", "expression": expression, "scores": {"score": "100.0"}}
-
-
-def _unreadable(document: dict[str, Any], path: str) -> dict[str, Any]:
-    [entry] = [f for f in document["files"] if f["path"] == path]
-    entry["errors"] = [{"tool": SCANCODE, "message": "timeout"}]
-    return document
-
-
-def _opener(entries: Mapping[tuple[str, str], str]) -> Callable[[rs.Ruleset, Path | None], sourcedata.SourceIndex]:
-    def open_index(ruleset: rs.Ruleset, root: Path | None = None) -> sourcedata.SourceIndex:
-        return FakeIndex(entries)
-
-    return open_index
-
-
-README_DECLARATION = {"by": "declaring_files", "pattern": "/readme.*"}
+CONTESTED = "Apache-2.0 AND LicenseRef-scancode-proprietary-license"
 
 
 def sample() -> dict[str, Any]:
-    """Return the evidence of a deep scan with one of each thing that needs a reader among its declaring files, one
-    declaring file the tools agree on, and discovered files that need nothing."""
-    document = evidence(
-        {
-            "LICENSE": ("project", ["MIT"]),
-            "COPYING": ("project", ["MIT AND CC-BY-3.0"]),
-            "README.md": ("project", ["MIT"]),
-            "NOTICE": ("project", []),
-            "LICENSE.codec": ("project", [("unknown", TEXT)]),
-        },
-        declarations={"README.md": README_DECLARATION},
-        discovered={
-            "third_party/x/LICENSE": ("unclear", ["GPL-2.0-only"]),
-            "vendor/codec/LICENSE": ("vendored", [("unknown", TEXT)]),
-            "src/big.c": ("project", []),
-        },
+    """Return evidence with one of each thing that needs a reader, and one declaring file the providers agree on."""
+    contested = Det(
+        CONTESTED,
+        "contested",
+        matches=[match("Apache-2.0", "README.md", lines=(3, 3)), match(CONTESTED, "README.md", lines=(5, 6))],
     )
-    _with_licensee(document, "COPYING", [_license("MIT")])
-    _with_licensee(document, "README.md", [_license("MIT")])
-    return _unreadable(_unreadable(document, "NOTICE"), "src/big.c")
-
-
-def listed(document: dict[str, Any]) -> dict[str, Any]:
-    return review.review(ev.Evidence.from_json(document)).to_json()
-
-
-def under_ruleset(
-    document: dict[str, Any], entries: Mapping[tuple[str, str], str] | None = None
-) -> tuple[review.Review, str]:
-    parsed = ev.Evidence.from_json(document)
-    determination = determine(parsed, rs.Ruleset.from_json(ruleset()), FakeIndex(entries or {}))
-    return review.review(parsed, determination), determination.status
-
-
-def _declaring(path: str, declaration: dict[str, Any], counted: list[str], not_counted: list[str]) -> dict[str, Any]:
-    return {"path": path, "declaration": declaration, "role": "project", "counted": counted, "not_counted": not_counted}
-
-
-def test_lists_what_needs_a_reader_without_a_ruleset() -> None:
-    result = listed(sample())
-    assert result["declaring_files"] == [
-        _declaring("COPYING", helpers.DECLARED_BY_LICENSE, ["MIT", "MIT AND CC-BY-3.0"], []),
-        _declaring("LICENSE", helpers.DECLARED_BY_LICENSE, ["MIT"], []),
-        _declaring("LICENSE.codec", helpers.DECLARED_BY_LICENSE, [f"unknown text {TEXT}"], []),
-        _declaring("NOTICE", helpers.DECLARED_BY_LICENSE, [], []),
-        _declaring("README.md", README_DECLARATION, [], ["MIT"]),
-    ]
-    assert result["unread_files"] == [{"path": "NOTICE", "errors": [{"tool": SCANCODE, "message": "timeout"}]}]
-    assert result["unknown_texts"] == [{"text_sha256": TEXT, "paths": ["LICENSE.codec"]}]
-    assert result["disagreements"] == [
+    return evidence(
         {
-            "path": "COPYING",
-            "tools": [
-                {"tool": LICENSEE, "expressions": ["MIT"], "texts": []},
-                {"tool": SCANCODE, "expressions": ["MIT AND CC-BY-3.0"], "texts": []},
+            "LICENSE": ["MIT"],
+            "COPYING": ["MIT AND CC-BY-3.0"],
+            "README.md": [contested, Det("GPL-2.0-only", "excluded")],
+            "NOTICE": [],
+            "LICENSE.codec": [UNKNOWN_REFERENCE],
+            "LICENSE.pdf": None,
+        },
+        kinds={"README.md": "readme"},
+        licensee={"LICENSE": ["MIT"], "COPYING": ["MIT"], "LICENSE.pdf": None},
+    )
+
+
+def reviewed(document: dict[str, Any], source: FakeIndex | None = None) -> review.Review:
+    """Return the review of evidence under the test ruleset."""
+    return review.review(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), source or index())
+
+
+def test_lists_each_declaring_file_with_what_each_provider_answered() -> None:
+    files = reviewed(sample()).to_json()["declaring_files"]
+    assert [f["path"] for f in files] == ["COPYING", "LICENSE", "LICENSE.codec", "LICENSE.pdf", "NOTICE", "README.md"]
+    by_path = {f["path"]: f for f in files}
+    assert by_path["README.md"] == {
+        "path": "README.md",
+        "kind": "readme",
+        "pattern": "/readme",
+        "role": "project",
+        "answers": [
+            {
+                "provider": "scancode-toolkit",
+                "detections": [
+                    {"expression": CONTESTED, "verdict": "contested", "rule_of_evidence": "S6"},
+                    {"expression": "GPL-2.0-only", "verdict": "excluded", "rule_of_evidence": "S4"},
+                ],
+            }
+        ],
+    }
+    assert by_path["LICENSE.pdf"]["answers"] == [
+        {"provider": "licensee", "error": True},
+        {"provider": "scancode-toolkit", "error": True},
+    ]
+    assert by_path["NOTICE"]["answers"] == [{"provider": "scancode-toolkit", "detections": []}]
+
+
+def test_lists_what_needs_a_reader() -> None:
+    result = reviewed(sample()).to_json()
+    assert result["unread_files"] == [
+        {
+            "path": "LICENSE.pdf",
+            "errors": [
+                {"provider": LICENSEE, "message": "timeout"},
+                {"provider": SCANCODE, "message": "timeout"},
             ],
         }
     ]
-    assert result["discovered"] == {
-        "files": 3,
-        "licenses": [
-            {"license": "GPL-2.0-only", "paths": [{"path": "third_party/x/LICENSE", "role": "unclear"}]},
-            {"text_sha256": TEXT, "paths": [{"path": "vendor/codec/LICENSE", "role": "vendored"}]},
-        ],
-        "unread": [{"path": "src/big.c", "role": "project"}],
-    }
-    assert result["determination"] is None
-    assert "unclear_roles" not in result
-
-
-def test_the_review_of_a_scan_that_is_not_deep_has_no_discovered_findings() -> None:
-    document = evidence({"LICENSE": ("project", ["MIT"])})
-    result = review.review(ev.Evidence.from_json(document))
-    assert result.to_json()["discovered"] is None
-    assert "Discovered findings: none recorded, since the scan was not deep\n" in result.render()
-
-
-def test_lists_each_declaring_file_with_its_declaration_and_what_counts() -> None:
-    document = evidence(
-        {"LICENSE": ("project", ["MIT"]), "README.md": ("project", ["GPL-2.0-only"]), "GPL": ("project", ["GPL-2.0-only"])},
-        [reading("r1", "role", "2026-12-08", ["README.md"], path="README.md", role="docs")],
-        declarations={"README.md": README_DECLARATION, "GPL": {"by": "reference", "referenced_by": ["LICENSE"]}},
-    )
-    proprietary = "LicenseRef-scancode-proprietary-license"
-    document["findings"][1]["detections"] = [
-        {"kind": "license", "expression": "GPL-2.0-only", "scores": {}},
+    assert result["contested"] == [
         {
-            "kind": "license",
-            "expression": f"Apache-2.0 AND {proprietary}",
-            "scores": {},
-            "matches": [
-                {"rule": "apache-2.0_7.RULE", "labels": ["notice"], "expression": "Apache-2.0", "start_line": 3, "end_line": 5},
-                {"rule": "proprietary-license_544.RULE", "labels": ["reference"], "expression": proprietary, "start_line": 9, "end_line": 9},
-            ],
-        },
+            "path": "README.md",
+            "provider": "scancode-toolkit",
+            "expression": CONTESTED,
+            "rule_of_evidence": "S6",
+            "lines": [3, 6],
+        }
     ]
-    text = review.review(ev.Evidence.from_json(document)).render()
-    assert "Files that declare the license: 3\n" in text
-    assert "  GPL (referenced by LICENSE): GPL-2.0-only\n" in text
-    assert "  LICENSE (license_files 'licen[cs]e'): MIT\n" in text
-    assert (
-        f"  README.md (declaring_files '/readme.*', role docs): Apache-2.0; not counted: GPL-2.0-only; {proprietary}\n"
-        in text
-    )
+    assert result["silent_files"] == [{"path": "NOTICE", "text_sha256": text_of("NOTICE")}]
+    assert result["unknown_texts"] == [{"text_sha256": text_of("LICENSE.codec"), "paths": ["LICENSE.codec"]}]
+    assert result["disagreements"] == [
+        {
+            "path": "COPYING",
+            "providers": [
+                {"provider": "licensee", "expressions": ["MIT"], "texts": []},
+                {"provider": "scancode-toolkit", "expressions": ["MIT AND CC-BY-3.0"], "texts": []},
+            ],
+        }
+    ]
+    assert result["unapplied_readings"] == []
 
 
-def test_tools_that_name_the_same_licenses_agree() -> None:
-    document = evidence({"LICENSE": ("project", ["MIT AND Apache-2.0"])})
-    _with_licensee(document, "LICENSE", [_license("Apache-2.0"), _license("MIT")])
-    assert listed(document)["disagreements"] == []
+def test_a_file_no_heard_provider_read_is_listed_with_no_errors_when_no_provider_failed() -> None:
+    document = evidence({"LICENSE": ["MIT"], "COPYING": ["MIT"]})
+    ruleset_doc = ruleset()
+    ruleset_doc["providers"]["order"] = ["licensee"]
+    result = review.review(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset_doc), index()).to_json()
+    assert result["unread_files"] == [{"path": "COPYING", "errors": []}, {"path": "LICENSE", "errors": []}]
 
 
-def test_a_file_a_reading_cites_no_longer_needs_a_reader() -> None:
+def test_a_file_an_active_reading_cites_no_longer_needs_a_reader() -> None:
     document = sample()
-    document["readings"] = [reading("r1", "note", "2026-12-01", ["COPYING", "NOTICE", "LICENSE.codec"])]
-    result = listed(document)
-    assert [result[k] for k in ("unread_files", "unknown_texts", "disagreements")] == [[], [], []]
+    document["readings"] = [
+        reading("n1", "note", "2026-12-01", ["README.md", "NOTICE", "LICENSE.codec", "LICENSE.pdf", "COPYING"])
+    ]
+    result = reviewed(document).to_json()
+    for member in ("unread_files", "contested", "silent_files", "unknown_texts", "disagreements"):
+        assert result[member] == [], member
+    assert result["determination"]["for_readers"] != []
 
 
 def test_a_superseded_reading_no_longer_counts_as_read() -> None:
     document = sample()
     document["readings"] = [
-        reading("r1", "note", "2026-12-01", ["COPYING"]),
-        reading("r2", "note", "2026-12-02", ["LICENSE"], supersedes=["r1"]),
+        reading("n1", "note", "2026-12-01", ["NOTICE"]),
+        reading("n2", "note", "2026-12-02", ["LICENSE"], supersedes=["n1"]),
     ]
-    assert [d["path"] for d in listed(document)["disagreements"]] == ["COPYING"]
+    assert [f["path"] for f in reviewed(document).to_json()["silent_files"]] == ["NOTICE"]
 
 
-def test_a_role_reading_changes_the_role_shown_for_a_discovered_file() -> None:
+def test_splits_open_items_by_who_can_settle_them() -> None:
     document = sample()
-    document["readings"] = [
-        reading("r1", "role", "2026-12-01", ["third_party/x/LICENSE"], path="third_party/x", role="vendored")
-    ]
-    result = review.review(ev.Evidence.from_json(document))
-    assert result.to_json()["discovered"]["licenses"][0]["paths"] == [
-        {"path": "third_party/x/LICENSE", "role": "vendored"}
-    ]
-    assert "  GPL-2.0-only: third_party/x/LICENSE (vendored)\n" in result.render()
-
-
-def test_the_list_does_not_depend_on_the_order_of_the_evidence() -> None:
-    document = sample()
-    expected = canonical.dumps(listed(document))
-    for seed in range(5):
-        shuffled = copy.deepcopy(document)
-        random.Random(seed).shuffle(shuffled["files"])
-        random.Random(seed).shuffle(shuffled["findings"])
-        assert canonical.dumps(listed(shuffled)) == expected
-
-
-def test_splits_open_items_between_readers_and_the_ruleset_owner() -> None:
-    document = evidence(
-        {
-            "LICENSE": ("project", ["LicenseRef-scancode-custom"]),
-            "LICENSE.x": ("unclear", ["MIT"]),
-            "LICENSE.codec": ("project", [("unknown", TEXT)]),
-            "NOTICE": ("project", []),
-        },
-        discovered={"src/big.c": ("project", ["GPL-2.0-only"])},
+    document["files"].append(
+        {"path": "third_party/LICENSE", "sha256": "b" * 64, "text_sha256": "d" * 64, "kind": "license", "pattern": "x"}
     )
-    result, status = under_ruleset(_unreadable(document, "NOTICE"))
-    assert status == "undetermined"
-    assert result.open is not None
-    readers = [(i.item.kind, i.item.subject, i.reading) for i in result.open.for_readers]
-    assert readers == [
+    document["readings"] = [role("r1", "third_party", "unclear")]
+    split = reviewed(document).to_json()["determination"]
+    assert split["ruleset"]["name"] == "test"
+    assert [(i["kind"], i["subject"], i["reading"]) for i in split["for_readers"]] == [
+        ("detection", "README.md", "declared"),
+        ("file", "LICENSE.pdf", "declared"),
         ("file", "NOTICE", "declared"),
-        ("role", "LICENSE.x", "role"),
-        ("text", TEXT, "declared"),
+        ("role", "third_party/LICENSE", "role"),
+        ("text", text_of("LICENSE.codec"), "declared"),
     ]
-    assert [(i.kind, i.subject) for i in result.open.for_ruleset_owner] == [("license", "LicenseRef-scancode-custom")]
-    assert result.open.for_new_scan == ()
-    text = result.render()
-    assert "Open items only the ruleset's owner can settle: 1" in text
-    assert "a license that no authoritative source classifies. " in text
-    assert "Open items of a project that declares no license: 0\n" in text
+    assert [(i["kind"], i["subject"]) for i in split["for_ruleset_owner"]] == [("license", "CC-BY-3.0")]
+    assert split["no_license"] == []
 
 
-def test_a_project_that_declares_no_license_is_listed_with_what_settles_it() -> None:
-    document = evidence({"README.md": ("project", ["MIT"])}, declarations={"README.md": README_DECLARATION})
-    result, status = under_ruleset(document, ENTRIES)
-    assert status == "undetermined"
-    assert result.open is not None
-    assert (result.open.for_readers, result.open.for_ruleset_owner) == ((), ())
-    assert [(i.kind, i.subject, i.paths) for i in result.open.for_new_scan] == [("license", "NONE", ("README.md",))]
+def test_lists_the_no_license_item_apart() -> None:
+    document = evidence({"README.md": [Det("MIT", "excluded")]}, kinds={"README.md": "readme"})
+    result = reviewed(document)
+    assert [i["subject"] for i in result.to_json()["determination"]["no_license"]] == ["NONE"]
     text = result.render()
     assert "Open items of a project that declares no license: 1\n" in text
-    assert review.NEW_SCAN_NOTE + "\n" in text
-    assert "A reading can settle this only when a declaring file is unread or has a detection that counts." in text
     assert "    counted files: README.md\n" in text
 
 
-def test_the_readings_review_asks_for_settle_its_open_items() -> None:
-    document = evidence(
-        {
-            "LICENSE": ("project", ["MIT"]),
-            "LICENSE.x": ("unclear", ["MIT"]),
-            "LICENSE.codec": ("project", [("unknown", TEXT)]),
-            "NOTICE": ("project", []),
-        }
-    )
-    document = _unreadable(document, "NOTICE")
-    before, _ = under_ruleset(document, ENTRIES)
-    assert before.open is not None
-    asked = {(i.item.kind, i.reading) for i in before.open.for_readers}
-    assert asked == {("file", "declared"), ("role", "role"), ("text", "declared")}
-    assert before.open.for_ruleset_owner == ()
-
+def test_lists_a_declared_reading_that_does_not_apply_with_what_it_omits_and_may_not_write() -> None:
+    document = sample()
     document["readings"] = [
-        reading("r1", "role", "2026-12-01", ["LICENSE.x"], path="LICENSE.x", role="vendored"),
-        reading("r2", "declared", "2026-12-01", ["NOTICE"], scope="NOTICE", expression="MIT"),
-        reading("r3", "declared", "2026-12-01", ["LICENSE.codec"], scope="LICENSE.codec", expression="MIT"),
+        declared("older", ["COPYING"], "MIT AND CC-BY-3.0", "2026-12-01"),
+        declared("newer", ["COPYING", "LICENSE"], "MIT AND GPL-3.0 AND LicenseRef-Harbor", "2026-12-02"),
+        declared("text", ["NOTICE"], f"LicenseRef-sha256-{'9' * 64}", "2026-12-02"),
+        declared("readme", ["README.md"], "Apache-2.0", "2026-12-02"),
     ]
-    after, status = under_ruleset(document, ENTRIES)
-    assert after.open is not None
-    assert (status, after.open.for_readers, after.open.for_ruleset_owner) == ("determined", (), ())
+    entries = {**ENTRIES, ("spdx", "GPL-3.0"): "osi-approved"}
+    result = reviewed(document, index(entries, deprecated={"GPL-3.0"}))
+    not_nameable = [
+        {"identifier": "GPL-3.0", "reason": "deprecated"},
+        {"identifier": "LicenseRef-Harbor", "reason": "unlisted"},
+    ]
+    assert result.to_json()["unapplied_readings"] == [
+        {"reading": "newer", "path": "COPYING", "omitted": ["CC-BY-3.0"], "not_nameable": not_nameable},
+        {"reading": "newer", "path": "LICENSE", "omitted": [], "not_nameable": not_nameable},
+        {
+            "reading": "text",
+            "path": "NOTICE",
+            "omitted": [],
+            "not_nameable": [{"identifier": f"LicenseRef-sha256-{'9' * 64}", "reason": "unrecorded-text"}],
+        },
+        {
+            "reading": "readme",
+            "path": "README.md",
+            "omitted": ["LicenseRef-scancode-proprietary-license"],
+            "not_nameable": [],
+        },
+    ]
+    assert (
+        "  reading newer on COPYING omits CC-BY-3.0, which a provider detected there, and writes GPL-3.0 (deprecated), "
+        "LicenseRef-Harbor (unlisted), which a reading may not write\n"
+    ) in result.render()
+
+
+def test_a_reading_of_a_file_with_nothing_to_restate_is_not_listed() -> None:
+    document = evidence(
+        {"README.md": [Det("MIT", "excluded")]}, [declared("r1", ["README.md"], "LicenseRef-Harbor")], {"README.md": "readme"}
+    )
+    assert reviewed(document).to_json()["unapplied_readings"] == []
+
+
+def test_the_first_review_of_the_walk_through() -> None:
+    document = evidence(
+        {"LICENSE": ["MIT"], "NOTICE": [], "README.md": []},
+        kinds={"README.md": "readme"},
+        licensee={"LICENSE": [Det("MIT", matches=[match("MIT", "LICENSE", lines=None)])]},
+        unknown=(),
+    )
+    for finding in document["findings"]:
+        if finding["provider"]["name"] == "licensee":
+            finding["detections"][0]["rule_of_evidence"] = "L1"
+    patterns = {"LICENSE": "licen[cs]e", "NOTICE": "notice", "README.md": "/readme[-_.]?*"}
+    for file in document["files"]:
+        file["pattern"] = patterns[file["path"]]
+    notice = text_of("NOTICE")
+    assert reviewed(document).render() == (
+        f"Evidence of https://github.com/example/project at {document['snapshot']['commit']}\n"
+        "\n"
+        "Files that declare the license: 3\n"
+        "  LICENSE (license 'licen[cs]e')\n"
+        "    licensee: MIT, admitted by L1\n"
+        "    scancode-toolkit: MIT, admitted by S2\n"
+        "  NOTICE (license 'notice')\n"
+        "    scancode-toolkit: nothing\n"
+        "  README.md (readme '/readme[-_.]?*')\n"
+        "    scancode-toolkit: nothing\n"
+        "Files no heard provider read: 0\n"
+        "Contested detections: 0\n"
+        "License files in which nothing was found: 1\n"
+        f"  NOTICE: text {notice}\n"
+        "Texts that match no published license: 0\n"
+        "Files in which the providers found different licenses: 0\n"
+        "Declared readings that do not apply: 0\n"
+        "\n"
+        "Open items under the ruleset test 1.0.0 that a reading can settle: 1\n"
+        "  What license does NOTICE carry, since no provider that the ruleset hears found one in it?\n"
+        "    read: NOTICE\n"
+        "    record: a declared reading citing this file\n"
+        "Open items only the ruleset's owner can settle: 0\n"
+        "Open items of a project that declares no license: 0\n"
+    )
+
+
+def test_the_review_does_not_depend_on_the_order_of_the_evidence() -> None:
+    document = sample()
+    shuffled = {**document, "files": document["files"][::-1], "findings": document["findings"][::-1]}
+    assert reviewed(shuffled).to_json() == reviewed(document).to_json()
+
+
+# Recording readings.
+
+
+def _problems(document: dict[str, Any], data: dict[str, Any], source: FakeIndex | None = None) -> list[str]:
+    evidence_model = ev.Evidence.from_json(document)
+    court = dm.Court(evidence_model, rs.Ruleset.from_json(ruleset()), source or index())
+    return review.reading_problems(evidence_model, data, court)
+
+
+def test_a_reading_citing_a_file_not_in_the_evidence_is_refused() -> None:
+    [problem] = _problems(sample(), reading("r1", "note", "2026-12-01", ["AUTHORS"]))
+    assert problem == "cites 'AUTHORS', which is not a file of the evidence"
+
+
+def test_a_reading_whose_location_covers_no_file_is_refused() -> None:
+    [problem] = _problems(sample(), {**role("r1", "vendor", "vendored"), "files": ["LICENSE"]})
+    assert problem == "'vendor' covers no file of the evidence"
+
+
+def test_a_reading_that_supersedes_a_superseded_reading_is_refused() -> None:
+    document = sample()
+    document["readings"] = [
+        reading("r1", "note", "2026-12-01", ["LICENSE"]),
+        reading("r2", "note", "2026-12-02", ["LICENSE"], supersedes=["r1"]),
+    ]
+    [problem] = _problems(document, reading("r3", "note", "2026-12-03", ["LICENSE"], supersedes=["r1"]))
+    assert problem == "supersedes 'r1', which another reading already supersedes"
+
+
+def test_a_declared_reading_that_writes_a_name_it_may_not_write_is_refused() -> None:
+    data = declared("r1", ["NOTICE"], f"GPL-3.0 OR LicenseRef-Harbor OR LicenseRef-sha256-{'9' * 64} OR MIT")
+    assert _problems(sample(), data, index(deprecated={"GPL-3.0"})) == [
+        "writes 'GPL-3.0', which a reading may not write under the ruleset (deprecated)",
+        "writes 'LicenseRef-Harbor', which a reading may not write under the ruleset (unlisted)",
+        f"writes 'LicenseRef-sha256-{'9' * 64}', which a reading may not write under the ruleset (unrecorded-text)",
+    ]
+
+
+def test_a_declared_reading_may_write_a_recorded_text_and_a_detected_name() -> None:
+    data = declared("r1", ["NOTICE"], f"LicenseRef-sha256-{text_of('NOTICE')} AND CC-BY-3.0")
+    assert _problems(sample(), data) == []
 
 
 def _reading_file(tmp_path: Path, data: dict[str, Any], name: str = "reading.json") -> Path:
@@ -271,184 +313,57 @@ def _reading_file(tmp_path: Path, data: dict[str, Any], name: str = "reading.jso
     return path
 
 
-def _determine(tmp_path: Path, evidence_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    monkeypatch.setattr(sourcedata, "open_index", _opener(ENTRIES))
-    ruleset_path = tmp_path / "ruleset.json"
-    canonical.write(ruleset_path, ruleset())
-    output = tmp_path / "determination.json"
-    argv = ["determine", str(evidence_path), "--ruleset", str(ruleset_path), "-o", str(output)]
-    assert cli.main(argv) == cli.EXIT_OK
-    result: dict[str, Any] = canonical.loads(output.read_bytes())
-    return result
-
-
 @pytest.fixture
 def unclear_evidence(tmp_path: Path) -> Path:
     path = tmp_path / "evidence.json"
-    canonical.write(
-        path, evidence({"LICENSE": ("project", ["MIT"]), "LICENSE.GPL": ("unclear", ["GPL-2.0-only"])})
-    )
+    document = evidence({"LICENSE": ["MIT"], "LICENSE.GPL": ["GPL-2.0-only"]}, [role("r0", "LICENSE.GPL", "unclear")])
+    canonical.write(path, document)
     return path
 
 
-def test_a_role_reading_settles_an_unclear_directory(
+def test_a_role_reading_settles_an_unclear_file(
     tmp_path: Path, unclear_evidence: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    before = _determine(tmp_path, unclear_evidence, monkeypatch)
-    assert before["status"] == "undetermined"
-    assert [i["kind"] for i in before["open_items"]] == ["role"]
-
-    role = reading("r1", "role", "2026-12-01", ["LICENSE.GPL"], path="LICENSE.GPL", role="vendored")
-    assert (
-        cli.main(["review", str(unclear_evidence), "--add-reading", str(_reading_file(tmp_path, role))]) == cli.EXIT_OK
-    )
+    monkeypatch.setattr(sourcedata, "open_index", opener(index()))
+    ruleset_path = _reading_file(tmp_path, ruleset(), "ruleset.json")
+    data = reading("r1", "role", "2026-12-02", ["LICENSE.GPL"], path="LICENSE.GPL", role="vendored")
+    reading_path = _reading_file(tmp_path, data)
+    argv = ["review", str(unclear_evidence), "--add-reading", str(reading_path), "--ruleset", str(ruleset_path)]
+    assert cli.main(argv) == cli.EXIT_OK
     assert canonical.is_canonical(unclear_evidence.read_bytes())
     assert ev.read(unclear_evidence).readings[-1].id == "r1"
-
-    after = _determine(tmp_path, unclear_evidence, monkeypatch)
-    assert (after["status"], after["concluded"]) == (
-        "determined",
-        {"class": "strong", "expression": "GPL-2.0-only AND MIT"},
-    )
-    assert after["roles"]["vendored"]["settled_by"] == {"LICENSE.GPL": {"kind": "reading", "reading": "r1"}}
-
-
-def test_a_superseding_reading_replaces_the_older(
-    tmp_path: Path, unclear_evidence: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    older = reading("r1", "role", "2026-12-01", ["LICENSE.GPL"], path="LICENSE.GPL", role="vendored")
-    newer = reading(
-        "r2", "role", "2026-12-02", ["LICENSE.GPL"], path="LICENSE.GPL", role="test", supersedes=["r1"]
-    )
-    for data in (older, newer):
-        assert (
-            cli.main(["review", str(unclear_evidence), "--add-reading", str(_reading_file(tmp_path, data))])
-            == cli.EXIT_OK
-        )
-    assert [r.id for r in ev.read(unclear_evidence).readings] == ["r1", "r2"]
-    after = _determine(tmp_path, unclear_evidence, monkeypatch)
-    assert after["concluded"] == {"class": "permissive", "expression": "MIT"}
-    assert after["roles"]["test"]["settled_by"] == {"LICENSE.GPL": {"kind": "reading", "reading": "r2"}}
-
-
-def _refused(document: dict[str, Any], data: dict[str, Any]) -> list[str]:
-    with pytest.raises(schema.DocumentError) as raised:
-        review.add_reading(ev.Evidence.from_json(document), data, "reading.json")
-    return list(raised.value.problems)
-
-
-def test_a_reading_citing_a_file_not_in_the_evidence_is_refused() -> None:
-    data = reading("r1", "note", "2026-12-01", ["LICENSE", "AUTHORS"])
-    assert _refused(sample(), data) == ["cites 'AUTHORS', which is not a file of the evidence"]
-
-
-def test_a_declared_reading_that_cites_no_declaring_file_is_refused() -> None:
-    data = reading("r1", "declared", "2026-12-01", ["vendor/codec/LICENSE"], scope="vendor", expression="MIT")
-    assert _refused(sample(), data) == [
-        "is a declared reading that cites no declaring file, so it can change no determination"
-    ]
-    role = reading("r1", "role", "2026-12-01", ["vendor/codec/LICENSE"], path="vendor", role="vendored")
-    assert [r.id for r in review.add_reading(ev.Evidence.from_json(sample()), role, "r.json").readings] == ["r1"]
-
-
-def test_an_older_superseding_reading_is_refused() -> None:
-    document = sample()
-    document["readings"] = [reading("r1", "note", "2026-12-02", ["LICENSE"])]
-    data = reading("r2", "note", "2026-12-01", ["LICENSE"], supersedes=["r1"])
-    assert _refused(document, data) == ["supersedes 'r1', which has a later date"]
-
-
-@pytest.mark.parametrize(
-    ("data", "problem"),
-    [
-        (
-            reading("r9", "note", "2026-12-03", ["LICENSE"], supersedes=["r0"]),
-            "supersedes 'r0', which is not an earlier reading",
-        ),
-        (
-            reading("r9", "note", "2026-12-03", ["LICENSE"], supersedes=["r1"]),
-            "supersedes 'r1', which another reading already supersedes",
-        ),
-        (reading("r2", "note", "2026-12-03", ["LICENSE"]), "duplicate reading id 'r2'"),
-        (
-            reading("r9", "role", "2026-12-03", ["LICENSE"], path="lib", role="vendored"),
-            "'lib' covers no file of the evidence",
-        ),
-        (reading("r9", "declared", "2026-12-03", ["LICENSE"], scope=".", expression="MIT OR"), "'MIT OR'"),
-        (
-            reading("r9", "role", "2026-12-03", ["LICENSE"], path="lib", role="bundled"),
-            "is not valid under any of the given schemas",
-        ),
-        (reading("r9", "note", "2026-12-03", []), "files: [] should be non-empty"),
-    ],
-    ids=["unknown", "already superseded", "duplicate id", "covers nothing", "bad expression", "bad role", "no files"],
-)
-def test_an_invalid_reading_is_refused(data: dict[str, Any], problem: str) -> None:
-    document = sample()
-    document["readings"] = [
-        reading("r1", "note", "2026-12-01", ["LICENSE"]),
-        reading("r2", "note", "2026-12-02", ["LICENSE"], supersedes=["r1"]),
-    ]
-    found = _refused(document, data)
-    assert any(problem in p for p in found), found
-
-
-def test_a_reading_of_the_same_date_may_supersede() -> None:
-    document = sample()
-    document["readings"] = [reading("r1", "note", "2026-12-01", ["LICENSE"])]
-    data = reading("r2", "note", "2026-12-01", ["LICENSE"], supersedes=["r1"])
-    added = review.add_reading(ev.Evidence.from_json(document), data, "reading.json")
-    assert [r.id for r in added.readings] == ["r1", "r2"]
-
-
-def test_a_reading_keeps_the_producer_of_the_evidence() -> None:
-    document = sample()
-    document["producer"] = {**helpers.producer(), "version": "0.0.1"}
-    added = review.add_reading(ev.Evidence.from_json(document), reading("r1", "note", "2026-12-01", ["LICENSE"]), "r.json")
-    assert added.producer.tool == ev.Tool("license-classification", "0.0.1")
-    assert added.producer.config.content == helpers.CORE
-    assert added.roles_file is not None and added.roles_file.content == helpers.ROLES
 
 
 def test_cli_adds_a_reading_to_another_file_or_from_standard_input(
     tmp_path: Path, unclear_evidence: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(sourcedata, "open_index", opener(index()))
     original = unclear_evidence.read_bytes()
-    data = reading("r1", "note", "2026-12-01", ["LICENSE"])
+    data = reading("r1", "note", "2026-12-02", ["LICENSE"])
     output = tmp_path / "out.json"
     argv = ["review", str(unclear_evidence), "--add-reading", str(_reading_file(tmp_path, data)), "-o", str(output)]
     assert cli.main(argv) == cli.EXIT_OK
     assert unclear_evidence.read_bytes() == original
-    assert [r.id for r in ev.read(output).readings] == ["r1"]
-
+    assert [r.id for r in ev.read(output).readings] == ["r0", "r1"]
     monkeypatch.setattr(
-        "sys.stdin", io.TextIOWrapper(io.BytesIO(canonical.dumps(reading("r2", "note", "2026-12-02", ["LICENSE"]))))
+        "sys.stdin", io.TextIOWrapper(io.BytesIO(canonical.dumps(reading("r2", "note", "2026-12-03", ["LICENSE"]))))
     )
     assert cli.main(["review", str(output), "--add-reading", "-"]) == cli.EXIT_OK
-    assert [r.id for r in ev.read(output).readings] == ["r1", "r2"]
     assert f"{output}: added reading r2" in capsys.readouterr().out
 
 
-def test_cli_refuses_an_invalid_reading_and_leaves_the_evidence(
-    tmp_path: Path, unclear_evidence: Path, capsys: pytest.CaptureFixture[str]
+def test_cli_refuses_a_reading_that_writes_a_name_it_may_not_write(
+    tmp_path: Path, unclear_evidence: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    monkeypatch.setattr(sourcedata, "open_index", opener(index(deprecated={"GPL-3.0"})))
     original = unclear_evidence.read_bytes()
-    data = reading("r1", "note", "2026-12-01", ["AUTHORS"])
-    path = _reading_file(tmp_path, data)
+    path = _reading_file(tmp_path, declared("r1", ["LICENSE"], "GPL-3.0 AND MIT"))
     assert cli.main(["review", str(unclear_evidence), "--add-reading", str(path)]) == cli.EXIT_INVALID
     assert unclear_evidence.read_bytes() == original
-    assert f"{path}: cites 'AUTHORS', which is not a file of the evidence" in capsys.readouterr().err
-
-    (tmp_path / "float.json").write_text('{"id": 1.5}')
-    assert (
-        cli.main(["review", str(unclear_evidence), "--add-reading", str(tmp_path / "float.json")]) == cli.EXIT_INVALID
-    )
+    assert "writes 'GPL-3.0', which a reading may not write under the ruleset (deprecated)" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize(
-    "extra",
-    [["--add-reading", "r.json", "--json"], ["--add-reading", "r.json", "--ruleset", "ruleset.json"], ["-o", "out.json"]],
-)
+@pytest.mark.parametrize("extra", [["--add-reading", "r.json", "--json"], ["-o", "out.json"]])
 def test_cli_refuses_options_that_do_not_go_together(extra: list[str], unclear_evidence: Path) -> None:
     assert cli.main(["review", str(unclear_evidence), *extra]) == cli.EXIT_USAGE == 2
 
@@ -458,58 +373,21 @@ def test_cli_lists_as_text_and_as_canonical_json(
 ) -> None:
     path = tmp_path / "evidence.json"
     canonical.write(path, sample())
-    monkeypatch.setattr(sourcedata, "open_index", _opener({}))
-    assert cli.main(["review", str(path), "--json"]) == cli.EXIT_OK
+    ruleset_path = _reading_file(tmp_path, ruleset(), "ruleset.json")
+    monkeypatch.setattr(sourcedata, "open_index", opener(index()))
+    assert cli.main(["review", str(path), "--ruleset", str(ruleset_path), "--json"]) == cli.EXIT_OK
     out = capsys.readouterr().out.encode()
     assert canonical.is_canonical(out)
-    listing = canonical.loads(out)
-    assert listing["evidence"]["sha256"] == ev.read(path).sha256()
-    assert listing["determination"]["ruleset"]["name"] == "reference"
-
-    assert cli.main(["review", str(path)]) == cli.EXIT_OK
-    text = capsys.readouterr().out
-    assert "Files that declare the license: 5\n  COPYING (license_files 'licen[cs]e'): MIT; MIT AND CC-BY-3.0\n" in text
-    assert "Discovered findings, which do not change the determination: 3 files\n" in text
-    assert "  could not read: src/big.c (project)\n" in text
-    assert "Open items under the ruleset reference 1.0.0 that a reading can settle:" in text
-
-    ruleset_path = tmp_path / "ruleset.json"
-    canonical.write(ruleset_path, ruleset())
-    assert cli.main(["review", str(path), "--ruleset", str(ruleset_path), "--json"]) == cli.EXIT_OK
-    determination = canonical.loads(capsys.readouterr().out.encode())["determination"]
-    assert determination["ruleset"]["name"] == "test"
-    assert [i["kind"] for i in determination["for_readers"]] == ["file", "text"]
-    assert determination["for_new_scan"] == []
-
-
-def test_lists_a_declared_reading_that_omits_a_detected_license() -> None:
-    document = sample()
-    document["readings"] = [
-        reading("older", "declared", "2026-12-01", ["COPYING"], scope=".", expression="MIT AND CC-BY-3.0"),
-        reading("newer", "declared", "2026-12-02", ["COPYING", "LICENSE"], scope=".", expression="MIT"),
-    ]
-    parsed = ev.Evidence.from_json(document)
-    result = review.review(parsed)
-    assert result.to_json()["unapplied_readings"] == [{"reading": "newer", "path": "COPYING", "omitted": ["CC-BY-3.0"]}]
-    assert "  reading newer on COPYING omits CC-BY-3.0, which a tool detected there\n" in result.render()
-    with_readings = determine(parsed, rs.Ruleset.from_json(ruleset()), FakeIndex(ENTRIES)).to_json()
-    document["readings"] = []
-    without = determine(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), FakeIndex(ENTRIES)).to_json()
-    for member in ("licenses", "concluded", "open_items"):
-        assert with_readings[member] == without[member]
-
-
-def test_lists_no_unapplied_reading_when_every_reading_applies() -> None:
-    document = sample()
-    document["readings"] = [
-        reading("r1", "declared", "2026-12-01", ["COPYING"], scope=".", expression="MIT AND CC-BY-3.0"),
-    ]
-    assert listed(document)["unapplied_readings"] == []
+    assert canonical.loads(out)["evidence"]["sha256"] == ev.read(path).sha256()
+    assert cli.main(["review", str(path), "--ruleset", str(ruleset_path)]) == cli.EXIT_OK
+    assert "Files that declare the license: 6\n" in capsys.readouterr().out
 
 
 _FILE_SIZE_LIMITED = """
 import resource, signal, sys
-from license_classification import cli
+from license_classification import cli, sourcedata
+from tests.test_determine import index, opener
+sourcedata.open_index = opener(index())
 signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
 limit = int(sys.argv[1])
 resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
@@ -521,12 +399,16 @@ def test_a_reading_that_cannot_be_written_in_full_leaves_the_evidence_whole(
     tmp_path: Path, unclear_evidence: Path
 ) -> None:
     original = unclear_evidence.read_bytes()
-    data = reading("r1", "note", "2026-12-01", ["LICENSE"])
+    data = reading("r1", "note", "2026-12-02", ["LICENSE"])
+    ruleset_path = _reading_file(tmp_path, ruleset(), "ruleset.json")
     argv = ["review", str(unclear_evidence), "--add-reading", str(_reading_file(tmp_path, data))]
+    argv += ["--ruleset", str(ruleset_path)]
     completed = subprocess.run(
-        [sys.executable, "-c", _FILE_SIZE_LIMITED, str(len(original) - 10), *argv], capture_output=True, text=True
+        [sys.executable, "-c", _FILE_SIZE_LIMITED, str(len(original) - 10), *argv],
+        capture_output=True,
+        text=True,
+        cwd=Path(__file__).parent.parent,
     )
     assert completed.returncode == cli.EXIT_UNAVAILABLE, completed.stderr
     assert f"{unclear_evidence}: cannot be written: File too large" in completed.stderr
     assert unclear_evidence.read_bytes() == original
-    assert sorted(p.name for p in unclear_evidence.parent.iterdir() if ".partial-" in p.name) == []

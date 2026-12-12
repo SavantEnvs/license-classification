@@ -18,7 +18,6 @@ from license_classification import (
     tree,
     validate,
 )
-from license_classification import determination as dt
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
 
@@ -134,8 +133,9 @@ def _validate(args: argparse.Namespace) -> int:
     return EXIT_INVALID if EXIT_INVALID in statuses else max(statuses)
 
 
-def _apply(evidence: ev.Evidence, option: Path | None, cache_dir: Path | None) -> dt.Determination | int:
-    """Return the determination of evidence under the resolved ruleset, or the exit status of the failure."""
+def _court(option: Path | None, cache_dir: Path | None) -> tuple[rs.Ruleset, sourcedata.SourceIndex] | int:
+    """Return the resolved ruleset, checked against its source data, and the index of that data, or the exit status
+    of the failure."""
     resolved = _ruleset(option)
     if isinstance(resolved, int):
         return resolved
@@ -145,12 +145,12 @@ def _apply(evidence: ev.Evidence, option: Path | None, cache_dir: Path | None) -
     except sourcedata.SourceDataUnavailable as error:
         print(f"{path}: cannot read the data of the ruleset's sources: {error}", file=sys.stderr)
         return EXIT_UNAVAILABLE
-    found = validate.coverage_problems(ruleset, index)
+    found = validate.source_problems(ruleset, index)
     for problem in found:
         print(f"{path}: {problem}", file=sys.stderr)
     if found:
         return EXIT_INVALID
-    return determine.determine(evidence, ruleset, index)
+    return ruleset, index
 
 
 def _determine(args: argparse.Namespace) -> int:
@@ -158,10 +158,13 @@ def _determine(args: argparse.Namespace) -> int:
         evidence = ev.read(args.evidence)
     except (OSError, schema.DocumentError) as error:
         return _report(error)
-    determined = _apply(evidence, args.ruleset, args.cache_dir)
-    if isinstance(determined, int):
-        return determined
-    result = determined.to_json()
+    court = _court(args.ruleset, args.cache_dir)
+    if isinstance(court, int):
+        return court
+    ruleset, index = court
+    for warning in determine.version_skew(evidence, ruleset):
+        print(f"license-classification determine: warning: {warning}", file=sys.stderr)
+    result = determine.determine(evidence, ruleset, index).to_json()
     output: Path | None = args.output
     if output is None:
         sys.stdout.buffer.write(canonical.dumps(result))
@@ -175,8 +178,8 @@ def _determine(args: argparse.Namespace) -> int:
 
 def _review(args: argparse.Namespace) -> int:
     if args.add_reading is not None:
-        if args.ruleset is not None or args.json:
-            print("license-classification review: --add-reading takes neither --ruleset nor --json", file=sys.stderr)
+        if args.json:
+            print("license-classification review: --add-reading does not take --json", file=sys.stderr)
             return EXIT_USAGE
         return _add_reading(args)
     if args.output is not None:
@@ -186,10 +189,10 @@ def _review(args: argparse.Namespace) -> int:
         evidence = ev.read(args.evidence)
     except (OSError, schema.DocumentError) as error:
         return _report(error)
-    determined = _apply(evidence, args.ruleset, args.cache_dir)
-    if isinstance(determined, int):
-        return determined
-    result = review.review(evidence, determined)
+    court = _court(args.ruleset, args.cache_dir)
+    if isinstance(court, int):
+        return court
+    result = review.review(evidence, *court)
     if args.json:
         sys.stdout.buffer.write(canonical.dumps(result.to_json()))
     else:
@@ -202,11 +205,17 @@ def _add_reading(args: argparse.Namespace) -> int:
     try:
         evidence = ev.read(args.evidence)
         data = canonical.loads(sys.stdin.buffer.read() if str(source) == "-" else source.read_bytes())
-        updated = review.add_reading(evidence, data, str(source))
     except canonical.CanonicalError as error:
         print(f"{source}: {error}", file=sys.stderr)
         return EXIT_INVALID
     except (OSError, schema.DocumentError) as error:
+        return _report(error)
+    court = _court(args.ruleset, args.cache_dir)
+    if isinstance(court, int):
+        return court
+    try:
+        updated = review.add_reading(evidence, data, str(source), *court)
+    except schema.DocumentError as error:
         return _report(error)
     output: Path = args.evidence if args.output is None else args.output
     try:
