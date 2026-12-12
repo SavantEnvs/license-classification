@@ -866,8 +866,8 @@ expression `LicenseRef-sha256-t`, with `t` that digest, makes the file's text a 
 **The names a reading may write.** A reader states what a file declares and does not invent a name for it. An
 identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when one of these holds:
 
-1. `n` is `LicenseRef-sha256-` followed by a text digest that the evidence records: the `text_sha256` of a file, of a
-   detection, or of a match;
+1. `n` is `LicenseRef-sha256-` followed by a digest that the evidence records for a text: the `text_sha256` of a file,
+   which is the digest of the whole file, of a detection, or of a match;
 2. `n` is an identifier of the expression of a detection or of a match of `E`, compared as an exact string, such as
    `LicenseRef-scancode-proprietary-license` where ScanCode reported it;
 3. `n` does not begin with `LicenseRef-`, and it is an SPDX identifier: a `spdx-license-list` source of `R` lists it
@@ -875,6 +875,10 @@ identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when one o
 4. `n` begins with `LicenseRef-` and not with `LicenseRef-sha256-`, and it is a name of one of the ruleset's pinned
    sources: some source of `R` has an entry for it, compared by key, as the `scancode` source of the reference ruleset
    has for `LicenseRef-scancode-commercial-license`.
+
+By the first rule, a reading can name the whole text of a declaring file, and also a text that a provider reported
+within a file, as a reader who restates a README keeps the unknown text of one of its detections by the digest of that
+detection or of its match.
 
 A candidate that writes an identifier that is not nameable does not apply, whatever else it names, and `review` lists
 it with each identifier it may not write and the reason, as [review.md](review.md#the-json-form) describes. Such a

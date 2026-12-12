@@ -93,8 +93,9 @@ status.
 data, as `determine` does. `review --add-reading` reads the ruleset and its source data too, because it refuses a
 declared reading that names a license which is neither an SPDX identifier that a `spdx-license-list` source of the
 ruleset lists, a name in the evidence's own detections, a `LicenseRef-` name of one of the ruleset's sources, nor a
-text named by a digest that the evidence records. In evidence that holds such a reading anyway, `determine` does not
-apply it and still writes a determination, and `review` lists the reading with the names it may not write.
+text named by a digest that the evidence records for a file, a detection, or a match. In evidence that holds such a
+reading anyway, `determine` does not apply it and still writes a determination, and `review` lists the reading with the
+names it may not write.
 Both forms of `review` take the ruleset given with `--ruleset`, and without that option they find it at the locations
 above, as the other commands do. `review` reads no other config.
 

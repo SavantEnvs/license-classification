@@ -522,9 +522,10 @@ How readings take effect:
   that cites it changes nothing there. A reading that cites several declaring files can state a choice that the files
   make together: cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the `AND` that
   the two files would otherwise give.
-- A declared reading may name a text as `LicenseRef-sha256-` followed by its digest, such as the `text_sha256` of a
-  license file in which no provider found anything because its terms were written for the project alone. The text is
-  then a subject of the determination, which a default of the ruleset answers.
+- A declared reading may name a text as `LicenseRef-sha256-` followed by its digest, the `text_sha256` that the
+  evidence records for a file, a detection, or a match. For example, it names the whole text of a license file in which
+  no provider found anything because its terms were written for the project alone, or an unknown text that a provider
+  reported in a README. The text is then a subject of the determination, which a default of the ruleset answers.
 - A note reading has no effect on a determination.
 
 A declared reading names only licenses that someone has already named, so a reader cannot invent one. Each identifier of
