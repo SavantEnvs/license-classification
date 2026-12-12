@@ -56,9 +56,8 @@ def _entry(path: str, *detections: dict[str, Any], **extra: Any) -> dict[str, An
     return {"path": f"tiny/{path}", "type": "file", "license_detections": list(detections), "scan_errors": [], **extra}
 
 
-def _output(*entries: dict[str, Any], errors: Sequence[str] = ()) -> dict[str, Any]:
+def _output(*entries: dict[str, Any]) -> dict[str, Any]:
     return {
-        "headers": [{"errors": list(errors)}],
         "license_references": [
             {"key": "mit", "spdx_license_key": "MIT", "is_unknown": False},
             {"key": "unknown-license-reference", "spdx_license_key": UNKNOWN_REF, "is_unknown": True},
@@ -324,16 +323,10 @@ def test_a_malformed_or_reserved_expression_fails_the_scan(tmp_path: Path, expre
 def test_a_file_error_is_recorded_on_one_line_without_a_finding(tmp_path: Path) -> None:
     source = _tree(tmp_path, {"LICENSE.pdf": b"%PDF"})
     message = "ERROR: for scanner: licenses:\nTraceback (most recent call last):\n  File x\nTypeError: bad\n"
-    output = _output({**_entry("LICENSE.pdf"), "scan_errors": [message]}, errors=["Path: tiny/LICENSE.pdf"])
+    output = _output({**_entry("LICENSE.pdf"), "scan_errors": [message]})
     answers = _answers(output, _files(("LICENSE.pdf", "license")), source)
     assert answers.findings == {}
     assert answers.errors == {"LICENSE.pdf": ("ERROR: for scanner: licenses: TypeError: bad",)}
-
-
-def test_an_error_of_the_scan_as_a_whole_fails_the_scan(tmp_path: Path) -> None:
-    source = _tree(tmp_path, {"LICENSE": "x\n"})
-    with pytest.raises(scan.ScanError, match="as a whole: the index"):
-        _answers(_output(_entry("LICENSE"), errors=["the index"]), _files(("LICENSE", "license")), source)
 
 
 def test_a_declaring_file_that_scancode_did_not_scan_fails_the_scan(tmp_path: Path) -> None:

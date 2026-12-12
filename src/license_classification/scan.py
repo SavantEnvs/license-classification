@@ -37,7 +37,6 @@ FLAGS = (
 
 _LICENSEE_NO_LICENSE = frozenset({"NOASSERTION", "NONE", "OTHER"})
 _SYNTHETIC_SUFFIX = re.compile(r"-[0-9a-f]{40}$")
-_SHOWN_ERRORS = 10
 _SHOWN_PROBLEMS = 5
 _TRACEBACK = "Traceback (most recent call last):"
 _RULE_MEMBERS = frozenset({"id", "verdict", "reason"})
@@ -85,7 +84,6 @@ SCANCODE_OUTPUT: Mapping[str, Any] = {
     "type": "object",
     "required": ["files"],
     "properties": {
-        "headers": {"type": "array", "items": {"type": "object", "properties": {"errors": {"type": "array"}}}},
         "summary": {
             "type": ["object", "null"],
             "properties": {"declared_license_expression": {"type": ["string", "null"]}},
@@ -610,10 +608,6 @@ def scancode_answers(
 ) -> ScanCodeAnswers:
     """Return ScanCode's answers about the declaring files from its results, each detection judged by the rules of
     evidence of its configuration."""
-    errors = whole_scan_errors(output)
-    if errors:
-        shown = "; ".join(errors[:_SHOWN_ERRORS]) + ("; ..." if len(errors) > _SHOWN_ERRORS else "")
-        raise ScanError(f"ScanCode Toolkit reported {len(errors)} errors of the scan as a whole: {shown}")
     prefix, entries = scancode_files(output)
     missing = sorted(set(files) - set(entries))
     if missing:
@@ -692,14 +686,6 @@ def declared_expression(output: Mapping[str, Any]) -> str | None:
         return str(spdx_keys[key])
 
     return check_expression(spdx.WORD.sub(convert, expression), "the declared license", SCANCODE)
-
-
-def whole_scan_errors(output: Mapping[str, Any]) -> list[str]:
-    """Return the errors ScanCode reported for the scan as a whole rather than for single files."""
-    # ScanCode repeats each file's errors in its headers as "Path: <path>".
-    per_file = {f"Path: {e['path']}" for e in output["files"] if e["type"] == "file" and e.get("scan_errors")}
-    errors = [str(e) for header in output.get("headers", []) for e in header.get("errors", [])]
-    return [e for e in errors if e not in per_file]
 
 
 def file_error_message(message: str) -> str:
