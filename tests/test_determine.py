@@ -9,11 +9,11 @@ from typing import Any, cast
 
 import pytest
 
-from license_classification import canonical, cli, schema, sourcedata
+from license_classification import canonical, cli, schema, sourcedata, spdx
 from license_classification import determination as dt
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
-from license_classification.determine import determine, digest, version_skew
+from license_classification.determine import Court, Unapplied, determine, digest, version_skew
 from tests import helpers
 
 REPOSITORY = "https://github.com/example/project"
@@ -899,6 +899,31 @@ def test_a_reading_that_writes_a_name_it_may_not_write_does_not_apply(
     readings = [declared("r1", ["LICENSE"], expression), role("r2", "NOTICE", "docs")]
     result = run(evidence(files, readings), ruleset_doc, index(entries, deprecated=deprecated))
     assert (("file", "LICENSE", "license") in items(result)) == not_nameable
+
+
+@pytest.mark.parametrize(
+    ("name", "marked_by_evidence", "reason"),
+    [
+        (UNKNOWN_REFERENCE, True, "unknown"),
+        (UNKNOWN_REFERENCE, False, "unknown"),
+        ("LicenseRef-scancode-only-detected", True, "unknown"),
+        ("LicenseRef-scancode-only-detected", False, None),
+    ],
+)
+def test_an_unknown_identifier_is_not_nameable_even_where_a_provider_reported_it(
+    name: str, marked_by_evidence: bool, reason: str | None
+) -> None:
+    document = evidence({"LICENSE": [name]}, unknown=(name,) if marked_by_evidence else ())
+    court = Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), index())
+    assert court.why_not_nameable(name) == reason
+
+
+def test_a_reading_that_writes_an_unknown_identifier_does_not_apply() -> None:
+    document = evidence({"LICENSE": [UNKNOWN_REFERENCE]}, [declared("r1", ["LICENSE"], UNKNOWN_REFERENCE)])
+    court = Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), index())
+    [state] = court.files().values()
+    assert state.declared is None and state.unapplied == Unapplied("r1", (), ((UNKNOWN_REFERENCE, "unknown"),))
+    assert state.licenses == {spdx.Text(text_of("LICENSE"))}
 
 
 def test_a_deprecated_identifier_that_a_provider_reported_is_classified_like_any_other() -> None:

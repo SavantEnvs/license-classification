@@ -22,7 +22,7 @@ OpenKey = tuple[dt.OpenItemKind, str, str]
 Answer = tuple[ev.Detection, ...] | Literal["fail"] | None
 """A provider's answer about a file: its detections, 'fail' when it could not read the file, or None when it did not
 run or did not examine the file."""
-Reason = Literal["deprecated", "unrecorded-text", "unlisted"]
+Reason = Literal["deprecated", "unknown", "unrecorded-text", "unlisted"]
 
 
 @dataclass(frozen=True)
@@ -160,6 +160,8 @@ class Court:
         """Return why a declared reading may not write an identifier, or None when it may."""
         if self.index.is_deprecated(name):
             return "deprecated"
+        if name in self.unknown or self.index.is_unknown(name):
+            return "unknown"
         if name.startswith(spdx.TEXT_PREFIX):
             return None if name[len(spdx.TEXT_PREFIX) :] in self.texts else "unrecorded-text"
         if name in self.detected:

@@ -371,6 +371,18 @@ def test_cli_refuses_a_reading_that_writes_a_name_it_may_not_write(
     assert "writes 'GPL-3.0', which a reading may not write under the ruleset (deprecated)" in capsys.readouterr().err
 
 
+def test_cli_refuses_a_reading_that_writes_an_unknown_identifier(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sourcedata, "open_index", opener(index()))
+    evidence_path = tmp_path / "evidence.json"
+    canonical.write(evidence_path, evidence({"LICENSE": [UNKNOWN_REFERENCE]}))
+    path = _reading_file(tmp_path, declared("r1", ["LICENSE"], UNKNOWN_REFERENCE))
+    assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_INVALID
+    message = f"writes {UNKNOWN_REFERENCE!r}, which a reading may not write under the ruleset (unknown)"
+    assert message in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("extra", [["--add-reading", "r.json", "--json"], ["-o", "out.json"]])
 def test_cli_refuses_options_that_do_not_go_together(extra: list[str], unclear_evidence: Path) -> None:
     assert cli.main(["review", str(unclear_evidence), *extra]) == cli.EXIT_USAGE == 2
