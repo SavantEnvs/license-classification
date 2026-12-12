@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from license_classification import canonical, cli, schema, spdx
+from license_classification import canonical, cli, evidence, schema, spdx
 from tests import helpers
 
 
@@ -75,10 +75,34 @@ def test_licenses_are_listed_in_order_of_appearance() -> None:
     ]
 
 
+def test_ids_are_the_tokens_other_than_keywords_and_parentheses() -> None:
+    assert spdx.ids("MIT OR (gpl-2.0-only with Classpath-exception-2.0)") == {
+        "MIT",
+        "gpl-2.0-only",
+        "Classpath-exception-2.0",
+    }
+
+
+def test_a_text_leaf_renders_by_its_digest_and_sorts_by_that_rendering() -> None:
+    text = spdx.Text(helpers.SHA_A)
+    tree = spdx.combine("OR", [text, spdx.License("MIT"), spdx.License("Apache-2.0")])
+    assert spdx.render(tree) == f"Apache-2.0 OR LicenseRef-sha256-{helpers.SHA_A} OR MIT"
+    assert spdx.leaves(tree) == ["Apache-2.0", "MIT"]
+    assert spdx.texts(tree) == [helpers.SHA_A]
+
+
+def test_substitute_replaces_leaves_and_puts_the_tree_in_normal_form() -> None:
+    tree = spdx.parse("MIT OR (Foo AND Bar)")
+    replaced = spdx.substitute(tree, lambda leaf: spdx.Text(helpers.SHA_A) if leaf.id in {"Foo", "Bar"} else leaf)
+    assert replaced == spdx.Operation("OR", (spdx.Text(helpers.SHA_A), spdx.License("MIT")))
+
+
 def test_a_text_licenseref_is_kept_out_of_the_evidence() -> None:
     document = helpers.evidence()
-    document["findings"][0]["detections"][0]["expression"] = f"MIT AND LicenseRef-sha256-{helpers.SHA_A}"
-    assert schema.problems("license-evidence", document) != []
+    document["findings"][2]["detections"][0]["expression"] = f"MIT AND LicenseRef-sha256-{helpers.SHA_A}"
+    assert evidence.consistency_problems(document) == [
+        f"/findings/2/detections/0: 'LicenseRef-sha256-{helpers.SHA_A}' is a reserved name"
+    ]
 
 
 def test_a_text_licenseref_is_allowed_in_a_concluded_expression() -> None:
@@ -100,9 +124,9 @@ def test_a_malformed_detection_is_a_document_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], expression: str
 ) -> None:
     document = helpers.evidence()
-    document["findings"][0]["detections"][0]["expression"] = expression
+    document["findings"][2]["detections"][0]["expression"] = expression
     assert _determine(tmp_path, document) == cli.EXIT_INVALID
-    assert "/findings/0/detections/0" in capsys.readouterr().err
+    assert "/findings/2/detections/0" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("expression", ["MIT Apache-2.0", "MIT AND ()"])

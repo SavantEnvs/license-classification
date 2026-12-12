@@ -12,7 +12,7 @@ from license_classification.ruleset import Treatment, Walk
 SCHEMA_VERSION = 1
 
 Status = Literal["determined", "undetermined"]
-OpenItemKind = Literal["license", "text", "role", "file"]
+OpenItemKind = Literal["detection", "file", "license", "role", "text"]
 
 
 @dataclass(frozen=True)
@@ -193,13 +193,11 @@ class SubjectResult:
 
 @dataclass(frozen=True)
 class ScanRole:
-    """A role as the scan inferred it, with the scan's reason."""
-
-    reason: str
+    """The role project of a file that no role reading covers."""
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
-        return {"kind": "scan", "reason": self.reason}
+        return {"kind": "scan"}
 
 
 @dataclass(frozen=True)
@@ -219,7 +217,7 @@ RoleSettlement: TypeAlias = ScanRole | ReadingRole
 def role_settlement_from_json(data: Mapping[str, Any]) -> RoleSettlement:
     """Build a role settlement from a schema-valid JSON form."""
     if data["kind"] == "scan":
-        return ScanRole(reason=data["reason"])
+        return ScanRole()
     return ReadingRole(reading=data["reading"])
 
 

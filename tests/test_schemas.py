@@ -392,9 +392,11 @@ RULESET_INVALID: dict[str, Mutation] = {
     "default on a location": _set(
         "defaults/1/applies_to", {"repository": "https://github.com/example/project", "path": "vendor/codec"}
     ),
-    "default on an invented LicenseRef": lambda d: d["defaults"].append(
-        helpers.license_default("LicenseRef-judged-custom")
+    "default on a text named as a license": lambda d: d["defaults"].append(
+        helpers.license_default("LicenseRef-sha256-" + helpers.SHA_A)
     ),
+    "missing providers": _delete("providers"),
+    "providers that combine most-restrictive": _set("providers/combining", "most-restrictive"),
     "default on an expression": lambda d: d["defaults"].append(helpers.license_default("MIT OR Apache-2.0")),
     "missing defaults": _delete("defaults"),
     "roles counted instead of treatments": lambda d: d["combination"].update({"roles_counted": ["project"]}),
@@ -433,6 +435,12 @@ DETERMINATION_INVALID: dict[str, Mutation] = {
     "missing role": _delete("roles/unclear"),
     "counted instead of a treatment": _set("roles/project", {"counted": True, "settled_by": {}}),
     "unknown treatment": _set("roles/project/treatment", "open"),
+    "a scan settlement with a reason": _set("roles/project/settled_by/LICENSE", {"kind": "scan", "reason": "r"}),
+    "an open item of an unknown kind": _set(
+        "open_items",
+        [{"kind": "contested", "subject": "README", "topic": "license", "paths": ["README"], "question": "What?"}],
+    ),
+    "a concluded expression with a malformed text name": _set("concluded/expression", "LicenseRef-sha256-abc AND MIT"),
     "ruleset without digest": _delete("ruleset/sha256"),
 }
 
@@ -468,6 +476,24 @@ def test_undetermined_example_is_valid() -> None:
             "question": f"Is the text {helpers.SHA_A} in vendor/codec/LICENSE an open-source license?",
         }
     ]
+    assert schema.problems("determination", document) == []
+
+
+@pytest.mark.parametrize("kind", ["detection", "file"])
+def test_items_about_files_are_valid(kind: str) -> None:
+    document = helpers.determination()
+    document["status"] = "undetermined"
+    document["concluded"] = {"class": None, "expression": None}
+    document["open_items"] = [
+        {"kind": kind, "subject": "README.md", "topic": "license", "paths": ["README.md"], "question": "What?"}
+    ]
+    assert schema.problems("determination", document) == []
+
+
+def test_a_concluded_expression_keeps_a_providers_licenseref_name() -> None:
+    document = helpers.determination()
+    document["concluded"]["expression"] = "LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06 AND MIT"
+    document["licenses"][0]["subject"]["license"] = "LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06"
     assert schema.problems("determination", document) == []
 
 

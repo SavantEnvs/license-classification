@@ -114,14 +114,14 @@
       "type": "object"
     },
     "concluded_expression": {
-      "description": "An SPDX license expression over SPDX identifiers, LicenseRef-scancode-<key> names, and LicenseRef-sha256-<digest> names, each naming an unknown text by the SHA-256 digest of its content.",
+      "description": "An SPDX license expression over the identifiers that the providers reported, and LicenseRef-sha256-<digest> names, each naming an unknown text by the SHA-256 digest of its content.",
       "minLength": 1,
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-|sha256-[0-9a-f]{64}(?:[ )]|(?![\\s\\S])))))[A-Za-z0-9.+() -]+(?![\\s\\S])",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-sha256-(?![0-9a-f]{64}(?:[ )]|(?![\\s\\S])))))[A-Za-z0-9.+() -]+(?![\\s\\S])",
       "type": "string"
     },
     "license": {
-      "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'.",
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?(?![\\s\\S])",
+      "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'. Neither name begins with DocumentRef-, AdditionRef-, or LicenseRef-sha256-; a text is named by the subject text_sha256.",
+      "pattern": "^(?!DocumentRef-|AdditionRef-|LicenseRef-sha256-)[A-Za-z0-9.+-]+(?: WITH (?!DocumentRef-|AdditionRef-|LicenseRef-sha256-)[A-Za-z0-9.+-]+)?(?![\\s\\S])",
       "type": "string"
     },
     "name": {
@@ -135,10 +135,11 @@
       "properties": {
         "kind": {
           "enum": [
+            "detection",
+            "file",
             "license",
-            "text",
             "role",
-            "file"
+            "text"
           ]
         },
         "paths": {
@@ -221,22 +222,17 @@
       "type": "object"
     },
     "role_settlement": {
-      "description": "Where a path's role came from: the scan, with its reason, or a role reading.",
+      "description": "Where a path's role came from: the scan, when no role reading covers it, or a role reading.",
       "oneOf": [
         {
           "additionalProperties": false,
           "properties": {
             "kind": {
               "const": "scan"
-            },
-            "reason": {
-              "minLength": 1,
-              "type": "string"
             }
           },
           "required": [
-            "kind",
-            "reason"
+            "kind"
           ],
           "type": "object"
         },

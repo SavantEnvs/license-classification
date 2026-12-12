@@ -79,7 +79,7 @@ def test_evidence_with_a_lone_surrogate_is_a_document_error(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     evidence = tmp_path / "evidence.json"
-    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b"declares the project", b"declares the \\ud800"))
+    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b"repeats the dual", b"repeats the \\ud800"))
     ruleset = tmp_path / "ruleset.json"
     canonical.write(ruleset, helpers.ruleset())
     assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID
@@ -121,8 +121,8 @@ def test_deep_nesting_is_reported_as_invalid_input(
 
 def test_a_huge_integer_in_evidence_is_a_document_error(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     evidence = tmp_path / "evidence.json"
-    huge = b'"matched_length": 1' + b"0" * 5000
-    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b'"matched_length": 12', huge))
+    huge = b'"matched_length": 1' + b"0" * 5000 + b', "rule_identifier"'
+    evidence.write_bytes(canonical.dumps(helpers.evidence()).replace(b'"rule_identifier"', huge, 1))
     ruleset = tmp_path / "ruleset.json"
     canonical.write(ruleset, helpers.ruleset())
     assert cli.main(["determine", str(evidence), "--ruleset", str(ruleset)]) == cli.EXIT_INVALID

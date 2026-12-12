@@ -1,7 +1,7 @@
 """Parsing of SPDX license expressions."""
 
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Literal, TypeAlias
 
@@ -12,6 +12,7 @@ Operator = Literal["AND", "OR"]
 _CHARACTERS = re.compile(r"[A-Za-z0-9.+()-]+(?: +[A-Za-z0-9.+()-]+)*")
 _EMPTY_PARENTHESES = re.compile(r"\( *\)")
 KEYWORDS = frozenset({"AND", "OR", "WITH"})
+TEXT_PREFIX = "LicenseRef-sha256-"
 WORD = re.compile(r"[A-Za-z0-9.+-]+")
 _LICENSING = license_expression.Licensing()
 
@@ -28,6 +29,13 @@ class License:
 
 
 @dataclass(frozen=True)
+class Text:
+    """An unknown text, by the SHA-256 digest that names it."""
+
+    sha256: str
+
+
+@dataclass(frozen=True)
 class Operation:
     """Licenses or expressions joined by one operator."""
 
@@ -35,7 +43,7 @@ class Operation:
     operands: tuple["Node", ...]
 
 
-Node: TypeAlias = License | Operation
+Node: TypeAlias = License | Text | Operation
 
 _Term: TypeAlias = License | tuple[Operator, list["_Term"]]
 
@@ -137,9 +145,12 @@ def combine(operator: Operator, operands: Iterable[Node]) -> Node:
 
 
 def render(node: Node) -> str:
-    """Return the SPDX expression of a tree, with parentheses only around nested operations."""
+    """Return the SPDX expression of a tree, with parentheses only around nested operations and each text named
+    LicenseRef-sha256- followed by its digest."""
     if isinstance(node, License):
         return node.id
+    if isinstance(node, Text):
+        return TEXT_PREFIX + node.sha256
     parts = [f"({render(o)})" if isinstance(o, Operation) else render(o) for o in node.operands]
     return f" {node.operator} ".join(parts)
 
@@ -148,4 +159,29 @@ def leaves(node: Node) -> list[str]:
     """Return the licenses of a tree, without duplicates, in sorted order."""
     if isinstance(node, License):
         return [node.id]
+    if isinstance(node, Text):
+        return []
     return sorted({leaf for operand in node.operands for leaf in leaves(operand)})
+
+
+def texts(node: Node) -> list[str]:
+    """Return the digests of the texts of a tree, without duplicates, in sorted order."""
+    if isinstance(node, Text):
+        return [node.sha256]
+    if isinstance(node, License):
+        return []
+    return sorted({text for operand in node.operands for text in texts(operand)})
+
+
+def ids(expression: str) -> frozenset[str]:
+    """Return the identifiers of an expression or of a license: its tokens other than keywords and parentheses."""
+    return frozenset(word for word in WORD.findall(expression) if word.upper() not in KEYWORDS)
+
+
+def substitute(node: Node, leaf: Callable[[License], Node]) -> Node:
+    """Return a tree with every license replaced by what a function gives for it, in normal form."""
+    if isinstance(node, License):
+        return leaf(node)
+    if isinstance(node, Text):
+        return node
+    return combine(node.operator, [substitute(operand, leaf) for operand in node.operands])

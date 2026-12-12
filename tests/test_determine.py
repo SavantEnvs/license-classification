@@ -22,7 +22,6 @@ UNKNOWN_REFERENCE = "LicenseRef-scancode-unknown-license-reference"
 GPL_CLASSPATH = "GPL-2.0-only WITH Classpath-exception-2.0"
 SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
 LICENSEE = {"name": "licensee", "version": "10.1.0"}
-NEEDS_SCHEMA = pytest.mark.skip(reason="needs the round-2 evidence schema")
 
 
 class FakeIndex:
@@ -180,11 +179,17 @@ def match(
         "expression": expression,
         "from_file": from_file,
         "text_sha256": text_of(from_file) if text is None else text,
-        "raw": {"rule_identifier": "rule_1.RULE"},
+        "raw": helpers.scancode_raw("rule_1.RULE", text=True),
     }
     if lines is not None:
         document["start_line"], document["end_line"] = lines
     return document
+
+
+RULES_OF_EVIDENCE: Mapping[str, Mapping[str, str]] = {
+    "scancode-toolkit": {"admitted": "S2", "excluded": "S4", "contested": "S6"},
+    "licensee": {"admitted": "L1", "excluded": "L2"},
+}
 
 
 @dataclass(frozen=True)
@@ -197,15 +202,17 @@ class Det:
     matches: Sequence[dict[str, Any]] | None = None
     text: str | None = None
 
-    def to_json(self, path: str) -> dict[str, Any]:
-        rule = {"admitted": "S2", "excluded": "S4", "contested": "S6"}[self.verdict]
-        return {
+    def to_json(self, path: str, provider: str = "scancode-toolkit") -> dict[str, Any]:
+        document: dict[str, Any] = {
             "expression": self.expression,
             "text_sha256": text_of(path) if self.text is None else self.text,
             "verdict": self.verdict,
-            "rule_of_evidence": rule,
             "matches": list(self.matches) if self.matches is not None else [match(self.expression, path)],
         }
+        rules = RULES_OF_EVIDENCE[provider]
+        if self.verdict in rules:
+            document["rule_of_evidence"] = rules[self.verdict]
+        return document
 
 
 Found = str | Det | None
@@ -232,7 +239,7 @@ def evidence(
         kind = (kinds or {}).get(path, "license")
         entry: dict[str, Any] = {"path": path, "sha256": helpers.SHA_B, "text_sha256": text_of(path), "kind": kind}
         if kind != "reference":
-            entry["pattern"] = "licen[cs]e" if kind == "license" else "/readme*"
+            entry["pattern"] = "licen[cs]e" if kind == "license" else "/readme"
         errors: list[dict[str, Any]] = []
         answers: list[tuple[dict[str, str], Sequence[Found] | None]] = [(SCANCODE, found)]
         if licensee is not None and path in licensee:
@@ -242,7 +249,7 @@ def evidence(
                 errors.append({"provider": dict(provider), "message": "timeout"})
                 continue
             parsed = [Det(d) if isinstance(d, str) else d for d in detections if d is not None]
-            findings.append({"path": path, "provider": dict(provider), "detections": [d.to_json(path) for d in parsed]})
+            findings.append({"path": path, "provider": dict(provider), "detections": [d.to_json(path, provider["name"]) for d in parsed]})
         if errors:
             entry["errors"] = errors
         file_docs.append(entry)
@@ -587,11 +594,6 @@ CASES: dict[str, Case] = {
         readings=[declared("r1", ["NOTICE"], f"LicenseRef-sha256-{text_of('NOTICE')}")],
         edit=with_defaults(default({"text_sha256": text_of("NOTICE")}, "open-source", "no", id="harbor")),
         concluded=("non-open-source", f"LicenseRef-sha256-{text_of('NOTICE')}"),
-    ),
-    "a declared reading that names a bare exception applies, and the exception is dropped after it": Case(
-        files={"LICENSE": ["Classpath-exception-2.0"]},
-        readings=[declared("r1", ["LICENSE"], "Classpath-exception-2.0 AND MIT")],
-        concluded=("permissive", "MIT"),
     ),
 }
 
@@ -980,6 +982,14 @@ def test_a_bare_exception_alone_leaves_no_license() -> None:
     assert items(result) == [("license", "NONE", "license")]
 
 
+def test_a_declared_reading_names_a_bare_exception_which_is_dropped_after_it() -> None:
+    files: dict[str, Sequence[Found] | None] = {"LICENSE": [CLASSPATH]}
+    omitting = run(evidence(files, [declared("r1", ["LICENSE"], "MIT")]), ruleset(), index(exceptions={CLASSPATH}))
+    assert concluded(omitting) == (None, None)
+    naming = evidence(files, [declared("r1", ["LICENSE"], f"{CLASSPATH} AND MIT")])
+    assert concluded(run(naming, ruleset(), index(exceptions={CLASSPATH}))) == ("permissive", "MIT")
+
+
 def test_an_exception_after_with_stays_in_its_pair() -> None:
     result = run(evidence({"LICENSE": [GPL_CLASSPATH]}), ruleset(), index(WALK_ENTRIES, exceptions={CLASSPATH}))
     assert [entry["subject"]["license"] for entry in result["licenses"]] == [GPL_CLASSPATH]
@@ -1035,7 +1045,6 @@ def test_the_determination_cites_the_digests_of_its_inputs() -> None:
     assert result["ruleset"]["sha256"] == canonical.sha256(ruleset())
 
 
-@NEEDS_SCHEMA
 def test_cli_writes_to_standard_output_and_warns_on_a_version_skew(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsysbinary: pytest.CaptureFixture[bytes]
 ) -> None:
@@ -1049,7 +1058,6 @@ def test_cli_writes_to_standard_output_and_warns_on_a_version_skew(
     assert b"warning" in captured.err
 
 
-@NEEDS_SCHEMA
 def test_cli_exit_status(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     evidence_path = tmp_path / "evidence.json"
     ruleset_path = tmp_path / "ruleset.json"

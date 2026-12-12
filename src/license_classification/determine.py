@@ -1,7 +1,9 @@
 """Applying a ruleset to license evidence, which gives a determination."""
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+import hashlib
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import Literal
 
 from license_classification import determination as dt
 from license_classification import evidence as ev
@@ -12,9 +14,15 @@ from license_classification.sourcedata import SourceIndex
 CLASS = "class"
 NO_LICENSE = "NONE"
 TOPIC_LICENSE = "license"
-TEXT_LICENSEREF = "LicenseRef-sha256-"
+LICENSEREF = "LicenseRef-"
+
+NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
 
 OpenKey = tuple[dt.OpenItemKind, str, str]
+Answer = tuple[ev.Detection, ...] | Literal["fail"] | None
+"""A provider's answer about a file: its detections, 'fail' when it could not read the file, or None when it did not
+run or did not examine the file."""
+Reason = Literal["deprecated", "unrecorded-text", "unlisted"]
 
 
 @dataclass(frozen=True)
@@ -26,7 +34,7 @@ class _Known:
 
 @dataclass(frozen=True)
 class _NotAsked:
-    """A question whose ask_when gate does not hold."""
+    """A question whose ask_when gate rules it out."""
 
 
 @dataclass(frozen=True)
@@ -51,136 +59,181 @@ class _Items:
         return key
 
 
-NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
+def digest(digests: Sequence[str]) -> str:
+    """Return the digest that stands for several text digests: their common digest when they are all equal, and
+    otherwise the digest of the distinct ones, in order, joined by line feeds."""
+    distinct = list(dict.fromkeys(digests))
+    if len(distinct) == 1:
+        return distinct[0]
+    return hashlib.sha256("\n".join(distinct).encode("utf-8")).hexdigest()
 
 
-def judged_by_match(file: ev.File) -> bool:
-    """Return whether the detections of a file count match by match: whether the declaring-file list declares it."""
-    return file.declaration is not None and file.declaration.by == "declaring_files"
-
-
-def is_pointer(detection: ev.Detection, match: ev.Match) -> bool:
-    """Return whether a match only points to other files of the tree: it names a file, and its license is one that the
-    scan records as unknown text, as in "see COPYING"."""
-    return isinstance(detection, ev.UnknownDetection) and bool(match.names)
-
-
-def counts_whole(file: ev.File, detection: ev.Detection) -> bool:
-    """Return whether a detection counts whole: outside a file that the declaring-file list declares, when none of its
-    matches is a pointer."""
-    return not judged_by_match(file) and not any(is_pointer(detection, m) for m in detection.matches)
-
-
-def counting_matches(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
-    """Return the matches of a detection that count: those that are not pointers and, in a file that the
-    declaring-file list declares, whose rules carry a declaring label."""
-    judged = judged_by_match(file)
-    return tuple(
-        m
-        for m in detection.matches
-        if not is_pointer(detection, m) and (not judged or not labels.isdisjoint(m.labels))
-    )
-
-
-def counted_license(file: ev.File, detection: ev.LicenseDetection, labels: frozenset[ev.Label]) -> spdx.Node | None:
-    """Return the license tree that a license detection counts for, or None when it does not count: its own expression
-    when it counts whole, and otherwise the AND of the expressions of its counting matches."""
-    if counts_whole(file, detection):
-        return spdx.parse(detection.expression)
-    counting = counting_matches(file, detection, labels)
-    return spdx.combine("AND", [spdx.parse(m.expression) for m in counting]) if counting else None
-
-
-def dropped_matches(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> tuple[ev.Match, ...]:
-    """Return the matches of a detection that do not count: none when it counts whole, and otherwise those that are not
-    counting matches."""
-    if counts_whole(file, detection):
-        return ()
-    counting = counting_matches(file, detection, labels)
-    return tuple(m for m in detection.matches if m not in counting)
-
-
-def is_counted(file: ev.File, detection: ev.Detection, labels: frozenset[ev.Label]) -> bool:
-    """Return whether a detection counts: whole, or by at least one counting match."""
-    if isinstance(detection, ev.LicenseDetection):
-        return counted_license(file, detection, labels) is not None
-    return counts_whole(file, detection) or bool(counting_matches(file, detection, labels))
-
-
-def effective_role(evidence: ev.Evidence, file: ev.File) -> tuple[ev.Role, dt.RoleSettlement]:
-    """Return a file's effective role and where it came from: the scan, unless a role reading replaces it."""
-    reading = ev.role_reading(evidence.readings, file.path)
-    if reading is None:
-        return file.role, dt.ScanRole(file.role_reason)
-    return reading.role, dt.ReadingRole(reading.id)
-
-
-def _roles(evidence: ev.Evidence) -> dict[str, tuple[ev.Role, dt.RoleSettlement]]:
-    """Return the effective role of every declaring file and where it came from."""
-    return {file.path: effective_role(evidence, file) for file in evidence.files if file.declaration is not None}
+def answer(file: ev.File, findings: Mapping[tuple[str, str], ev.Finding], provider: str) -> Answer:
+    """Return a provider's answer about a declaring file, given the findings by path and provider name."""
+    if any(error.provider.name == provider for error in file.errors):
+        return "fail"
+    finding = findings.get((file.path, provider))
+    return None if finding is None else finding.detections
 
 
 @dataclass(frozen=True)
-class NotApplied:
-    """The declared reading tried for a file that does not apply to it, and the detected licenses it omits."""
+class Unapplied:
+    """A file's candidate declared reading that does not apply: the licenses it omits and the identifiers it may not
+    write, each with the reason."""
 
     reading: str
     omitted: tuple[str, ...]
+    not_nameable: tuple[tuple[str, Reason], ...]
 
 
 @dataclass(frozen=True)
-class Contents:
-    """The licenses and unknown texts detected in one file, and the declared reading applied to it, if any."""
+class FileState:
+    """What a ruleset makes of one declaring file: its role, the detections it hears, whether a provider it hears read
+    the file, its licenses after declared readings, and the candidate reading that does not apply, if any."""
 
-    licenses: tuple[spdx.Node, ...]
-    texts: tuple[str, ...]
-    declared: str | None = None
-    not_applied: NotApplied | None = None
+    file: ev.File
+    role: ev.Role
+    settlement: dt.RoleSettlement
+    heard: tuple[ev.Detection, ...]
+    read: bool
+    licenses: frozenset[spdx.Node]
+    declared: str | None
+    unapplied: Unapplied | None
+
+    @property
+    def admitted(self) -> tuple[ev.Detection, ...]:
+        """Return the admitted detections heard in the file."""
+        return tuple(d for d in self.heard if d.verdict == "admitted")
+
+    @property
+    def contested(self) -> tuple[ev.Detection, ...]:
+        """Return the contested detections heard in the file."""
+        return tuple(d for d in self.heard if d.verdict == "contested")
+
+    @property
+    def silent(self) -> bool:
+        """Return whether the file is a license file that is read and in which nothing is admitted or contested."""
+        return self.file.kind == "license" and self.read and not self.admitted and not self.contested
 
 
-def file_contents(evidence: ev.Evidence) -> dict[str, Contents]:
-    """Return the counted detections of each file, with declared readings applied to the files they cite, and the
-    reading that was tried and did not apply, if any."""
-    licenses: dict[str, set[spdx.Node]] = {f.path: set() for f in evidence.files}
-    texts: dict[str, set[str]] = {f.path: set() for f in evidence.files}
-    unread = {f.path for f in evidence.files if f.errors}
-    files = {f.path: f for f in evidence.files}
-    labels = evidence.declaring_labels
-    for finding in evidence.findings:
-        file = files[finding.path]
-        for detection in finding.detections:
-            if isinstance(detection, ev.LicenseDetection):
-                node = counted_license(file, detection, labels)
-                if node is not None:
-                    licenses[finding.path].add(node)
-            elif is_counted(file, detection, labels):
-                texts[finding.path].add(detection.text_sha256)
-    declared = [(r.date, i, r) for i, r in ev.active(evidence.readings) if isinstance(r, ev.DeclaredReading)]
-    applied: dict[str, str] = {}
-    not_applied: dict[str, NotApplied] = {}
-    for path in licenses:
-        applicable = [(d, i, r) for d, i, r in declared if path in r.files and ev.covers(r.scope, path)]
-        if not applicable or not (licenses[path] or texts[path] or path in unread):
-            continue
-        reading = max(applicable, key=lambda entry: (entry[0], entry[1]))[2]
-        stated = spdx.parse(reading.expression)
-        found = {leaf for node in licenses[path] for leaf in spdx.leaves(node)}
-        omitted = found - set(spdx.leaves(stated))
-        if not omitted:
-            licenses[path] = {stated}
-            texts[path] = set()
-            applied[path] = reading.id
-        else:
-            not_applied[path] = NotApplied(reading.id, tuple(sorted(omitted)))
-    return {
-        path: Contents(
-            licenses=tuple(sorted(licenses[path], key=spdx.render)),
-            texts=tuple(sorted(texts[path])),
-            declared=applied.get(path),
-            not_applied=not_applied.get(path),
+class Court:
+    """The facts of one evidence document as a ruleset hears them."""
+
+    def __init__(self, evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> None:
+        self.evidence = evidence
+        self.ruleset = ruleset
+        self.index = index
+        self.unknown = frozenset(name for provider in evidence.providers for name in provider.unknown)
+        self.findings = {(f.path, f.provider.name): f for f in evidence.findings}
+        detections = [d for finding in evidence.findings for d in finding.detections]
+        matches = [m for d in detections for m in d.matches]
+        self.texts = frozenset(
+            [f.text_sha256 for f in evidence.files]
+            + [d.text_sha256 for d in detections]
+            + [m.text_sha256 for m in matches]
         )
-        for path in licenses
-    }
+        expressions = [d.expression for d in detections] + [m.expression for m in matches]
+        self.detected = frozenset(name for expression in expressions for name in spdx.ids(expression))
+
+    def is_unknown(self, license_id: str) -> bool:
+        """Return whether a license is unknown: an identifier, or a part of a pair, that a provider marked unknown."""
+        return not self.unknown.isdisjoint(license_id.split(" WITH "))
+
+    def _text(self, detection: ev.Detection, license_id: str) -> str:
+        """Return the digest of the text that an unknown license of a detection stands for."""
+        names = spdx.ids(license_id) & self.unknown
+        carrying = [m for m in detection.matches if not names.isdisjoint(spdx.ids(m.expression))]
+        if not carrying:
+            return detection.text_sha256
+        carrying.sort(key=lambda m: (m.from_file, (0, 0, 0) if m.lines is None else (1, *m.lines)))
+        return digest([m.text_sha256 for m in carrying])
+
+    def tree(self, detection: ev.Detection) -> spdx.Node:
+        """Return the tree of a detection, with each unknown license replaced by its text."""
+
+        def leaf(license: spdx.License) -> spdx.Node:
+            return spdx.Text(self._text(detection, license.id)) if self.is_unknown(license.id) else license
+
+        return spdx.substitute(spdx.parse(detection.expression), leaf)
+
+    def why_not_nameable(self, name: str) -> Reason | None:
+        """Return why a declared reading may not write an identifier, or None when it may."""
+        if self.index.is_deprecated(name):
+            return "deprecated"
+        if name.startswith(spdx.TEXT_PREFIX):
+            return None if name[len(spdx.TEXT_PREFIX) :] in self.texts else "unrecorded-text"
+        if name in self.detected:
+            return None
+        listed = self.index.is_listed(name) if name.startswith(LICENSEREF) else self.index.is_spdx(name)
+        return None if listed else "unlisted"
+
+    @staticmethod
+    def reading_tree(expression: str) -> spdx.Node:
+        """Return the tree of a declared reading's expression, with each LicenseRef-sha256- name made a text."""
+
+        def leaf(license: spdx.License) -> spdx.Node:
+            if license.id.startswith(spdx.TEXT_PREFIX):
+                return spdx.Text(license.id[len(spdx.TEXT_PREFIX) :])
+            return license
+
+        return spdx.substitute(spdx.parse(expression), leaf)
+
+    def answers(self, file: ev.File, providers: Iterable[str]) -> dict[str, Answer]:
+        """Return the answers of providers about a declaring file."""
+        return {p: answer(file, self.findings, p) for p in providers}
+
+    def heard(self, file: ev.File) -> tuple[ev.Detection, ...]:
+        """Return the detections that the ruleset hears in a file."""
+        providers = self.ruleset.providers
+        answers = self.answers(file, providers.order)
+        if providers.combining == "all":
+            return tuple(d for a in answers.values() if isinstance(a, tuple) for d in a)
+        for detections in answers.values():
+            if isinstance(detections, tuple) and any(d.verdict != "excluded" for d in detections):
+                return detections
+        return ()
+
+    def is_read(self, file: ev.File) -> bool:
+        """Return whether some provider that the ruleset hears read a file."""
+        return any(isinstance(a, tuple) for a in self.answers(file, self.ruleset.providers.order).values())
+
+    def file(self, file: ev.File) -> FileState:
+        """Return what the ruleset makes of a declaring file."""
+        reading = ev.role_reading(self.evidence.readings, file.path)
+        role: ev.Role = "project" if reading is None else reading.role
+        settlement: dt.RoleSettlement = dt.ScanRole() if reading is None else dt.ReadingRole(reading.id)
+        heard = self.heard(file)
+        read = self.is_read(file)
+        stated = [d for d in heard if d.verdict != "excluded"]
+        licenses = frozenset(self.tree(d) for d in heard if d.verdict == "admitted")
+        declared = [
+            (r.date, position, r)
+            for position, r in ev.active(self.evidence.readings)
+            if isinstance(r, ev.DeclaredReading) and file.path in r.files and ev.covers(r.scope, file.path)
+        ]
+        unapplied: Unapplied | None = None
+        applied: str | None = None
+        if declared and (stated or not read or file.kind == "license"):
+            candidate = max(declared, key=lambda entry: (entry[0], entry[1]))[2]
+            restated = self.reading_tree(candidate.expression)
+            required = {
+                leaf for d in stated for leaf in spdx.leaves(spdx.parse(d.expression)) if not self.is_unknown(leaf)
+            }
+            omitted = tuple(sorted(required - set(spdx.leaves(restated))))
+            not_nameable: list[tuple[str, Reason]] = []
+            for name in sorted(spdx.ids(candidate.expression)):
+                reason = self.why_not_nameable(name)
+                if reason is not None:
+                    not_nameable.append((name, reason))
+            if omitted or not_nameable:
+                unapplied = Unapplied(candidate.id, omitted, tuple(not_nameable))
+            else:
+                licenses, applied = frozenset({restated}), candidate.id
+        return FileState(file, role, settlement, heard, read, licenses, applied, unapplied)
+
+    def files(self) -> dict[str, FileState]:
+        """Return what the ruleset makes of every declaring file, by path."""
+        return {f.path: self.file(f) for f in sorted(self.evidence.files, key=lambda f: f.path)}
 
 
 @dataclass(frozen=True)
@@ -318,7 +371,9 @@ class _Classifier:
             if blockers:
                 return _Unknown(frozenset(blockers))
             return _Known(rule.class_)
-        question = f"No class rule of the ruleset matches the answers for {self.subject.description}; which class does it have?"
+        question = (
+            f"No class rule of the ruleset matches the answers for {self.subject.description}; which class does it have?"
+        )
         key = self.items.add(dt.OpenItem(self.subject.kind, self.subject.name, CLASS, self.paths, question))
         return _Unknown(frozenset({key}))
 
@@ -335,6 +390,7 @@ class _Classifier:
 
 
 def _combine_classes(algorithm: rs.Combining, states: Iterable[_State], ranking: Sequence[str]) -> _State:
+    """Return the class of operands combined strictly: open when any operand is open."""
     known: list[str] = []
     blockers: set[OpenKey] = set()
     for state in states:
@@ -348,84 +404,120 @@ def _combine_classes(algorithm: rs.Combining, states: Iterable[_State], ranking:
     return _Known(ranking[min(ranks) if algorithm == "most-restrictive" else max(ranks)])
 
 
-def _class_of(node: spdx.Node, classes: Mapping[str, _State], combination: rs.Combination) -> _State:
-    if isinstance(node, spdx.License):
-        return classes[node.id]
+def _choose(states: Sequence[_State], ranking: Sequence[str]) -> _State:
+    """Return the class of a choice under least-restrictive: decided by its decided options, and open only when every
+    option is open."""
+    known = [s.value for s in states if isinstance(s, _Known)]
+    if known:
+        return _Known(ranking[max(ranking.index(c) for c in known)])
+    return _combine_classes("least-restrictive", states, ranking)
+
+
+def _class_of(node: spdx.Node, classes: Mapping[spdx.Node, _State], combination: rs.Combination) -> _State:
+    if not isinstance(node, spdx.Operation):
+        return classes[node]
+    states = [_class_of(o, classes, combination) for o in node.operands]
+    if node.operator == "OR" and combination.or_ == "least-restrictive":
+        return _choose(states, combination.ranking)
     algorithm = combination.and_ if node.operator == "AND" else combination.or_
-    return _combine_classes(algorithm, [_class_of(o, classes, combination) for o in node.operands], combination.ranking)
+    return _combine_classes(algorithm, states, combination.ranking)
 
 
-def _without_bare_exceptions(node: spdx.Node, is_exception: Callable[[str], bool]) -> spdx.Node | None:
-    """Return a tree without its bare exceptions, the exception identifiers that are not the right operand of WITH, or
-    None when nothing else remains."""
+def _drop(node: spdx.Node, index: SourceIndex) -> spdx.Node | None:
+    """Return a tree without its bare exceptions, the exception identifiers outside a pair, or None when nothing else
+    remains."""
+    if isinstance(node, spdx.Text):
+        return node
     if isinstance(node, spdx.License):
-        return None if spdx.base_license(node.id) == node.id and is_exception(node.id) else node
-    kept = [m for m in (_without_bare_exceptions(o, is_exception) for o in node.operands) if m is not None]
+        return None if " WITH " not in node.id and index.is_exception(node.id) else node
+    kept = [m for m in (_drop(o, index) for o in node.operands) if m is not None]
     return spdx.combine(node.operator, kept) if kept else None
+
+
+def _file_items(path: str, state: FileState, items: _Items) -> set[OpenKey]:
+    """Return the keys of the open items that a counted file raises when no declared reading applies to it."""
+    if state.declared is not None:
+        return set()
+    found: set[OpenKey] = set()
+    if not state.read:
+        question = f"What license does {path} carry, since no provider that the ruleset hears could read it?"
+        found.add(items.add(dt.OpenItem("file", path, TOPIC_LICENSE, (path,), question)))
+    elif state.silent:
+        question = f"What license does {path} carry, since no provider that the ruleset hears found one in it?"
+        found.add(items.add(dt.OpenItem("file", path, TOPIC_LICENSE, (path,), question)))
+    if state.contested:
+        listed = ", ".join(sorted({d.expression for d in state.contested}))
+        question = f"What does {path} declare in its contested statements, which read as {listed}?"
+        found.add(items.add(dt.OpenItem("detection", path, TOPIC_LICENSE, (path,), question)))
+    return found
+
+
+def version_skew(evidence: ev.Evidence, ruleset: rs.Ruleset) -> list[str]:
+    """Return a warning for every ScanCode LicenseDB source of the ruleset whose version differs from that of the
+    ScanCode Toolkit that wrote the evidence."""
+    return [
+        f"the evidence was scanned with ScanCode Toolkit {provider.version}, but the ruleset's source {name!r} pins "
+        f"ScanCode LicenseDB {source.version}, so the identifiers that the evidence marks as unknown may differ from "
+        "those that the ruleset's defaults were checked against"
+        for provider in evidence.providers
+        if provider.name == "scancode-toolkit"
+        for name, source in sorted(ruleset.sources.items())
+        if source.format == "scancode-licensedb" and source.version != provider.version
+    ]
 
 
 def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> dt.Determination:
     """Apply a ruleset to license evidence, with the ruleset's source data read through an index."""
     combination = ruleset.combination
     items = _Items()
-    roles = _roles(evidence)
-    contents = file_contents(evidence)
+    states = Court(evidence, ruleset, index).files()
     blockers: set[OpenKey] = set()
-
-    errors = {f.path: f.errors for f in evidence.files if f.errors}
     counted: list[str] = []
-    for path in sorted(roles):
-        treatment = combination.roles[roles[path][0]]
+    for path, state in states.items():
+        treatment = combination.roles[state.role]
         if treatment == "count":
             counted.append(path)
-            if path in errors and contents[path].declared is None:
-                tools = " and ".join(sorted({e.tool.name for e in errors[path]}))
-                question = f"What license does {path} carry, since {tools} could not read it?"
-                blockers.add(items.add(dt.OpenItem("file", path, TOPIC_LICENSE, (path,), question)))
+            blockers.update(_file_items(path, state, items))
         elif treatment == "undetermined":
             question = f"What is the role of the code that {path} covers?"
             blockers.add(items.add(dt.OpenItem("role", path, "role", (path,), question)))
 
-    def is_exception(license_id: str) -> bool:
-        return any(index.is_exception(source, license_id) for source in ruleset.sources)
-
-    licenses: dict[str, list[spdx.Node]] = {
-        path: [m for m in (_without_bare_exceptions(n, is_exception) for n in contents[path].licenses) if m is not None]
-        for path in counted
+    licenses = {
+        path: {m for m in (_drop(n, index) for n in states[path].licenses) if m is not None} for path in counted
     }
     license_paths: dict[str, set[str]] = {}
     text_paths: dict[str, set[str]] = {}
     for path in counted:
         for node in licenses[path]:
-            for leaf in spdx.leaves(node):
-                license_paths.setdefault(leaf, set()).add(path)
-        for text in contents[path].texts:
-            text_paths.setdefault(text, set()).add(path)
+            for name in spdx.leaves(node):
+                license_paths.setdefault(name, set()).add(path)
+            for text in spdx.texts(node):
+                text_paths.setdefault(text, set()).add(path)
 
     results: list[dt.SubjectResult] = []
-    classes: dict[str, _State] = {}
-    text_classes: dict[str, _State] = {}
-    for license_id in sorted(license_paths):
-        classifier = _Classifier(_license_subject(license_id, ruleset), license_paths[license_id], ruleset, index, items)
-        classes[license_id] = classifier.classify()
-        results.append(classifier.result(classes[license_id]))
-    for text in sorted(text_paths):
-        classifier = _Classifier(_text_subject(text), text_paths[text], ruleset, index, items)
-        text_classes[text] = classifier.classify()
-        results.append(classifier.result(text_classes[text]))
+    classes: dict[spdx.Node, _State] = {}
+    subjects: list[tuple[spdx.Node, _Subject, set[str]]] = [
+        (spdx.License(n), _license_subject(n, ruleset), p) for n, p in sorted(license_paths.items())
+    ]
+    subjects += [(spdx.Text(t), _text_subject(t), p) for t, p in sorted(text_paths.items())]
+    for leaf, subject, paths in subjects:
+        classifier = _Classifier(subject, paths, ruleset, index, items)
+        classes[leaf] = classifier.classify()
+        results.append(classifier.result(classes[leaf]))
 
-    nodes = [node for path in counted for node in licenses[path]]
-    states = [_class_of(node, classes, combination) for node in nodes] + [text_classes[t] for t in sorted(text_paths)]
-    named = nodes + [spdx.License(TEXT_LICENSEREF + t) for t in sorted(text_paths)]
-    expression = spdx.render(spdx.combine("AND", named)) if named else None
-    if states:
-        concluded = _combine_classes(combination.and_, states, combination.ranking)
+    nodes = {node for path in counted for node in licenses[path]}
+    expression: str | None = None
+    concluded: _State | None = None
+    if nodes:
+        expression = spdx.render(spdx.combine("AND", nodes))
+        concluded = _combine_classes(
+            combination.and_, [_class_of(n, classes, combination) for n in nodes], combination.ranking
+        )
         if isinstance(concluded, _Unknown):
             blockers.update(concluded.blockers)
     else:
         item = dt.OpenItem("license", NO_LICENSE, TOPIC_LICENSE, tuple(counted), NO_LICENSE_QUESTION)
         blockers.add(items.add(item))
-        concluded = _Unknown(frozenset(blockers))
 
     determined = not blockers and isinstance(concluded, _Known)
     return dt.Determination(
@@ -433,9 +525,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
         evidence=dt.EvidenceRef(evidence.sha256(), evidence.snapshot),
         licenses=tuple(results),
         roles={
-            role: dt.RoleResult(
-                combination.roles[role], {p: settled for p, (r, settled) in roles.items() if r == role}
-            )
+            role: dt.RoleResult(combination.roles[role], {p: s.settlement for p, s in states.items() if s.role == role})
             for role in ev.ROLES
         },
         concluded_class=concluded.value if determined and isinstance(concluded, _Known) else None,

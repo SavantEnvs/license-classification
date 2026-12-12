@@ -29,14 +29,22 @@ SCANCODE_CONFIG: dict[str, Any] = {
     "rules_of_evidence": [
         {"id": "S1", "own_matches": "none", "verdict": "excluded", "reason": "copied from another file"},
         {"id": "S2", "kinds": ["license", "manifest"], "verdict": "admitted", "reason": "a license file declares"},
+        {"id": "S3", "kinds": ["readme", "reference"], "own_matches": "all-declaring", "verdict": "admitted",
+         "reason": "a text, a notice, or a tag declares"},
         {"id": "S4", "kinds": ["readme", "reference"], "own_matches": "none-declaring", "verdict": "excluded",
          "reason": "a mention does not declare"},
+        {"id": "S5", "kinds": ["readme", "reference"], "own_matches": "repeating", "verdict": "admitted",
+         "reason": "a declaration that mentions its own licenses"},
+        {"id": "S6", "kinds": ["readme", "reference"], "verdict": "contested", "reason": "a declaration and a mention"},
     ],
 }
 LICENSEE_CONFIG: dict[str, Any] = {
     "schema_version": 1,
     "confidence": 70,
-    "rules_of_evidence": [{"id": "L1", "matchers": ["exact", "dice"], "verdict": "admitted", "reason": "a text"}],
+    "rules_of_evidence": [
+        {"id": "L1", "matchers": ["exact", "dice"], "verdict": "admitted", "reason": "a text"},
+        {"id": "L2", "matchers": ["reference"], "verdict": "excluded", "reason": "a mention"},
+    ],
 }
 
 
@@ -206,6 +214,7 @@ def ruleset() -> dict[str, Any]:
         "schema_version": 1,
         "name": "reference",
         "version": "1.0.0",
+        "providers": {"order": ["scancode-toolkit", "licensee"], "combining": "first-applicable"},
         "sources": {
             "spdx": {
                 "title": "SPDX License List",
@@ -312,7 +321,7 @@ def determination() -> dict[str, Any]:
     roles: dict[str, dict[str, Any]] = {
         r: {"treatment": t, "settled_by": {}} for r, t in treatments().items()
     }
-    roles["project"]["settled_by"] = {"LICENSE": {"kind": "scan", "reason": DECLARES}}
+    roles["project"]["settled_by"] = {"LICENSE": {"kind": "scan"}}
     return {
         "schema_version": 1,
         "ruleset": {"name": "reference", "version": "1.0.0", "sha256": SHA_A},
