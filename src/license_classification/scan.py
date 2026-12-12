@@ -151,7 +151,8 @@ LICENSEE_OUTPUT: Mapping[str, Any] = {
 
 
 class ScannerDefect(Exception):
-    """Evidence that the scan produced but that fails the evidence schema or its consistency checks."""
+    """Evidence that the scan produced but that fails the evidence schema or its consistency checks, or that would
+    record ScanCode's answer about one file under the path of another."""
 
 
 class ScanError(Exception):
@@ -336,6 +337,8 @@ def run_scancode(
         results = session.finish()
     except scancode_session.SessionError as error:
         raise ScanError(str(error)) from None
+    except scancode_session.NameCollision as error:
+        raise ScannerDefect(str(error)) from None
     finally:
         scancode_session.remove_temporary_files()
     output = cast(dict[str, Any], json.loads(json.dumps(results)))

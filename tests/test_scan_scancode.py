@@ -173,6 +173,15 @@ def test_a_file_whose_name_holds_a_backslash_does_not_stop_the_scan(tmp_path: Pa
     assert _scancode(document) == {"LICENSE": [("MIT", "admitted")]}
 
 
+def test_a_file_whose_name_with_backslashes_as_separators_is_a_declaring_file_stops_the_scan(tmp_path: Path) -> None:
+    root = tmp_path / "collision"
+    (root / "LICENSES").mkdir(parents=True)
+    (root / "LICENSES" / "MIT.txt").write_bytes((FIXTURE / "LICENSE").read_bytes())
+    (root / "LICENSES\\MIT.txt").write_text("junk\n")
+    with pytest.raises(scan.ScannerDefect, match=r"LICENSES\\MIT\.txt.*LICENSES/MIT\.txt"):
+        _scan(root)
+
+
 def _allocate(_: tuple[str, str]) -> Any:
     return bytearray(1 << 30)
 

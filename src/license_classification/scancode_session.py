@@ -41,6 +41,10 @@ class SessionError(Exception):
     """An error of ScanCode Toolkit that concerns the scan as a whole rather than one file."""
 
 
+class NameCollision(Exception):
+    """A file whose name, with its backslashes read as separators, is the path of a file that the scan reads."""
+
+
 class Session:
     """ScanCode Toolkit's view of a tree, with its plugins set up and its license index loaded, on which chosen files
     are scanned, each in a forked child process, before ScanCode's own post-scan steps run over them."""
@@ -67,6 +71,7 @@ class Session:
         self.options = options
         self.timeout = timeout
         self.memory_limit = memory_limit
+        self.location = root
         self.processes = max(processes, 1)
         self.plugins = _setup_plugins(options)
         resource_attributes = _attributes(self.plugins, "resource_attributes", options)
@@ -86,10 +91,22 @@ class Session:
     def _path(self, relative: str) -> str:
         return f"{self.root}/{relative}"
 
+    def _location(self, relative: str) -> str:
+        """Return the location of the file at a path relative to the root, or raise NameCollision when ScanCode's
+        resource at that path is another file."""
+        location = Path(self.codebase.get_resource(self._path(relative)).location)
+        if location != self.location / relative:
+            other = location.relative_to(self.location).as_posix()
+            raise NameCollision(
+                f"ScanCode Toolkit reads the backslashes in the name of the file {other} as separators, which gives it "
+                f"the path of the file {relative} that the scan reads"
+            )
+        return str(location)
+
     def scan(self, paths: Sequence[str]) -> None:
         """Scan the files at these paths relative to the root, each in a forked child process, recording an error for
         a file whose scan fails, times out, or ends its process."""
-        work = [(str(self.codebase.get_resource(self._path(p)).location), self._path(p)) for p in paths]
+        work = [(self._location(p), self._path(p)) for p in paths]
         runner = functools.partial(
             scancode_cli.scan_resource, scanners=self.scanners, timeout=self.timeout, with_timing=False
         )
