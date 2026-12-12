@@ -124,7 +124,7 @@ def _hang(_: tuple[str, str]) -> Any:
 def test_a_file_whose_process_crashes_or_hangs_gets_an_error_and_costs_only_that_file() -> None:
     from license_classification import scancode_session
 
-    session = types.SimpleNamespace(processes=2, timeout=0)
+    session = types.SimpleNamespace(processes=2, timeout=0, memory_limit=4 << 30)
     work = [("a", "tiny/a"), ("b", "tiny/b")]
     crashed = list(scancode_session.Session._forked(session, _crash, work[:1]))  # type: ignore[arg-type]
     assert crashed == [("tiny/a", ["ERROR: the process that scanned the file ended with status 3"], {})]
@@ -132,6 +132,19 @@ def test_a_file_whose_process_crashes_or_hangs_gets_an_error_and_costs_only_that
     hung = list(scancode_session.Session._forked(session, _hang, work[1:]))  # type: ignore[arg-type]
     assert hung == [("tiny/b", ["ERROR: the process that scanned the file was killed after 5 seconds"], {})]
     assert time.monotonic() - started < 30
+
+
+def _allocate(_: tuple[str, str]) -> Any:
+    return bytearray(1 << 30)
+
+
+def test_a_file_whose_scan_needs_more_than_the_memory_limit_gets_an_error() -> None:
+    from license_classification import scancode_session
+
+    session = types.SimpleNamespace(processes=1, timeout=10, memory_limit=512 << 20)
+    [(path, errors, results)] = scancode_session.Session._forked(session, _allocate, [("a", "big/a")])  # type: ignore[arg-type]
+    assert (path, results) == ("big/a", {})
+    assert errors[0].startswith("ERROR: the process that scanned the file ended with status")
 
 
 def _normalized(value: Any) -> Any:

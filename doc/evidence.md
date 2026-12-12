@@ -96,7 +96,7 @@ has:
 Each component of the scan reads its own config file, and the evidence keeps a copy of every one that the scan used, so
 that a config taken from a default location is never invisible. The tool's own core reads `core.json`, which decides
 which files declare the project's license and of which kind; ScanCode Toolkit reads `scancode.json`, with the minimum
-score of a license match, the time it may spend on one file, and its rules of evidence; and licensee reads
+score of a license match, the time and the memory it may spend on one file, and its rules of evidence; and licensee reads
 `licensee.json`, with its confidence threshold and its rules of evidence. The provider configs are separate from each
 other and from the core config, because each provider is a replaceable component that brings its own config, with
 rules of evidence in its own terms. Options that do not change the result, such as `--processes`, are not recorded.
@@ -124,11 +124,12 @@ the provider's `config`. With the rules of evidence shortened:
       "content": {
         "declaring_flags": ["is_license_text", "is_license_notice", "is_license_tag"],
         "license_score": 0,
+        "memory_limit": 4294967296,
         "rules_of_evidence": ["..."],
         "schema_version": 1,
         "timeout": 600
       },
-      "sha256": "247303cc1626376ca8b7b2eea9ada0ed3c8fcc6f93e2a95a45e292d66f8b855a"
+      "sha256": "31902a7146cdea379469efcb532192d4758f9ec5b36e7ecc9e670853bbc088b5"
     },
     "declared_expression": "MIT",
     "name": "scancode-toolkit",
@@ -209,9 +210,9 @@ no file, the detection keeps ScanCode's unknown reference, and a determination t
 `scan` runs ScanCode Toolkit inside its own process, through ScanCode's Python interface. It builds ScanCode's view of
 the real tree, without copying it, scans the declaring files, scans each file that a declaring file refers to as soon
 as it is found, and then lets ScanCode's own post-scan step copy the matches of the referred files and compute
-ScanCode's summary over the files it scanned. Each file is scanned in a child process of its own, with the timeout of
-`scancode.json` and a limit on memory, so a file that makes ScanCode crash, hang, or exhaust its memory costs only that
-file, which is recorded with an error. ScanCode loads its license index once per scan.
+ScanCode's summary over the files it scanned. Each file is scanned in a child process of its own, with the timeout and
+the memory limit of `scancode.json`, so a file that makes ScanCode crash, hang, or exhaust its memory costs only that
+file, which is recorded with an error. A child that is still running at twice the timeout plus 5 seconds is killed. ScanCode loads its license index once per scan.
 
 ScanCode's package scan, which reads the manifests, needs a package-index cache that it can load. The cache that
 ScanCode ships inside its installation fails to load, with `re.PatternError: bad escape \z`, and a user who does not

@@ -23,9 +23,6 @@ from plugincode import PluginManager
 from scancode import Scanner
 from scancode import cli as scancode_cli
 
-MEMORY_LIMIT = 4 << 30
-"""The address space, in bytes, of the process that scans one file."""
-
 # The scans that the evidence reads, as ScanCode's command-line options --license, --classify,
 # --license-references, --summary, and --package name them.
 _SCANS: Mapping[str, Any] = {
@@ -48,7 +45,7 @@ class Session:
     """ScanCode Toolkit's view of a tree, with its plugins set up and its license index loaded, on which chosen files
     are scanned, each in a forked child process, before ScanCode's own post-scan steps run over them."""
 
-    def __init__(self, root: Path, license_score: int, timeout: int, processes: int) -> None:
+    def __init__(self, root: Path, license_score: int, timeout: int, memory_limit: int, processes: int) -> None:
         options: dict[str, Any] = {option.name: option.default for option in scancode_cli.plugin_options}
         options.update(_SCANS)
         options.update(
@@ -69,6 +66,7 @@ class Session:
         )
         self.options = options
         self.timeout = timeout
+        self.memory_limit = memory_limit
         self.processes = max(processes, 1)
         self.plugins = _setup_plugins(options)
         resource_attributes = _attributes(self.plugins, "resource_attributes", options)
@@ -120,7 +118,7 @@ class Session:
             while pending and len(running) < self.processes:
                 location, path = pending.pop(0)
                 receiver, sender = context.Pipe(duplex=False)
-                process = context.Process(target=_child, args=(sender, runner, location, path))
+                process = context.Process(target=_child, args=(sender, runner, location, path, self.memory_limit))
                 process.start()
                 sender.close()
                 running[receiver] = (process, path, time.monotonic() + deadline_seconds)
@@ -197,8 +195,10 @@ def _silent(*_args: object, **_kwargs: object) -> None:
     pass
 
 
-def _child(sender: Connection, runner: Callable[[tuple[str, str]], ScanResult], location: str, path: str) -> None:
-    resource.setrlimit(resource.RLIMIT_AS, (MEMORY_LIMIT, MEMORY_LIMIT))
+def _child(
+    sender: Connection, runner: Callable[[tuple[str, str]], ScanResult], location: str, path: str, memory_limit: int
+) -> None:
+    resource.setrlimit(resource.RLIMIT_AS, (memory_limit, memory_limit))
     sender.send(runner((location, path)))
     sender.close()
 

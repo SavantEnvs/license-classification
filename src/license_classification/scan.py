@@ -330,7 +330,9 @@ def run_scancode(
     from license_classification import scancode_session
 
     try:
-        session = scancode_session.Session(source.resolve(), config["license_score"], config["timeout"], processes)
+        session = scancode_session.Session(
+            source.resolve(), config["license_score"], config["timeout"], config["memory_limit"], processes
+        )
         files = declaring_files(session, rows, regular, declaring)
         results = session.finish()
     except scancode_session.SessionError as error:

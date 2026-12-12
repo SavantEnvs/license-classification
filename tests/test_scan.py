@@ -490,7 +490,7 @@ def test_the_evidence_records_both_providers_with_their_configs(tmp_path: Path) 
     document = result.to_json()
     assert [(p["name"], p["version"], p["config"]["sha256"]) for p in document["providers"]] == [
         ("licensee", "10.1.0", "31e2f1a510567a89e48f023c40e6c53095f200f2484f317522e92ff85c3c8875"),
-        ("scancode-toolkit", "33.0.0", "247303cc1626376ca8b7b2eea9ada0ed3c8fcc6f93e2a95a45e292d66f8b855a"),
+        ("scancode-toolkit", "33.0.0", "31902a7146cdea379469efcb532192d4758f9ec5b36e7ecc9e670853bbc088b5"),
     ]
     assert document["producer"]["name"] == "license-classification"
     assert document["producer"]["version"] == license_classification.__version__

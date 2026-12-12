@@ -26,6 +26,11 @@
       "minimum": 0,
       "type": "integer"
     },
+    "memory_limit": {
+      "description": "The address space, in bytes, of the process that scans one file: a file whose scan needs more gets an error instead of findings.",
+      "minimum": 1,
+      "type": "integer"
+    },
     "rules_of_evidence": {
       "description": "The rules of evidence, tried in order: the first rule whose conditions all hold gives a detection its verdict, and a detection to which no rule applies is contested.",
       "items": {
@@ -97,6 +102,7 @@
     "schema_version",
     "license_score",
     "timeout",
+    "memory_limit",
     "declaring_flags",
     "rules_of_evidence"
   ],

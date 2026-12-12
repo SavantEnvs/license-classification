@@ -2225,8 +2225,8 @@ at the end of the text. This is how ScanCode numbers the lines of a text file. T
   matches have no lines, has the digest of the field.
 
 **ScanCode Toolkit.** The scan runs ScanCode with its license, classification, license-reference, summary, and
-package scans, with the minimum score and the per-file timeout of `scancode.json` (section 11.1), over the declaring
-files, and lets ScanCode's own post-scan step copy the matches of the files that references find. Of a declaring file,
+package scans, with the minimum score, the per-file timeout, and the per-file memory limit of `scancode.json`
+(section 11.1), over the declaring files, and lets ScanCode's own post-scan step copy the matches of the files that references find. Of a declaring file,
 it records ScanCode's license detections of the file's text, and, for a manifest, the license detections of the
 package data that ScanCode reads from it, which section 10.3 restricts to the license field. It records no license
 clues, which ScanCode reports apart from its detections. Each detection is recorded with:
@@ -2253,9 +2253,12 @@ provider's `unknown` lists, in code-point order, the identifiers of the recorded
 marks as unknown with its `is_unknown` flag, written as in the expressions; for ScanCode 33.0.0 these can be, for
 example, `LicenseRef-scancode-unknown-license-reference` and `LicenseRef-scancode-free-unknown`.
 
-A file on which ScanCode fails, as when its text extraction raises an exception on a malformed PDF, when it takes
-longer than the timeout, or when the process that scans it crashes or runs out of memory, gets an error with ScanCode's
-message, on one line and without a Python traceback, and no finding of ScanCode. An error of the scan as a whole, as
+Each file is scanned in a child process of its own, whose address space is limited to `memory_limit` bytes, and a
+child that is still running `2 × timeout + 5` seconds after it started is killed, so that a file on which ScanCode's own
+timeout fails to fire costs only that file. A file on which ScanCode fails, as when its text extraction raises an
+exception on a malformed PDF, when it takes longer than the timeout, or when the process that scans it crashes, runs
+out of memory, or is killed, gets an error with ScanCode's message, or with the scan's own message when the process
+gave none, on one line and without a Python traceback, and no finding of ScanCode. An error of the scan as a whole, as
 when ScanCode cannot load its license index, writes no evidence.
 
 **licensee.** licensee examines the files it chooses itself, among the declaring files at the root of the tree and in a
@@ -2345,13 +2348,14 @@ detection does. ScanCode's minimum score, `license_score`, is where a rule on re
 and its reference value is 0, which filters nothing.
 
 This is the reference `scancode.json`, whose digest is
-`247303cc1626376ca8b7b2eea9ada0ed3c8fcc6f93e2a95a45e292d66f8b855a`:
+`31902a7146cdea379469efcb532192d4758f9ec5b36e7ecc9e670853bbc088b5`:
 
 ```json
 {
   "schema_version": 1,
   "license_score": 0,
   "timeout": 600,
+  "memory_limit": 4294967296,
   "declaring_flags": ["is_license_text", "is_license_notice", "is_license_tag"],
   "rules_of_evidence": [
     {"id": "S1", "own_matches": "none", "verdict": "excluded",
@@ -2442,6 +2446,7 @@ unseen:
 | `schema_version` | `1` |
 | `license_score` | an integer from 0 to 100, the minimum score of a license match that ScanCode reports, ScanCode's `--license-score` |
 | `timeout` | a positive integer, the seconds that ScanCode may spend on one file before the scan records an error for the file, ScanCode's `--timeout` |
+| `memory_limit` | a positive integer, the address space in bytes of the process that scans one file; a file whose scan needs more gets an error instead of findings |
 | `declaring_flags` | a nonempty list, without repetition, of ScanCode's rule flags `is_license_text`, `is_license_notice`, `is_license_reference`, `is_license_tag`, `is_license_intro`, and `is_license_clue`, which make a match declaring (section 10.5) |
 | `rules_of_evidence` | the rules of evidence of section 10.5 |
 

@@ -5,6 +5,7 @@
     "is_license_tag"
   ],
   "license_score": 0,
+  "memory_limit": 4294967296,
   "rules_of_evidence": [
     {
       "id": "S1",

@@ -25,6 +25,7 @@ SCANCODE_CONFIG: dict[str, Any] = {
     "schema_version": 1,
     "license_score": 0,
     "timeout": 600,
+    "memory_limit": 4294967296,
     "declaring_flags": ["is_license_text", "is_license_notice", "is_license_tag"],
     "rules_of_evidence": [
         {"id": "S1", "own_matches": "none", "verdict": "excluded", "reason": "copied from another file"},
