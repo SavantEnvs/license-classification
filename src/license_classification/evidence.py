@@ -209,6 +209,13 @@ class Match:
     start_line: int | None = None
     end_line: int | None = None
 
+    @property
+    def lines(self) -> tuple[int, int] | None:
+        """Return the first and last line the match covers, or None when the provider gives none."""
+        if self.start_line is None or self.end_line is None:
+            return None
+        return self.start_line, self.end_line
+
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form, without lines when the match has none."""
         document: dict[str, Any] = {
@@ -217,7 +224,7 @@ class Match:
             "text_sha256": self.text_sha256,
             "raw": dict(self.raw),
         }
-        if self.start_line is not None and self.end_line is not None:
+        if self.lines is not None:
             document["start_line"] = self.start_line
             document["end_line"] = self.end_line
         return document
