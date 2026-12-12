@@ -2,11 +2,10 @@
 
 This page walks the small fixture project in `tests/fixtures/tiny-project` from its first scan to a determined
 license. It shows what the scan reads, what it cannot decide, how a reader settles it, and how two rulesets reach
-different conclusions from the same evidence. The outputs below are written against the specification, and they will
-be regenerated from real runs when the implementation lands. The commands run in an empty directory next to a clone of
-this repository, with the reference ruleset's data already fetched, licensee on the
-`PATH`, and no config installed under `~/.config/license-classification/` or `/etc/xdg/license-classification/`, so
-the reference configs apply unless an option names another file.
+different conclusions from the same evidence. The outputs below are those of real runs of the tool. The commands run
+in an empty directory next to a clone of this repository, with the reference ruleset's data already fetched, licensee
+on the `PATH`, and no config installed under `~/.config/license-classification/` or `/etc/xdg/license-classification/`,
+so the reference configs apply unless an option names another file.
 
 ## The fixture
 
@@ -131,7 +130,7 @@ lists, and states in words what the file holds, in `harbor.json`:
 $ license-classification review tiny.evidence.json --add-reading=harbor.json
 tiny.evidence.json: added reading r1
 $ license-classification review tiny.evidence.json --add-reading=harbor.json
-harbor.json: duplicate reading id 'r1'
+harbor.json: a second reading with the id 'r1'
 ```
 
 The second attempt is refused, because the id is taken. Readings are appended and never edited. If the reader later

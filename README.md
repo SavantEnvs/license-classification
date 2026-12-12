@@ -60,7 +60,6 @@ Next, clone the project, scan the checkout, and apply the ruleset:
 $ git clone --quiet https://github.com/DaveGamble/cJSON
 $ git -C cJSON checkout --quiet 6d9f2443ab071f86e5d9b43025a40929ec41c46c
 $ license-classification scan --commit="$(git -C cJSON rev-parse HEAD)" --output=cjson.evidence.json cJSON
-...
 licensee is not on PATH, so only ScanCode Toolkit scanned the tree
 cjson.evidence.json: 2 files, 2 findings
 $ license-classification determine --output=cjson.determination.json cjson.evidence.json
@@ -68,10 +67,9 @@ $ jq -r .status cjson.determination.json
 determined
 ```
 
-ScanCode prints its progress first (shown as `...`). `--commit` names the commit that the evidence records, and `scan`
-refuses a checkout that is not clean or whose `HEAD` has a different tree from that commit. The scan read cJSON's two
-**declaring files**, the files in which it declares its license: `LICENSE` and `README.md`. A finding is one scanner's
-output for one file. The determination, trimmed to the members that state the result:
+`--commit` names the commit that the evidence records, and `scan` refuses a checkout that is not clean or whose `HEAD`
+has a different tree from that commit. The scan read cJSON's two **declaring files**, the files in which it declares
+its license: `LICENSE` and `README.md`. A finding is one scanner's output for one file. The determination, trimmed to the members that state the result:
 
 ```json
 {
@@ -249,7 +247,8 @@ together state a choice. Readings are appended, never edited.
 $ git clone --quiet https://github.com/madler/zlib
 $ git -C zlib checkout --quiet v1.3.1
 $ license-classification scan --commit="$(git -C zlib rev-parse HEAD)" --output=zlib.evidence.json zlib
-...
+licensee is not on PATH, so only ScanCode Toolkit scanned the tree
+zlib.evidence.json: 2 files, 2 findings
 $ license-classification determine --output=zlib.determination.json zlib.evidence.json
 $ jq -c .status,.concluded zlib.determination.json
 "determined"

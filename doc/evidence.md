@@ -398,7 +398,7 @@ is `Apache-2.0`. The first match is the file's own, and the second is the copy, 
           "expression": "Apache-2.0",
           "from_file": "COPYING",
           "raw": {"...": "..."},
-          "start_line": 1,
+          "start_line": 2,
           "text_sha256": "..."
         }
       ],
@@ -428,7 +428,7 @@ licensee's detection of the same kind of file has one match, with no lines:
         {
           "expression": "MIT",
           "from_file": "LICENSE",
-          "raw": {"confidence": "98.25", "name": "dice"},
+          "raw": {"confidence": 100, "name": "exact"},
           "text_sha256": "af7d839fb80752aa7faf8a512adc9ae09a46e4213099270ba6cb165360ab871a"
         }
       ],
