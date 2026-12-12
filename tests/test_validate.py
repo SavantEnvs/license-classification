@@ -5,26 +5,25 @@ from typing import Any
 
 import pytest
 
-from license_classification import canonical, cli, sourcedata
+from license_classification import canonical, cli, schema, sourcedata
 from license_classification import ruleset as rs
 from license_classification.validate import validate_ruleset
 from tests import helpers
+from tests import test_determine
 
 
-class FakeIndex:
-    """A source index over a fixed table of (source, license) entries."""
+class FakeIndex(test_determine.FakeIndex):
+    """A source index over a fixed table of (source, license) entries that records the lookups made."""
 
-    def __init__(self, entries: Mapping[tuple[str, str], str], exceptions: Iterable[tuple[str, str]] = ()) -> None:
-        self.entries = dict(entries)
-        self.exceptions = set(exceptions)
+    def __init__(
+        self, entries: Mapping[tuple[str, str], str], exceptions: Iterable[str] = (), unknown: Iterable[str] = ()
+    ) -> None:
+        super().__init__(entries, set(exceptions), set(unknown))
         self.lookups: list[tuple[str, str]] = []
 
     def lookup(self, source: str, license_id: str) -> str | None:
         self.lookups.append((source, license_id))
-        return self.entries.get((source, license_id))
-
-    def is_exception(self, source: str, license_id: str) -> bool:
-        return (source, license_id) in self.exceptions
+        return super().lookup(source, license_id)
 
 
 def _opener(index: sourcedata.SourceIndex) -> Any:
@@ -50,10 +49,40 @@ def test_valid_ruleset_without_license_defaults_needs_no_source_data(tmp_path: P
 
 def test_default_on_a_license_no_source_has_passes(tmp_path: Path) -> None:
     document = helpers.ruleset()
-    document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
+    document["defaults"].append(helpers.license_default("Custom-1.0"))
     index = FakeIndex({})
     assert validate_ruleset(_write(tmp_path, document), _opener(index)) == []
-    assert index.lookups == [("scancode", "LicenseRef-scancode-custom")]
+    assert index.lookups == [("scancode", "Custom-1.0")]
+
+
+def test_default_on_a_licenseref_name_that_a_source_lists_passes(tmp_path: Path) -> None:
+    document = helpers.ruleset()
+    document["defaults"].append(helpers.license_default("LicenseRef-scancode-warranty-disclaimer"))
+    index = FakeIndex({("scancode", "LicenseRef-scancode-warranty-disclaimer"): "Unstated License"})
+    assert validate_ruleset(_write(tmp_path, document), _opener(index)) == []
+
+
+@pytest.mark.parametrize(
+    "license_id",
+    ["LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06", "MIT WITH LicenseRef-scancode-custom-exception"],
+)
+def test_default_on_a_licenseref_name_that_no_source_lists_fails(tmp_path: Path, license_id: str) -> None:
+    document = helpers.ruleset()
+    document["defaults"].append(helpers.license_default(license_id))
+    [problem] = validate_ruleset(_write(tmp_path, document), _opener(FakeIndex({})))
+    assert "is not a name that any source of the ruleset lists" in problem
+
+
+UNKNOWN = "LicenseRef-scancode-unknown-license-reference"
+
+
+@pytest.mark.parametrize("license_id", [UNKNOWN, f"MIT WITH {UNKNOWN}", f"{UNKNOWN} WITH Classpath-exception-2.0"])
+def test_default_on_an_unknown_identifier_alone_or_in_a_pair_fails(tmp_path: Path, license_id: str) -> None:
+    document = helpers.ruleset()
+    document["defaults"].append(helpers.license_default(license_id))
+    index = FakeIndex({("scancode", UNKNOWN): "Unstated License"}, unknown=[UNKNOWN])
+    [problem] = validate_ruleset(_write(tmp_path, document), _opener(index))
+    assert "is an unknown identifier" in problem and "digest" in problem
 
 
 def test_default_where_the_source_value_is_unmapped_passes(tmp_path: Path) -> None:
@@ -128,19 +157,20 @@ def test_default_on_a_base_license_without_a_base_walk_passes(tmp_path: Path) ->
     assert validate_ruleset(_write(tmp_path, document), _opener(FakeIndex({}))) == []
 
 
-EXCEPTIONS: dict[str, tuple[str, str]] = {
-    "an SPDX exception": ("Classpath-exception-2.0", "spdx"),
-    "a ScanCode exception": ("LicenseRef-scancode-avisynth-c-exception", "scancode"),
-}
-
-
-@pytest.mark.parametrize(("license_id", "source"), EXCEPTIONS.values(), ids=EXCEPTIONS.keys())
-def test_default_on_an_exception_on_its_own_fails(tmp_path: Path, license_id: str, source: str) -> None:
+@pytest.mark.parametrize("license_id", ["Classpath-exception-2.0", "LicenseRef-scancode-avisynth-c-exception"])
+def test_default_on_an_exception_on_its_own_fails(tmp_path: Path, license_id: str) -> None:
     document = helpers.ruleset()
     document["defaults"].append(helpers.license_default(license_id))
-    index = FakeIndex({}, [(source, license_id)])
+    index = FakeIndex({("scancode", license_id): "Copyleft Limited"}, [license_id])
     [problem] = validate_ruleset(_write(tmp_path, document), _opener(index))
-    assert f"{license_id!r} is a license exception according to source {source!r}" in problem
+    assert f"{license_id!r} is a license exception according to the ruleset's sources" in problem
+
+
+def test_default_on_a_pair_whose_base_is_an_exception_identifier_passes(tmp_path: Path) -> None:
+    document = helpers.ruleset()
+    document["defaults"].append(helpers.license_default("Classpath-exception-2.0 WITH LLVM-exception"))
+    index = FakeIndex({}, ["Classpath-exception-2.0", "LLVM-exception"])
+    assert validate_ruleset(_write(tmp_path, document), _opener(index)) == []
 
 
 def test_an_exception_no_source_names_cannot_be_told_from_a_license(tmp_path: Path) -> None:
@@ -182,6 +212,10 @@ INCONSISTENT: dict[str, tuple[dict[str, Any], str]] = {
         _mutated("defaults/0/applies_to", {"license": "Foo WITH or"}),
         "is not a license expression",
     ),
+    "a provider that scan does not run": (
+        _mutated("providers/order", ["scancode-toolkit", "fossology"]),
+        "'fossology' is not a provider that scan runs",
+    ),
     "duplicate default id": (
         _mutated("defaults/1", {**helpers.ruleset()["defaults"][1], "id": "codec-text"}),
         "duplicate id",
@@ -193,6 +227,38 @@ INCONSISTENT: dict[str, tuple[dict[str, Any], str]] = {
 def test_inconsistent_ruleset_fails(tmp_path: Path, document: dict[str, Any], expected: str) -> None:
     problems = validate_ruleset(_write(tmp_path, document), _unopenable)
     assert any(expected in p for p in problems), problems
+
+
+SCHEMA_SUBJECTS = {
+    "MIT": True,
+    "GPL-2.0-only WITH Classpath-exception-2.0": True,
+    "LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06": True,
+    "X with Y": False,
+    "X  WITH Y": False,
+    "LicenseRef-sha256-" + "a" * 64: False,
+    "MIT WITH LicenseRef-sha256-" + "a" * 64: False,
+    "DocumentRef-x": False,
+    "MIT WITH AdditionRef-x": False,
+}
+
+
+@pytest.mark.parametrize(("license_id", "valid"), SCHEMA_SUBJECTS.items(), ids=SCHEMA_SUBJECTS.keys())
+def test_the_schema_fixes_the_form_of_a_license_subject(license_id: str, valid: bool) -> None:
+    document = _mutated("defaults/0/applies_to", {"license": license_id})
+    assert (schema.problems("ruleset", document) == []) == valid
+
+
+@pytest.mark.parametrize(
+    "providers",
+    [
+        {"order": [], "combining": "all"},
+        {"order": ["licensee", "licensee"], "combining": "all"},
+        {"order": ["licensee"], "combining": "most-restrictive"},
+        {"order": ["licensee"]},
+    ],
+)
+def test_the_schema_requires_providers_in_order_without_repetition(providers: dict[str, Any]) -> None:
+    assert schema.problems("ruleset", {**helpers.ruleset(), "providers": providers}) != []
 
 
 def test_ruleset_with_a_float_fails(tmp_path: Path) -> None:
