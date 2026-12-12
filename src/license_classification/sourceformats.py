@@ -114,9 +114,16 @@ def _add(entries: Entries, license_id: object, value: object, what: str) -> None
         raise SourceFormatError(f"{what} gives {name!r} both {previous!r} and {text!r}")
 
 
-def spdx_license_list(files: Sequence[bytes]) -> Entries:
-    """Read licenses.json and exceptions.json of the SPDX License List: 'osi-approved' or 'listed' for a license, and
-    'exception' for an exception."""
+@dataclasses.dataclass(frozen=True)
+class Marks:
+    """The keys of the identifiers that a source marks as license exceptions, as unknown, and as deprecated."""
+
+    exceptions: frozenset[str] = frozenset()
+    unknown: frozenset[str] = frozenset()
+    deprecated: frozenset[str] = frozenset()
+
+
+def _spdx_license_list(files: Sequence[bytes]) -> tuple[Entries, Marks]:
     what = "the SPDX License List"
     if len(files) != 2:
         raise SourceFormatError(
@@ -130,26 +137,41 @@ def spdx_license_list(files: Sequence[bytes]) -> Entries:
         if "licenses" in document and "exceptions" in document:
             raise SourceFormatError("an SPDX License List file has both a licenses and an exceptions member")
         if "licenses" in document:
+            if licenses is not None:
+                raise SourceFormatError("the SPDX License List needs both licenses.json and exceptions.json, one of each")
             licenses = _list(document["licenses"], f"{what}'s licenses")
         elif "exceptions" in document:
+            if exceptions is not None:
+                raise SourceFormatError("the SPDX License List needs both licenses.json and exceptions.json, one of each")
             exceptions = _list(document["exceptions"], f"{what}'s exceptions")
         else:
             raise SourceFormatError("an SPDX License List file is neither licenses.json nor exceptions.json")
     if licenses is None or exceptions is None:
         raise SourceFormatError("the SPDX License List needs both licenses.json and exceptions.json, one of each")
     entries: Entries = {}
-    seen: set[str] = set()
-    for element in licenses:
-        item = _object(element, f"a license of {what}")
-        license_id = _record(seen, _field(item, "licenseId", f"a license of {what}"), f"the licenseId of {what}")
-        approved = _boolean(_field(item, "isOsiApproved", f"{what}'s {license_id!r}"), f"{what}'s isOsiApproved")
-        _add(entries, license_id, "osi-approved" if approved else "listed", what)
-    seen = set()
-    for element in exceptions:
-        item = _object(element, f"an exception of {what}")
-        exception_id = _field(item, "licenseExceptionId", f"an exception of {what}")
-        _add(entries, _record(seen, exception_id, f"the licenseExceptionId of {what}"), SPDX_EXCEPTION, what)
-    return entries
+    marked: set[str] = set()
+    deprecated: set[str] = set()
+    for elements, id_field, kind in ((licenses, "licenseId", "license"), (exceptions, "licenseExceptionId", "exception")):
+        seen: set[str] = set()
+        for element in elements:
+            item = _object(element, f"an {kind} of {what}")
+            name = _record(seen, _field(item, id_field, f"an {kind} of {what}"), f"the {id_field} of {what}")
+            where = f"{what}'s {name!r}"
+            if _boolean(_field(item, "isDeprecatedLicenseId", where), f"isDeprecatedLicenseId of {where}"):
+                deprecated.add(key(name))
+            if kind == "exception":
+                marked.add(key(name))
+                _add(entries, name, SPDX_EXCEPTION, what)
+            else:
+                approved = _boolean(_field(item, "isOsiApproved", where), f"{what}'s isOsiApproved")
+                _add(entries, name, "osi-approved" if approved else "listed", what)
+    return entries, Marks(exceptions=frozenset(marked), deprecated=frozenset(deprecated))
+
+
+def spdx_license_list(files: Sequence[bytes]) -> Entries:
+    """Read licenses.json and exceptions.json of the SPDX License List: 'osi-approved' or 'listed' for a license, and
+    'exception' for an exception."""
+    return _spdx_license_list(files)[0]
 
 
 def fsf_api(files: Sequence[bytes]) -> Entries:
@@ -255,13 +277,32 @@ class _ScanCodeLicense:
     is_exception: bool
 
 
+def _scancode_files(files: Sequence[bytes]) -> tuple[list[Any], list[dict[str, Any]]]:
+    """Return the elements of ScanCode LicenseDB's index.json, the one file whose value is an array, and the
+    per-license files, whose values are objects."""
+    what = "ScanCode LicenseDB"
+    index: list[Any] | None = None
+    licenses: list[dict[str, Any]] = []
+    for data in files:
+        parsed: Any = _json(data, f"a file of {what}")
+        if isinstance(parsed, list):
+            if index is not None:
+                raise SourceFormatError(f"{what} has two index files, whose values are arrays")
+            index = cast(list[Any], parsed)  # type: ignore[redundant-cast]
+        else:
+            licenses.append(_object(parsed, f"a per-license file of {what}"))
+    if index is None:
+        raise SourceFormatError(f"{what} has no index.json, whose value is an array")
+    return index, licenses
+
+
 def _scancode_licenses(files: Sequence[bytes]) -> list[_ScanCodeLicense]:
     """Return the elements of ScanCode LicenseDB's index.json, checked and taken in the order that decides which of
     them gives a name its entry."""
     what = "ScanCode LicenseDB"
     licenses: list[_ScanCodeLicense] = []
     seen: set[str] = set()
-    for element in _list(_json(_one(files, what), "ScanCode LicenseDB's index.json"), f"{what}'s index.json"):
+    for element in _scancode_files(files)[0]:
         item = _object(element, f"an element of {what}")
         license_key = _record(seen, _field(item, "license_key", f"an element of {what}"), f"the license_key of {what}")
         where = f"{what}'s {license_key!r}"
@@ -293,6 +334,24 @@ def scancode_licensedb(files: Sequence[bytes]) -> Entries:
     return entries
 
 
+def _scancode_marks(files: Sequence[bytes]) -> Marks:
+    """Return the LicenseRef-scancode- names that index.json marks as exceptions and that the per-license files mark
+    as unknown."""
+    what = "ScanCode LicenseDB"
+    flags: dict[str, bool] = {}
+    for license in _scancode_licenses(files):
+        for name in license.names:
+            if name.startswith(LICENSEREF_SCANCODE):
+                flags.setdefault(key(name), license.is_exception)
+    unknown: set[str] = set()
+    seen: set[str] = set()
+    for item in _scancode_files(files)[1]:
+        license_key = _record(seen, _field(item, "key", f"a per-license file of {what}"), f"the key of {what}")
+        if _boolean(item.get("is_unknown", False), f"is_unknown of {what}'s per-license file {license_key!r}"):
+            unknown.add(key(LICENSEREF_SCANCODE + license_key))
+    return Marks(exceptions=frozenset(k for k, flag in flags.items() if flag), unknown=frozenset(unknown))
+
+
 READERS: Mapping[SourceFormat, Callable[[Sequence[bytes]], Entries]] = {
     "spdx-license-list": spdx_license_list,
     "fsf-api": fsf_api,
@@ -304,22 +363,9 @@ READERS: Mapping[SourceFormat, Callable[[Sequence[bytes]], Entries]] = {
 }
 
 
-def _spdx_license_list_exceptions(files: Sequence[bytes]) -> frozenset[str]:
-    return frozenset(k for k, v in spdx_license_list(files).items() if v == SPDX_EXCEPTION)
-
-
-def _scancode_licensedb_exceptions(files: Sequence[bytes]) -> frozenset[str]:
-    flags: dict[str, bool] = {}
-    for license in _scancode_licenses(files):
-        for name in license.names:
-            if name.startswith(LICENSEREF_SCANCODE):
-                flags.setdefault(key(name), license.is_exception)
-    return frozenset(k for k, flag in flags.items() if flag)
-
-
-EXCEPTION_READERS: Mapping[SourceFormat, Callable[[Sequence[bytes]], frozenset[str]]] = {
-    "spdx-license-list": _spdx_license_list_exceptions,
-    "scancode-licensedb": _scancode_licensedb_exceptions,
+MARK_READERS: Mapping[SourceFormat, Callable[[Sequence[bytes]], Marks]] = {
+    "spdx-license-list": lambda files: _spdx_license_list(files)[1],
+    "scancode-licensedb": _scancode_marks,
 }
 
 
@@ -333,12 +379,13 @@ def read(format: SourceFormat, files: Sequence[bytes]) -> Entries:
         raise SourceFormatError(f"the {format} data does not have the expected layout: {error!r}") from None
 
 
-def read_exceptions(format: SourceFormat, files: Sequence[bytes]) -> frozenset[str]:
-    """Return the keys of the identifiers a source names as license exceptions: every exception of the SPDX License
-    List, and every LicenseRef-scancode- name of a ScanCode LicenseDB exception; other formats name none."""
-    reader = EXCEPTION_READERS.get(format)
+def read_marks(format: SourceFormat, files: Sequence[bytes]) -> Marks:
+    """Return the keys of the identifiers a source marks: the exceptions and the deprecated identifiers of the SPDX
+    License List, and the LicenseRef-scancode- names that ScanCode LicenseDB marks as exceptions or as unknown; other
+    formats mark none."""
+    reader = MARK_READERS.get(format)
     if reader is None:
-        return frozenset()
+        return Marks()
     try:
         return reader(files)
     except SourceFormatError as error:
