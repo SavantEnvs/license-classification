@@ -167,6 +167,20 @@ class Session:
                         found.append(str(target.path).removeprefix(f"{self.root}/"))
         return list(dict.fromkeys(found))
 
+    def _prune(self, directory: Any, keep: set[str]) -> None:
+        """Remove every resource under a directory whose path is not kept, finding each through its directory."""
+        # ScanCode reads a backslash in a name as a separator, so such a resource has no parent to find it by.
+        for child in directory.children(self.codebase):
+            if child.path in keep:
+                if not child.is_file:
+                    self._prune(child, keep)
+                continue
+            for descendant in child.walk(self.codebase, topdown=False):
+                self.codebase._remove_resource(descendant)  # pyright: ignore[reportPrivateUsage]
+            self.codebase._remove_resource(child)  # pyright: ignore[reportPrivateUsage]
+            directory.children_names.remove(child.name)
+        directory.save(self.codebase)
+
     def finish(self) -> dict[str, Any]:
         """Remove every resource that is neither a scanned file nor a directory that holds one, run ScanCode's
         pre-scan, codebase, post-scan, and output-filter steps over the rest, and return ScanCode's results."""
@@ -174,11 +188,7 @@ class Session:
         for path in self.scanned:
             parts = self._path(path).split("/")
             keep.update("/".join(parts[:i]) for i in range(1, len(parts) + 1))
-        drop = [
-            r for r in self.codebase.walk(topdown=True) if r.path not in keep and r.parent(self.codebase).path in keep
-        ]
-        for r in drop:
-            self.codebase.remove_resource(r)
+        self._prune(self.codebase.root, keep)
         for stage in _STAGES:
             ok = scancode_cli.run_codebase_plugins(
                 stage=stage,

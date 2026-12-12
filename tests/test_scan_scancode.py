@@ -164,6 +164,15 @@ def test_a_file_with_a_scan_error_refers_to_nothing(tmp_path: Path) -> None:
     scancode_session.remove_temporary_files()
 
 
+def test_a_file_whose_name_holds_a_backslash_does_not_stop_the_scan(tmp_path: Path) -> None:
+    root = tmp_path / "backslash"
+    (root / "data").mkdir(parents=True)
+    (root / "LICENSE").write_bytes((FIXTURE / "LICENSE").read_bytes())
+    (root / "data" / "spe\\cial1|").write_text("x\n")
+    document = _scan(root)
+    assert _scancode(document) == {"LICENSE": [("MIT", "admitted")]}
+
+
 def _allocate(_: tuple[str, str]) -> Any:
     return bytearray(1 << 30)
 
