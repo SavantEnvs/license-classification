@@ -289,7 +289,8 @@ A declared reading cannot leave out a license that a scanner admitted or contest
 contested statement aside without saying what it means. Nor can it invent a license name: it writes names that the
 scanners reported, SPDX identifiers when the ruleset has an SPDX license list among its sources, `LicenseRef-` names
 that the ruleset's sources list, and, for terms that no one has named, `LicenseRef-sha256-` with the digest of the
-file's text, which the evidence records.
+file's text, which the evidence records. A reading that writes a name it may not write does not apply, and `review`
+says why.
 `review EVIDENCE` lists what is still open and who can settle it. [doc/review.md](doc/review.md) walks through a
 fixture project from its first scan to a determined license, under two rulesets.
 

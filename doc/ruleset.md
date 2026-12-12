@@ -340,11 +340,10 @@ other things requires a treatment for each of the nine roles, and then checks th
 
 `determine` performs the same checks before applying a ruleset, in this order: the checks that need only the ruleset,
 which fail with exit status 1; then the source data, which fails with exit status 2 when it is missing or does not
-match; and then the checks that need the source data, on exceptions, unknown identifiers, `LicenseRef-` names,
-coverage, and the names that the evidence's declared readings write, which fail with exit status 1.
-When it opens the source data, it verifies every
-file against its digest, and it fails when a source gives a value that the source's declared vocabulary does not
-list, which would mean the data has changed shape since the ruleset was written.
+match; and then the checks that need the source data, on exceptions, unknown identifiers, `LicenseRef-` names, and
+coverage, which fail with exit status 1. When it opens the source data, it verifies every file against its digest, and
+it fails when a source gives a value that the source's declared vocabulary does not list, which would mean the data has
+changed shape since the ruleset was written.
 
 For example, a copy of the reference ruleset with a default that makes `MIT` weak copyleft fails validation, because
 three sources in the copyleft order answer for `MIT`:

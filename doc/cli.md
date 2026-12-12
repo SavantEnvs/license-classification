@@ -93,7 +93,8 @@ status.
 data, as `determine` does. `review --add-reading` reads the ruleset and its source data too, because it refuses a
 declared reading that names a license which is neither an SPDX identifier that a `spdx-license-list` source of the
 ruleset lists, a name in the evidence's own detections, a `LicenseRef-` name of one of the ruleset's sources, nor a
-text named by a digest that the evidence records; `determine` refuses evidence with such a reading in the same way.
+text named by a digest that the evidence records. In evidence that holds such a reading anyway, `determine` does not
+apply it and still writes a determination, and `review` lists the reading with the names it may not write.
 Both forms of `review` take the ruleset given with `--ruleset`, and without that option they find it at the locations
 above, as the other commands do. `review` reads no other config.
 
@@ -108,7 +109,7 @@ All commands share these exit statuses:
 | Status | Meaning |
 | --- | --- |
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
-| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, evidence with an active declared reading that names a license the ruleset does not let a reading name, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
+| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, a declared reading that `review --add-reading` refuses, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
 | 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that is not a declaring file, a provider gave an answer in a form that the scan does not read, no local copy of a source's data file matches its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
 | 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
 
