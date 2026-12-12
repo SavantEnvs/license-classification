@@ -12,22 +12,41 @@ APPLICATION = "license-classification"
 PACKAGE = Path(__file__).parent / "configs"
 """The reference configs, which ship inside the package and apply wherever no other config is found."""
 
-ScanConfigName = Literal["core", "roles", "scancode", "licensee"]
+ScanConfigName = Literal["core", "scancode", "licensee"]
 ConfigName = Literal["ruleset", ScanConfigName]
-CONFIG_NAMES: tuple[ConfigName, ...] = ("ruleset", "core", "roles", "scancode", "licensee")
-SCAN_CONFIG_NAMES: tuple[ScanConfigName, ...] = ("core", "roles", "scancode", "licensee")
+CONFIG_NAMES: tuple[ConfigName, ...] = ("ruleset", "core", "scancode", "licensee")
+SCAN_CONFIG_NAMES: tuple[ScanConfigName, ...] = ("core", "scancode", "licensee")
 Step = Literal["option", "user", "system", "package"]
 
 _SCHEMAS: Mapping[ScanConfigName, schema.SchemaName] = {
     "core": "core",
-    "roles": "roles",
     "scancode": "scancode",
     "licensee": "licensee",
 }
+
+
+def rules_problems(data: Mapping[str, Any]) -> list[str]:
+    """Return the problems of a schema-valid provider config that its schema cannot express: rules of evidence that
+    share an id."""
+    found: list[str] = []
+    seen: set[str] = set()
+    for index, rule in enumerate(data["rules_of_evidence"]):
+        if rule["id"] in seen:
+            found.append(f"/rules_of_evidence/{index}/id: a second rule with the id {rule['id']!r}")
+        seen.add(rule["id"])
+    return found
+
+
 _PROBLEMS: Mapping[ScanConfigName, Callable[[Mapping[str, Any]], list[str]]] = {
     "core": patterns.core_problems,
-    "roles": patterns.roles_problems,
+    "scancode": rules_problems,
+    "licensee": rules_problems,
 }
+
+
+def content_problems(name: ScanConfigName, data: Mapping[str, Any]) -> list[str]:
+    """Return the problems of a schema-valid configuration of a scan component that its schema cannot express."""
+    return _PROBLEMS[name](data)
 
 
 def file_name(name: ConfigName) -> str:
@@ -114,8 +133,7 @@ def read(name: ScanConfigName, path: Path) -> dict[str, Any]:
     """Read the configuration file of a component of the scan strictly and check that it is valid, raising OSError or
     schema.DocumentError."""
     document: dict[str, Any] = schema.read(path, _SCHEMAS[name])
-    check = _PROBLEMS.get(name)
-    found = [] if check is None else check(document)
+    found = content_problems(name, document)
     if found:
         raise schema.DocumentError(str(path), found)
     return document

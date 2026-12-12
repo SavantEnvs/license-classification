@@ -16,11 +16,6 @@
     "!?*[-_.]notices",
     "!?*[-_.]notices[-_.]?*"
   ],
-  "declaring_labels": [
-    "text",
-    "notice",
-    "tag"
-  ],
   "license_files": [
     "licen[cs]e",
     "licen[cs]e[-_.]?*",

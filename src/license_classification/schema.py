@@ -12,13 +12,12 @@ from referencing import Registry, Resource
 
 from license_classification import canonical
 
-SchemaName = Literal["license-evidence", "ruleset", "determination", "core", "roles", "scancode", "licensee"]
+SchemaName = Literal["license-evidence", "ruleset", "determination", "core", "scancode", "licensee"]
 SCHEMA_NAMES: tuple[SchemaName, ...] = (
     "license-evidence",
     "ruleset",
     "determination",
     "core",
-    "roles",
     "scancode",
     "licensee",
 )

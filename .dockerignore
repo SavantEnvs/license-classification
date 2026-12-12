@@ -6,5 +6,4 @@
 !src/
 !docker/
 !tests/
-!examples/
 **/__pycache__

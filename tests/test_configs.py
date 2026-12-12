@@ -32,16 +32,16 @@ def _install(directory: Path, name: str, content: object) -> Path:
 def test_the_option_comes_first_then_the_user_then_each_system_directory_then_the_package(
     xdg: dict[str, Path], tmp_path: Path
 ) -> None:
-    assert configs.locate("roles", None) == configs.Location("roles", configs.reference("roles"), "package")
-    second = _install(xdg["system2"], "roles", helpers.ROLES)
-    assert configs.locate("roles", None) == configs.Location("roles", second, "system")
-    first = _install(xdg["system1"], "roles", helpers.ROLES)
-    assert configs.locate("roles", None) == configs.Location("roles", first, "system")
-    user = _install(xdg["user"], "roles", helpers.ROLES)
-    assert configs.locate("roles", None) == configs.Location("roles", user, "user")
+    assert configs.locate("scancode", None) == configs.Location("scancode", configs.reference("scancode"), "package")
+    second = _install(xdg["system2"], "scancode", helpers.SCANCODE_CONFIG)
+    assert configs.locate("scancode", None) == configs.Location("scancode", second, "system")
+    first = _install(xdg["system1"], "scancode", helpers.SCANCODE_CONFIG)
+    assert configs.locate("scancode", None) == configs.Location("scancode", first, "system")
+    user = _install(xdg["user"], "scancode", helpers.SCANCODE_CONFIG)
+    assert configs.locate("scancode", None) == configs.Location("scancode", user, "user")
     given = tmp_path / "mine.json"
-    given.write_text(json.dumps(helpers.ROLES))
-    assert configs.locate("roles", Path("mine.json")) == configs.Location("roles", given, "option")
+    given.write_text(json.dumps(helpers.SCANCODE_CONFIG))
+    assert configs.locate("scancode", Path("mine.json")) == configs.Location("scancode", given, "option")
     assert configs.locate("core", None) == configs.Location("core", configs.reference("core"), "package")
 
 
@@ -98,12 +98,12 @@ def test_a_scan_with_a_missing_or_invalid_config_runs_no_tool(
     monkeypatch.setattr(scan, "run_scancode", fail)
     monkeypatch.setattr(scan, "run_licensee", fail)
     invalid = tmp_path / "licensee.json"
-    invalid.write_text('{"schema_version": 1, "confidence": 101}')
+    invalid.write_text(json.dumps({**helpers.LICENSEE_CONFIG, "confidence": 101}))
     argv = ["scan", str(tmp_path), f"--commit={helpers.COMMIT}", "--repository=https://example.org/p"]
     assert cli.main([*argv, f"--licensee={invalid}"]) == cli.EXIT_INVALID
-    assert cli.main([*argv, "--deep", f"--roles={tmp_path / 'none.json'}"]) == cli.EXIT_INVALID
+    assert cli.main([*argv, f"--core={tmp_path / 'none.json'}"]) == cli.EXIT_INVALID
     err = capsys.readouterr().err
-    assert f"{invalid}: /confidence" in err and "none.json: the roles config given with --roles does not exist" in err
+    assert f"{invalid}: /confidence" in err and "none.json: the core config given with --core does not exist" in err
 
 
 def test_validate_with_no_option_checks_every_config(capsys: pytest.CaptureFixture[str]) -> None:
@@ -123,10 +123,9 @@ def test_validate_with_options_checks_only_those_files(tmp_path: Path, capsys: p
 def test_the_reference_configs_ship_in_canonical_form_with_their_digests() -> None:
     digests = {
         "ruleset": "c737706995f5895469803a01baef504bb4221a5c97cc64b1a82be4adc0b573c6",
-        "core": "eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6",
-        "roles": "f5b1340d645159702700433e1a3ca590143698ee9b6e4fa5fb9f923b4c69ace0",
-        "scancode": "75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a",
-        "licensee": "3243a3cc235ccb93956e6d432c985add3d2a4d38395a7bbb931165d15091ef09",
+        "core": "d26fe7fed97c736fd69b179caad3ce9080501aed2603c070c4df71b574a20257",
+        "scancode": "247303cc1626376ca8b7b2eea9ada0ed3c8fcc6f93e2a95a45e292d66f8b855a",
+        "licensee": "31e2f1a510567a89e48f023c40e6c53095f200f2484f317522e92ff85c3c8875",
     }
     for name in configs.CONFIG_NAMES:
         data = configs.reference(name).read_bytes()
@@ -134,17 +133,54 @@ def test_the_reference_configs_ship_in_canonical_form_with_their_digests() -> No
         assert canonical.sha256(canonical.loads(data)) == digests[name], name
 
 
+def test_a_provider_config_whose_rules_share_an_id_is_not_valid(tmp_path: Path) -> None:
+    rules = helpers.SCANCODE_CONFIG["rules_of_evidence"]
+    path = tmp_path / "scancode.json"
+    path.write_text(json.dumps({**helpers.SCANCODE_CONFIG, "rules_of_evidence": [rules[0], {**rules[1], "id": "S1"}]}))
+    with pytest.raises(schema.DocumentError) as raised:
+        configs.read("scancode", path)
+    assert list(raised.value.problems) == ["/rules_of_evidence/1/id: a second rule with the id 'S1'"]
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"declaring_flags": []},
+        {"declaring_flags": ["is_license_text", "is_license_text"]},
+        {"rules_of_evidence": []},
+        {"rules_of_evidence": [{"id": "S1", "verdict": "admitted", "reason": "x", "matchers": ["exact"]}]},
+        {"rules_of_evidence": [{"id": "S1", "verdict": "admitted", "reason": "x", "kinds": ["manifest", "manifest"]}]},
+        {"rules_of_evidence": [{"id": "S1", "verdict": "heard", "reason": "x"}]},
+        {"rules_of_evidence": [{"id": "S1", "verdict": "admitted", "reason": ""}]},
+    ],
+)
+def test_an_invalid_scancode_config_fails_its_schema(change: dict[str, object]) -> None:
+    assert schema.problems("scancode", {**helpers.SCANCODE_CONFIG, **change}) != []
+
+
+@pytest.mark.parametrize(
+    "rule",
+    [
+        {"id": "L1", "verdict": "admitted", "reason": "x", "own_matches": "none"},
+        {"id": "L1", "verdict": "admitted", "reason": "x", "matchers": []},
+        {"id": "L1", "verdict": "admitted", "reason": "x", "matchers": ["Exact"]},
+    ],
+)
+def test_an_invalid_licensee_rule_fails_its_schema(rule: dict[str, object]) -> None:
+    assert schema.problems("licensee", {**helpers.LICENSEE_CONFIG, "rules_of_evidence": [rule]}) != []
+
+
 def test_the_config_command_shows_where_each_file_and_the_source_data_are_found(
     xdg: dict[str, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     system = {name: _install(xdg["system1"], name, {}) for name in ("ruleset", "core", "scancode", "licensee")}
-    roles = tmp_path / "conventional.json"
-    roles.write_text("{}")
-    assert cli.main(["config", "--roles=conventional.json"]) == cli.EXIT_OK
+    del system["core"]
+    core = tmp_path / "mine.json"
+    core.write_text("{}")
+    assert cli.main(["config", "--core=mine.json"]) == cli.EXIT_OK
     assert capsys.readouterr().out.splitlines() == [
         f"ruleset: {system['ruleset']} (system)",
-        f"core: {system['core']} (system)",
-        f"roles: {roles} (option)",
+        f"core: {core} (option)",
         f"scancode: {system['scancode']} (system)",
         f"licensee: {system['licensee']} (system)",
         f"sources: {tmp_path / 'cache' / 'license-classification' / 'sources'} (cache)",
@@ -162,11 +198,11 @@ def test_the_config_command_reports_an_option_that_names_no_file(
     lines = capsys.readouterr().out.splitlines()
     assert lines[0] == f"ruleset: {configs.reference('ruleset')} (package)"
     assert lines[1] == f"core: {tmp_path / 'missing.json'} (option, not found)"
-    assert lines[5] == f"sources: {tmp_path / 'given'} (option)"
-    assert len(lines) == 5 + 1 + len(configs.data_dirs())
+    assert lines[4] == f"sources: {tmp_path / 'given'} (option)"
+    assert len(lines) == 4 + 1 + len(configs.data_dirs())
     monkeypatch.setenv(sourcedata.CACHE_ENV, "env-cache")
     assert cli.main(["config"]) == cli.EXIT_OK
-    assert capsys.readouterr().out.splitlines()[5] == f"sources: {tmp_path / 'env-cache'} (environment)"
+    assert capsys.readouterr().out.splitlines()[4] == f"sources: {tmp_path / 'env-cache'} (environment)"
 
 
 def _spdx_only(data: bytes) -> rs.Ruleset:

@@ -74,16 +74,6 @@ def core_problems(data: Mapping[str, Any]) -> list[str]:
     return found
 
 
-def roles_problems(data: Mapping[str, Any]) -> list[str]:
-    """Return the problems of a schema-valid roles file that its schema cannot express: its invalid patterns."""
-    found: list[str] = []
-    for index, rule in enumerate(data["rules"]):
-        reason = problem(rule["pattern"], negation=False) if "pattern" in rule else None
-        if reason is not None:
-            found.append(f"/rules/{index}/pattern: the pattern {rule['pattern']!r} {reason}")
-    return found
-
-
 def _strip_directory(body: str) -> tuple[str, bool]:
     """Return a pattern without its trailing '/', and whether it had one and so matches only directories."""
     if body.endswith("/"):
