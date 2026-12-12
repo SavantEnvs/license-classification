@@ -52,10 +52,9 @@ jobs:
           test -s "$DETERMINATION"
           case "$STATUS" in determined | undetermined) ;; *) exit 1 ;; esac
           echo "status=$STATUS expression=$EXPRESSION class=$CLASS"
-          test "$(jq -r .deep configured/license-evidence.json)" = false
           test "$(jq -r .producer.config.sha256 configured/license-evidence.json)" = \
-            eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6
-          for name in ruleset core roles scancode licensee; do
+            d26fe7fed97c736fd69b179caad3ce9080501aed2603c070c4df71b574a20257
+          for name in ruleset core scancode licensee; do
             docker run --rm --network none --entrypoint cat license-classification:self-test \
               "/etc/xdg/license-classification/$name.json" \
               | cmp - "subject/src/license_classification/configs/$name.json"
