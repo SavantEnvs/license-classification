@@ -151,11 +151,15 @@ def _spdx_license_list(files: Sequence[bytes]) -> tuple[Entries, Marks]:
     entries: Entries = {}
     marked: set[str] = set()
     deprecated: set[str] = set()
-    for elements, id_field, kind in ((licenses, "licenseId", "license"), (exceptions, "licenseExceptionId", "exception")):
+    lists = (
+        (licenses, "licenseId", "license", "a license"),
+        (exceptions, "licenseExceptionId", "exception", "an exception"),
+    )
+    for elements, id_field, kind, element_name in lists:
         seen: set[str] = set()
         for element in elements:
-            item = _object(element, f"an {kind} of {what}")
-            name = _record(seen, _field(item, id_field, f"an {kind} of {what}"), f"the {id_field} of {what}")
+            item = _object(element, f"{element_name} of {what}")
+            name = _record(seen, _field(item, id_field, f"{element_name} of {what}"), f"the {id_field} of {what}")
             where = f"{what}'s {name!r}"
             if _boolean(_field(item, "isDeprecatedLicenseId", where), f"isDeprecatedLicenseId of {where}"):
                 deprecated.add(key(name))

@@ -509,7 +509,8 @@ def _detection_problems(
     where: str, detection: Mapping[str, Any], rules: set[str], paths: Mapping[str, Any]
 ) -> list[str]:
     """Return the problems of a detection: an expression outside the grammar or with a reserved name, a rule of
-    evidence that its provider's config lacks, a contested verdict missing without a rule, and its matches' problems."""
+    evidence that its provider's config lacks, a verdict other than contested without a rule of evidence, and its
+    matches' problems."""
     found = _expression_problems(where, detection["expression"], reserved=True)
     rule = detection.get("rule_of_evidence")
     if rule is None and detection["verdict"] != "contested":

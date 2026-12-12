@@ -73,6 +73,14 @@ def test_spdx_license_list_needs_one_file_of_each_kind(names: list[str]) -> None
         sourceformats.read("spdx-license-list", [_fixture(name) for name in names])
 
 
+@pytest.mark.parametrize(("member", "named"), [("licenses", "a license"), ("exceptions", "an exception")])
+def test_spdx_license_list_names_an_element_that_is_not_an_object(member: str, named: str) -> None:
+    files = {"licenses": _fixture("spdx/licenses.json"), "exceptions": _fixture("spdx/exceptions.json")}
+    files[member] = json.dumps({member: ["x"]}).encode()
+    with pytest.raises(sourceformats.SourceFormatError, match=f": {named} of the SPDX License List is"):
+        sourceformats.read("spdx-license-list", list(files.values()))
+
+
 def test_fsf_api_keys_by_spdx_identifier_and_skips_unrated_entries() -> None:
     assert sourceformats.read("fsf-api", [_fixture("fsf-api/licenses-full.json")]) == {
         "licenseref-lantern-1.0": "libre",
