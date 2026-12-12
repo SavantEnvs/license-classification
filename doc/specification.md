@@ -2271,8 +2271,11 @@ child that is still running `2 × timeout + 5` seconds after it started is kille
 timeout fails to fire costs only that file. A file on which ScanCode fails, as when its text extraction raises an
 exception on a malformed PDF, when it takes longer than the timeout, or when the process that scans it crashes, runs
 out of memory, or is killed, gets an error with ScanCode's message, or with the scan's own message when the process
-gave none, on one line and without a Python traceback, and no finding of ScanCode. An error of the scan as a whole, as
-when ScanCode cannot load its license index, writes no evidence.
+gave none, on one line and without a Python traceback, and no finding of ScanCode. ScanCode's post-scan steps, which
+work on the whole codebase, run in one more child process under the same memory limit and deadline. An error of the
+scan as a whole, as when ScanCode cannot load its license index or its post-scan steps exceed those limits, writes no
+evidence. With ScanCode 33.0.0, a license file whose detections refer to the file itself can make the post-scan steps
+grow without bound, so such a tree ends with this error.
 
 **licensee.** licensee examines the files it chooses itself, among the declaring files at the root of the tree and in a
 `LICENSES` directory there, and reports each by its name alone. The scan resolves a report to a file by looking the
