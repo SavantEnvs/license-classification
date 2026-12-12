@@ -100,11 +100,14 @@ class FakeScanner:
     def __init__(self, references: Mapping[str, Sequence[str]]) -> None:
         self.references = references
         self.batches: list[list[str]] = []
+        self.manifests: set[str] = set()
 
     def scan(self, paths: Sequence[str]) -> None:
         self.batches.append(list(paths))
 
-    def referenced(self, path: str) -> list[str]:
+    def referenced(self, path: str, manifest: bool) -> list[str]:
+        if manifest:
+            self.manifests.add(path)
         return list(self.references.get(path, ()))
 
 
@@ -140,6 +143,11 @@ def test_a_reference_reaches_only_a_regular_file_that_is_not_excluded_nor_the_fi
         "README.md": ("readme", "/readme[-_.]?*", ()),
         "notes.txt": ("reference", None, ("README.md",)),
     }
+
+
+def test_references_of_a_manifest_are_those_of_its_license_field() -> None:
+    _, scanner = _declaring(["README.md", "package.json"], {})
+    assert scanner.manifests == {"package.json"}
 
 
 def test_every_referring_file_is_recorded_in_code_point_order() -> None:

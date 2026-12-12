@@ -143,14 +143,17 @@ class Session:
                     process.join()
                     yield path, outcome[0], outcome[1]
 
-    def referenced(self, path: str) -> list[str]:
+    def referenced(self, path: str, manifest: bool) -> list[str]:
         """Return the paths, relative to the root, of the files that ScanCode's own lookup finds for the referenced
-        file names of the rules of the matches of a scanned file's detections, those of the license fields of its
-        package data included."""
+        file names of the rules of the matches of a scanned file's detections: those of the license fields of its
+        package data for a manifest, and those of its text otherwise."""
         scanned = self.codebase.get_resource(self._path(path))
-        mappings: list[Any] = list(scanned.license_detections)
-        for package in scanned.package_data:
-            mappings.extend(package.get("license_detections") or [])
+        mappings: list[Any] = []
+        if manifest:
+            for package in scanned.package_data:
+                mappings.extend(package.get("license_detections") or [])
+        else:
+            mappings.extend(scanned.license_detections)
         found: list[str] = []
         for mapping in mappings:
             detection = LicenseDetectionFromResult.from_license_detection_mapping(mapping, file_path=scanned.path)

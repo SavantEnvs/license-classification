@@ -134,6 +134,20 @@ def test_a_file_whose_process_crashes_or_hangs_gets_an_error_and_costs_only_that
     assert time.monotonic() - started < 30
 
 
+def test_a_manifest_refers_only_from_its_license_field(tmp_path: Path) -> None:
+    root = tmp_path / "manifest"
+    root.mkdir()
+    (root / "setup.py").write_text(
+        '# This program is free software. See LICENSE for details.\nfrom setuptools import setup\n'
+        'setup(name="x", license="MIT")\n'
+    )
+    (root / "LICENSE").write_bytes((FIXTURE / "LICENSE").read_bytes())
+    core = {**REFERENCE.core, "license_files": ["/copying"]}
+    configs = scan.ScanConfigs(core=core, scancode=REFERENCE.scancode, licensee=REFERENCE.licensee)
+    document = scan.scan(root, COMMIT, "https://example.org/tiny", configs, processes=1)
+    assert [f.path for f in document.files] == ["setup.py"]
+
+
 def _allocate(_: tuple[str, str]) -> Any:
     return bytearray(1 << 30)
 

@@ -252,8 +252,9 @@ class Scanner(Protocol):
         """Scan the files at these paths."""
         ...
 
-    def referenced(self, path: str) -> list[str]:
-        """Return the files that ScanCode's lookup finds for the names that a scanned file refers to."""
+    def referenced(self, path: str, manifest: bool) -> list[str]:
+        """Return the files that ScanCode's lookup finds for the names that the recorded detections of a scanned file
+        refer to: those of its license field for a manifest, of its text otherwise."""
         ...
 
 
@@ -280,7 +281,7 @@ def declaring_files(
         scanner.scan(batch)
         new: list[str] = []
         for path in batch:
-            for target in scanner.referenced(path):
+            for target in scanner.referenced(path, found[path].kind == "manifest"):
                 if target == path or target not in regular_files or declaring.excluded(target):
                     continue
                 referrers.setdefault(target, set()).add(path)
