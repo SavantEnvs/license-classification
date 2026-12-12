@@ -900,7 +900,7 @@ def test_a_reading_that_writes_a_name_it_may_not_write_does_not_apply(
     ("name", "marked_by_evidence", "reason"),
     [
         (UNKNOWN_REFERENCE, True, "unknown"),
-        (UNKNOWN_REFERENCE, False, "unknown"),
+        (UNKNOWN_REFERENCE, False, None),
         ("LicenseRef-scancode-only-detected", True, "unknown"),
         ("LicenseRef-scancode-only-detected", False, None),
     ],

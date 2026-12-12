@@ -554,10 +554,9 @@ the category of every key that ScanCode 33.0.0 marks as unknown, and seven of th
 `LicenseRef-scancode-warranty-disclaimer`, whose per-license file does not mark it, is not.
 
 The unknown identifiers of a ruleset serve only the typing of its defaults (section 5.3), which is a check of the
-ruleset's validity, and, with those of the evidence, the names that a declared reading may not write (section 6.4).
-What a
-determination treats as unknown is what the evidence records, the identifiers that the providers marked (section 3.3),
-because those are the identifiers that the providers could not identify in the texts they read. The two sets agree when
+ruleset's validity. What a determination treats as unknown is what the evidence records, the identifiers that the
+providers marked (section 3.3), because those are the identifiers that the providers could not identify in the texts
+they read. The two sets agree when
 the evidence was scanned with the version of ScanCode whose data the ruleset pins; section 6.3 says what `determine`
 does when the versions differ.
 
@@ -799,8 +798,8 @@ LicenseRef-scancode-unknown-license-reference`. Its tree is `op(OR, ⟨lic(GPL-2
 digest of the whole file, and it renders as `GPL-2.0-only OR LicenseRef-sha256-` · `t` (example 9.10).
 
 Identifiers are compared with `Unk` as exact strings. Only the identifiers that the evidence marks are unknown: a
-ruleset's unknown identifiers (section 4.3) type its defaults and keep a reading from writing them (section 6.4), and do
-not decide what is unknown here.
+ruleset's unknown identifiers (section 4.3) type its defaults, and do not decide what is unknown here or which names a
+declared reading may write (section 6.4).
 
 After an upgrade of ScanCode in the scan and not in the ruleset, or the reverse, the two sets can differ, so that an
 identifier is a text in a determination and a license to `validate`. `determine` therefore writes a warning to standard
@@ -868,9 +867,8 @@ expression `LicenseRef-sha256-t`, with `t` that digest, makes the file's text a 
 **The names a reading may write.** A reader states precisely what a file declares and does not invent a name for it.
 An identifier `n` is **deprecated** under `R` when a `spdx-license-list` source of `R` lists it, compared by key
 (section 4.2), as the `licenseId` or the `licenseExceptionId` of an element whose `isDeprecatedLicenseId` is `true`.
-An identifier `n` is **unknown for naming** under `E` and `R` when it is in `Unk` (section 3.3), compared as an exact
-string, or is an unknown identifier of `R` (section 4.3), compared by key. An identifier `n` is **nameable** under `E`
-and `R`, written `n ∈ Nm`, when it is neither deprecated nor unknown for naming and one of these holds:
+An identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when it is neither deprecated nor in `Unk`
+(section 3.3), compared as an exact string, and one of these holds:
 
 1. `n` is `LicenseRef-sha256-` followed by a digest that the evidence records for a text: the `text_sha256` of a file,
    which is the digest of the whole file, of a detection, or of a match;
@@ -890,9 +888,9 @@ write `GPL-3.0`, which the SPDX license list keeps as a deprecated identifier th
 that the file states instead. The evidence keeps a provider's deprecated identifier verbatim (section 3.2), and an
 admitted detection of it gives the file that license, which is classified like any other.
 
-By the exclusion of unknown identifiers, a reading cannot write `LicenseRef-scancode-unknown-license-reference`, even
-in evidence where ScanCode reported it. An unknown identifier names no license: it stands for a text (section 6.3), and
-a reading that restates a file replaces it with the license that the text turns out to be, or keeps the text by its
+By the exclusion of the identifiers in `Unk`, a reading cannot write `LicenseRef-scancode-unknown-license-reference`
+where ScanCode reported it and marked it unknown. An unknown identifier names no license: it stands for a text (section
+6.3), and a reading that restates a file replaces it with the license that the text turns out to be, or keeps the text by its
 digest under the first rule. A reading that wrote it would turn the text into a license subject, which no default can
 answer, since a default on an unknown identifier is not valid (section 5.3).
 

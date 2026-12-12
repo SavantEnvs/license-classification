@@ -149,7 +149,7 @@ class Court:
         """Return why a declared reading may not write an identifier, or None when it may."""
         if self.index.is_deprecated(name):
             return "deprecated"
-        if name in self.unknown or self.index.is_unknown(name):
+        if name in self.unknown:
             return "unknown"
         if name.startswith(spdx.TEXT_PREFIX):
             return None if name[len(spdx.TEXT_PREFIX) :] in self.texts else "unrecorded-text"
