@@ -1,6 +1,5 @@
 """Applying a ruleset to license evidence, which gives a determination."""
 
-import hashlib
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Literal
@@ -14,7 +13,6 @@ from license_classification.sourcedata import SourceIndex
 CLASS = "class"
 NO_LICENSE = "NONE"
 TOPIC_LICENSE = "license"
-LICENSEREF = "LicenseRef-"
 
 NO_LICENSE_QUESTION = "The project declares no license in the files that declare it; which license applies to it?"
 
@@ -57,15 +55,6 @@ class _Items:
         key: OpenKey = (item.kind, item.subject, item.topic)
         self.items[key] = item
         return key
-
-
-def digest(digests: Sequence[str]) -> str:
-    """Return the digest that stands for several text digests: their common digest when they are all equal, and
-    otherwise the digest of the distinct ones, in order, joined by line feeds."""
-    distinct = list(dict.fromkeys(digests))
-    if len(distinct) == 1:
-        return distinct[0]
-    return hashlib.sha256("\n".join(distinct).encode("utf-8")).hexdigest()
 
 
 def answer(file: ev.File, findings: Mapping[tuple[str, str], ev.Finding], provider: str) -> Answer:
@@ -146,7 +135,7 @@ class Court:
         if not carrying:
             return detection.text_sha256
         carrying.sort(key=lambda m: (m.from_file, (0, 0, 0) if m.lines is None else (1, *m.lines)))
-        return digest([m.text_sha256 for m in carrying])
+        return ev.dig([m.text_sha256 for m in carrying])
 
     def tree(self, detection: ev.Detection) -> spdx.Node:
         """Return the tree of a detection, with each unknown license replaced by its text."""
@@ -166,7 +155,7 @@ class Court:
             return None if name[len(spdx.TEXT_PREFIX) :] in self.texts else "unrecorded-text"
         if name in self.detected:
             return None
-        listed = self.index.is_listed(name) if name.startswith(LICENSEREF) else self.index.is_spdx(name)
+        listed = self.index.is_listed(name) if name.startswith(spdx.LICENSEREF) else self.index.is_spdx(name)
         return None if listed else "unlisted"
 
     @staticmethod

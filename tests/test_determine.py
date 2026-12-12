@@ -13,7 +13,7 @@ from license_classification import canonical, cli, schema, sourcedata, spdx
 from license_classification import determination as dt
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
-from license_classification.determine import Court, Unapplied, determine, digest, version_skew
+from license_classification.determine import Court, Unapplied, determine, version_skew
 from tests import helpers
 
 REPOSITORY = "https://github.com/example/project"
@@ -841,7 +841,7 @@ def test_an_unknown_license_carried_by_several_matches_is_one_digest_of_their_te
         matches=[match(UNKNOWN_REFERENCE, "README.md", second, (9, 9)), match(UNKNOWN_REFERENCE, "README.md", first, (2, 2))],
     )
     result = run(evidence({"README.md": [detection]}, kinds={"README.md": "readme"}), ruleset())
-    assert [e["subject"]["text_sha256"] for e in result["licenses"]] == [digest([first, second])]
+    assert [e["subject"]["text_sha256"] for e in result["licenses"]] == [ev.dig([first, second])]
 
 
 def test_an_unknown_license_no_match_carries_is_the_text_of_the_detection() -> None:
@@ -858,11 +858,6 @@ def test_only_the_identifiers_that_the_evidence_marks_are_unknown() -> None:
 def test_a_pair_with_an_unknown_part_is_a_text() -> None:
     result = run(evidence({"LICENSE": [f"GPL-2.0-only WITH {UNKNOWN_REFERENCE}"]}), ruleset())
     assert [e["subject"] for e in result["licenses"]] == [{"kind": "text", "text_sha256": text_of("LICENSE")}]
-
-
-def test_digest_of_digests() -> None:
-    assert digest(["a" * 64]) == digest(["a" * 64, "a" * 64]) == "a" * 64
-    assert digest(["a" * 64, "b" * 64, "a" * 64]) == hashlib.sha256(("a" * 64 + "\n" + "b" * 64).encode()).hexdigest()
 
 
 def test_a_choice_with_an_open_text_is_decided_and_the_text_is_not_listed() -> None:

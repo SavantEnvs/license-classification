@@ -12,6 +12,7 @@ Operator = Literal["AND", "OR"]
 _CHARACTERS = re.compile(r"[A-Za-z0-9.+()-]+(?: +[A-Za-z0-9.+()-]+)*")
 _EMPTY_PARENTHESES = re.compile(r"\( *\)")
 KEYWORDS = frozenset({"AND", "OR", "WITH"})
+LICENSEREF = "LicenseRef-"
 TEXT_PREFIX = "LicenseRef-sha256-"
 WORD = re.compile(r"[A-Za-z0-9.+-]+")
 _LICENSING = license_expression.Licensing()

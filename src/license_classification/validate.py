@@ -4,11 +4,10 @@ from collections.abc import Callable
 from pathlib import Path
 
 from license_classification import ruleset as rs
-from license_classification import schema
+from license_classification import schema, spdx
 from license_classification.sourcedata import SourceIndex
 
 OpenIndex = Callable[[rs.Ruleset], SourceIndex]
-LICENSEREF = "LicenseRef-"
 
 
 def _typing_problems(where: str, license_id: str, index: SourceIndex) -> list[str]:
@@ -34,7 +33,7 @@ def _name_problems(where: str, license_id: str, index: SourceIndex) -> list[str]
     return [
         f"{where}: {name!r} is not a name that any source of the ruleset lists"
         for name in license_id.split(" WITH ")
-        if name.startswith(LICENSEREF) and not index.is_listed(name)
+        if name.startswith(spdx.LICENSEREF) and not index.is_listed(name)
     ]
 
 

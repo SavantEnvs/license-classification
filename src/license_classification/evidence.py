@@ -35,11 +35,6 @@ def dig(digests: Sequence[str]) -> str:
     return hashlib.sha256("\n".join(distinct).encode("utf-8")).hexdigest()
 
 
-def identifiers(expression: str) -> list[str]:
-    """Return the identifiers of an expression: its tokens other than keywords and parentheses."""
-    return [word for word in spdx.WORD.findall(expression) if word.upper() not in spdx.KEYWORDS]
-
-
 @dataclass(frozen=True)
 class Snapshot:
     """The source tree at one commit of a repository."""
@@ -591,7 +586,7 @@ def _reading_problems(data: Mapping[str, Any]) -> list[str]:
             found.extend(_expression_problems(where, reading["expression"], reserved=False))
             found.extend(
                 f"{where}: {name!r} names no text digest"
-                for name in identifiers(reading["expression"])
+                for name in sorted(spdx.ids(reading["expression"]))
                 if name.startswith("LicenseRef-sha256-") and not _TEXT_NAME.fullmatch(name)
             )
         earlier[reading["id"]] = reading["date"]
@@ -610,7 +605,7 @@ def _expression_problems(where: str, expression: str, reserved: bool) -> list[st
     except spdx.ExpressionSyntaxError as error:
         return [f"{where}: {error}"]
     if reserved:
-        return [f"{where}: {name!r} is a reserved name" for name in identifiers(expression) if _reserved(name)]
+        return [f"{where}: {name!r} is a reserved name" for name in sorted(spdx.ids(expression)) if _reserved(name)]
     return []
 
 

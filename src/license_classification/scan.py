@@ -409,7 +409,7 @@ def check_expression(expression: str, path: str, provider: str) -> str:
         spdx.licenses(expression)
     except spdx.ExpressionSyntaxError as error:
         raise ScanError(f"{provider} reported a malformed expression for {path}: {error}") from None
-    reserved = [name for name in evidence.identifiers(expression) if name.lower().startswith(evidence.RESERVED_PREFIX)]
+    reserved = [name for name in sorted(spdx.ids(expression)) if name.lower().startswith(evidence.RESERVED_PREFIX)]
     if reserved:
         raise ScanError(f"{provider} reported the reserved identifier {reserved[0]!r} for {path}")
     return expression
@@ -648,7 +648,7 @@ def scancode_answers(
         for items in found.values()
         for item in items
         for m in [item, *item["matches"]]
-        for name in evidence.identifiers(m["license_expression_spdx"])
+        for name in spdx.ids(m["license_expression_spdx"])
     }
     unknown = frozenset(written & unknown_identifiers(output))
     findings: dict[str, tuple[evidence.Detection, ...]] = {}
