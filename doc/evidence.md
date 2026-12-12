@@ -532,18 +532,19 @@ How readings take effect:
 A declared reading names only licenses that someone has already named, so a reader cannot invent one. Each identifier of
 its expression is a name that occurs in the evidence's own detections, an SPDX identifier that a `spdx-license-list`
 source of the ruleset lists, a `LicenseRef-` name that one of the ruleset's sources lists, such as
-`LicenseRef-scancode-commercial-license`, or `LicenseRef-sha256-` followed by a text digest that the evidence records.
-So a ruleset without a `spdx-license-list` source lets a reading write only the SPDX identifiers that the detections
-name. A reading also states precisely what a file declares, so it never writes an identifier that the ruleset's SPDX
-license list marks deprecated, such as `GPL-3.0`, which does not say whether it means `GPL-3.0-only` or
-`GPL-3.0-or-later`, even where a provider reported it. The evidence keeps a provider's deprecated identifier verbatim,
-and the ruleset classifies it there like any other license. Nor does a reading write an identifier that a provider
-marked unknown, such as `LicenseRef-scancode-unknown-license-reference`, which names no license but stands for a text:
-the reader names the license that the text turns out to be, or the text by its digest. Which names a reading may write
-depends on the ruleset, so this is not a rule of the evidence: `review --add-reading` refuses a new declared reading that writes another name
-under the ruleset it reads, and in evidence that holds one anyway, the reading does not apply. `determine` still writes
-a determination, and `review` says which names the reading may not write and why.
-[specification.md](specification.md#64-licenses-after-declared-readings) gives the exact rule.
+`LicenseRef-scancode-commercial-license`, or `LicenseRef-sha256-` followed by the digest of a text that the evidence
+records or that an admitted detection marks unknown. So a ruleset without a `spdx-license-list` source lets a reading
+write only the SPDX identifiers that the detections name. A reading also states precisely what a file declares, so it
+never writes an identifier that the ruleset's SPDX license list marks deprecated, such as `GPL-3.0`, which does not say
+whether it means `GPL-3.0-only` or `GPL-3.0-or-later`, even where a provider reported it. The evidence keeps a
+provider's deprecated identifier verbatim, and the ruleset classifies it there like any other license. Nor does a
+reading write an identifier that a provider marked unknown, such as `LicenseRef-scancode-unknown-license-reference`,
+which names no license but stands for a text: the reader names the license that the text turns out to be, or the text by
+its digest. Which names a reading may write depends on the ruleset, so this is not a rule of the evidence: `review
+--add-reading` refuses a new declared reading that writes another name under the ruleset it reads, and in evidence that
+holds one anyway, the reading does not apply. `determine` still writes a determination, and `review` says which names
+the reading may not write and why. [specification.md](specification.md#64-licenses-after-declared-readings) gives the
+exact rule.
 
 `review --add-reading` refuses a reading that would make the evidence invalid, and three more. The evidence is invalid
 when a reading fails the schema, reuses an id, supersedes an id that no earlier reading with a date no later than its

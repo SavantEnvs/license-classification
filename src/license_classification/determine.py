@@ -121,6 +121,7 @@ class Court:
             + [d.text_sha256 for d in detections]
             + [m.text_sha256 for m in matches]
         )
+        self.texts |= {t for d in detections if d.verdict == "admitted" for t in spdx.texts(self.tree(d))}
         expressions = [d.expression for d in detections] + [m.expression for m in matches]
         self.detected = frozenset(name for expression in expressions for name in spdx.ids(expression))
 

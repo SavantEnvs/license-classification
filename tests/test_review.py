@@ -383,6 +383,36 @@ def test_cli_refuses_a_reading_that_writes_an_unknown_identifier(
     assert message in capsys.readouterr().err
 
 
+def _two_match_readme() -> dict[str, Any]:
+    """Return evidence whose README has an unknown identifier that two matches carry, so its text is their dig."""
+    detection = Det(
+        UNKNOWN_REFERENCE,
+        matches=[match(UNKNOWN_REFERENCE, "README.md", "1" * 64, (2, 2)), match(UNKNOWN_REFERENCE, "README.md", "2" * 64, (9, 9))],
+    )
+    return evidence({"README.md": [detection]}, kinds={"README.md": "readme"})
+
+
+def test_a_declared_reading_may_name_an_unknown_text_that_several_matches_carry() -> None:
+    document = _two_match_readme()
+    [unknown] = reviewed(document).unknown_texts
+    assert unknown.text_sha256 == ev.dig(["1" * 64, "2" * 64])
+    document["readings"] = [declared("r1", ["README.md"], f"LicenseRef-sha256-{unknown.text_sha256}")]
+    states = dm.Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), index()).files()
+    assert states["README.md"].declared == "r1" and states["README.md"].unapplied is None
+
+
+def test_cli_adds_a_reading_that_names_an_unknown_text_that_several_matches_carry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sourcedata, "open_index", opener(index()))
+    evidence_path = tmp_path / "evidence.json"
+    canonical.write(evidence_path, _two_match_readme())
+    text = ev.dig(["1" * 64, "2" * 64])
+    path = _reading_file(tmp_path, declared("r1", ["README.md"], f"LicenseRef-sha256-{text}"))
+    assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_OK
+    assert ev.read(evidence_path).readings[-1].id == "r1"
+
+
 @pytest.mark.parametrize("extra", [["--add-reading", "r.json", "--json"], ["-o", "out.json"]])
 def test_cli_refuses_options_that_do_not_go_together(extra: list[str], unclear_evidence: Path) -> None:
     assert cli.main(["review", str(unclear_evidence), *extra]) == cli.EXIT_USAGE == 2

@@ -870,8 +870,10 @@ An identifier `n` is **deprecated** under `R` when a `spdx-license-list` source 
 An identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when it is neither deprecated nor in `Unk`
 (section 3.3), compared as an exact string, and one of these holds:
 
-1. `n` is `LicenseRef-sha256-` followed by a digest that the evidence records for a text: the `text_sha256` of a file,
-   which is the digest of the whole file, of a detection, or of a match;
+1. `n` is `LicenseRef-sha256-` followed by the digest of a text: either a digest that the evidence records, the
+   `text_sha256` of a file, which is the digest of the whole file, of a detection, or of a match, or the digest
+   `text(x, ℓ)` (section 6.3) of an unknown license `ℓ` of a detection `x` that a provider of `E` admitted, which is
+   the `dig` of the digests of the matches that carry `ℓ` when several do;
 2. `n` is an identifier of the expression of a detection or of a match of `E`, compared as an exact string, such as
    `LicenseRef-scancode-proprietary-license` where ScanCode reported it;
 3. `n` does not begin with `LicenseRef-`, and it is an SPDX identifier: a `spdx-license-list` source of `R` lists it
@@ -882,17 +884,19 @@ An identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when it
 
 By the first rule, a reading can name the whole text of a declaring file, and also a text that a provider reported
 within a file, as a reader who restates a README keeps the unknown text of one of its detections by the digest of that
-detection or of its match. By the exclusion of deprecated identifiers, a reading under the reference ruleset cannot
-write `GPL-3.0`, which the SPDX license list keeps as a deprecated identifier that does not say whether it means
-`GPL-3.0-only` or `GPL-3.0-or-later`, even in evidence where licensee reported it. The reader writes the identifier
-that the file states instead. The evidence keeps a provider's deprecated identifier verbatim (section 3.2), and an
-admitted detection of it gives the file that license, which is classified like any other.
+detection or of its match. So every digest that `review` lists under `unknown_texts` is one that a reading may write,
+also when several matches carry the unknown identifier and the digest is their `dig`. By the exclusion of deprecated
+identifiers, a reading under the reference ruleset cannot write `GPL-3.0`, which the SPDX license list keeps as a
+deprecated identifier that does not say whether it means `GPL-3.0-only` or `GPL-3.0-or-later`, even in evidence where
+licensee reported it. The reader writes the identifier that the file states instead. The evidence keeps a provider's
+deprecated identifier verbatim (section 3.2), and an admitted detection of it gives the file that license, which is
+classified like any other.
 
 By the exclusion of the identifiers in `Unk`, a reading cannot write `LicenseRef-scancode-unknown-license-reference`
 where ScanCode reported it and marked it unknown. An unknown identifier names no license: it stands for a text (section
-6.3), and a reading that restates a file replaces it with the license that the text turns out to be, or keeps the text by its
-digest under the first rule. A reading that wrote it would turn the text into a license subject, which no default can
-answer, since a default on an unknown identifier is not valid (section 5.3).
+6.3), and a reading that restates a file replaces it with the license that the text turns out to be, or keeps the text
+by its digest under the first rule. A reading that wrote it would turn the text into a license subject, which no default
+can answer, since a default on an unknown identifier is not valid (section 5.3).
 
 A candidate that writes an identifier that is not nameable does not apply, whatever else it names, and `review` lists
 it with each identifier it may not write and the reason, as [review.md](review.md#the-json-form) describes. Such a
