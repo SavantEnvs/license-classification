@@ -20,7 +20,6 @@ Role = Literal["project", "vendored", "build", "test", "docs", "example", "optio
 ROLES: tuple[Role, ...] = get_args(Role)
 ReaderKind = Literal["person", "agent"]
 Kind = Literal["license", "readme", "manifest", "reference"]
-KINDS: tuple[Kind, ...] = get_args(Kind)
 Verdict = Literal["admitted", "excluded", "contested"]
 
 _PROVIDER_CONFIGS: Mapping[str, configs.ScanConfigName] = {SCANCODE: "scancode", LICENSEE: "licensee"}

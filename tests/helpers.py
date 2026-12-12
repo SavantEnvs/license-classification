@@ -20,7 +20,6 @@ CORE: dict[str, Any] = {
     "declaring_files": ["/readme", "/readme.*", "!*third[-_.]party*"],
     "manifests": ["/package.json"],
 }
-DECLARES = "declares the project's license"
 SCANCODE_CONFIG: dict[str, Any] = {
     "schema_version": 1,
     "license_score": 0,
