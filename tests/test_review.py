@@ -117,6 +117,14 @@ def test_lists_what_needs_a_reader() -> None:
     assert result["unapplied_readings"] == []
 
 
+def test_the_lines_of_a_contested_detection_span_only_its_matches_in_its_own_file() -> None:
+    copied = match("MIT", "LICENSE", lines=(1, 40))
+    contested = Det(CONTESTED, "contested", matches=[copied, match(CONTESTED, "README.md", lines=(5, 6))])
+    document = evidence({"LICENSE": ["MIT"], "README.md": [contested]}, kinds={"README.md": "readme"})
+    [entry] = reviewed(document).to_json()["contested"]
+    assert entry["lines"] == [5, 6]
+
+
 def test_a_file_no_heard_provider_read_is_listed_with_no_errors_when_no_provider_failed() -> None:
     document = evidence({"LICENSE": ["MIT"], "COPYING": ["MIT"]})
     ruleset_doc = ruleset()
