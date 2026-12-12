@@ -212,7 +212,11 @@ the real tree, without copying it, scans the declaring files, scans each file th
 as it is found, and then lets ScanCode's own post-scan step copy the matches of the referred files and compute
 ScanCode's summary over the files it scanned. Each file is scanned in a child process of its own, with the timeout and
 the memory limit of `scancode.json`, so a file that makes ScanCode crash, hang, or exhaust its memory costs only that
-file, which is recorded with an error. A child that is still running at twice the timeout plus 5 seconds is killed. ScanCode loads its license index once per scan.
+file, which is recorded with an error. A child that is still running at twice the timeout plus 5 seconds is killed.
+The post-scan step runs in a child process too, under the same memory limit and deadline, because ScanCode's
+resolution of references can grow without bound: a `LICENSE` that refers to `LICENSE` many times doubles its matches
+with each reference. When the post-scan step fails, runs out of memory, or is killed, the scan writes no evidence and
+exits with status 2. ScanCode loads its license index once per scan.
 
 ScanCode's package scan, which reads the manifests, needs a package-index cache that it can load. The cache that
 ScanCode ships inside its installation fails to load, with `re.PatternError: bad escape \z`, and a user who does not

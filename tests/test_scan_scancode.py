@@ -195,6 +195,39 @@ def test_a_file_whose_scan_needs_more_than_the_memory_limit_gets_an_error() -> N
     assert errors[0].startswith("ERROR: the process that scanned the file ended with status")
 
 
+def _post_scan_session(timeout: int, memory_limit: int, post_scan: Any) -> Any:
+    """Return a session whose post-scan steps are the given function, without loading ScanCode's index."""
+    from license_classification import scancode_session
+
+    session = scancode_session.Session.__new__(scancode_session.Session)
+    session.timeout, session.memory_limit = timeout, memory_limit
+    session._post_scan = post_scan  # type: ignore[method-assign]
+    return session
+
+
+def test_post_scan_steps_that_need_more_than_the_memory_limit_stop_the_scan() -> None:
+    from license_classification import scancode_session
+
+    session = _post_scan_session(10, 512 << 20, lambda: {"files": bytearray(1 << 30)})
+    with pytest.raises(scancode_session.SessionError, match="needed more than the memory limit of 536870912 bytes"):
+        session.finish()
+
+
+def test_post_scan_steps_that_hang_are_killed_and_stop_the_scan() -> None:
+    from license_classification import scancode_session
+
+    session = _post_scan_session(0, 4 << 30, lambda: time.sleep(60))
+    started = time.monotonic()
+    with pytest.raises(scancode_session.SessionError, match="post-scan steps were killed after 5 seconds"):
+        session.finish()
+    assert time.monotonic() - started < 30
+
+
+def test_post_scan_steps_return_their_results_from_the_child_process() -> None:
+    session = _post_scan_session(10, 4 << 30, lambda: {"files": [os.getpid()]})
+    assert session.finish()["files"] != [os.getpid()]
+
+
 def _normalized(value: Any) -> Any:
     return json.loads(_UUID.sub("uuid=X", json.dumps(value, sort_keys=True)))
 

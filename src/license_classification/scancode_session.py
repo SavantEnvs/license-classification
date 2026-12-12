@@ -13,7 +13,7 @@ import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from multiprocessing.connection import Connection
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import scancode_config
 from commoncode.resource import Codebase
@@ -199,6 +199,47 @@ class Session:
         directory.save(self.codebase)
 
     def finish(self) -> dict[str, Any]:
+        """Run ScanCode's post-scan steps over the scanned files in a forked child process, under the same memory limit
+        and kill deadline as the scan of one file, and return ScanCode's results, or raise SessionError when the steps
+        fail, run out of memory, or are killed."""
+        context = multiprocessing.get_context("fork")
+        receiver, sender = context.Pipe(duplex=False)
+        process = context.Process(target=self._finish_child, args=(sender,))
+        process.start()
+        sender.close()
+        deadline_seconds = 2 * self.timeout + 5
+        try:
+            if not receiver.poll(deadline_seconds):
+                process.kill()
+                raise SessionError(f"ScanCode Toolkit's post-scan steps were killed after {deadline_seconds} seconds")
+            try:
+                failure, value = receiver.recv()
+            except EOFError:
+                process.join()
+                raise SessionError(
+                    f"the process that ran ScanCode Toolkit's post-scan steps ended with status {process.exitcode}"
+                ) from None
+        finally:
+            receiver.close()
+            process.join()
+        if failure:
+            raise SessionError(value)
+        return cast(dict[str, Any], value)
+
+    def _finish_child(self, sender: Connection) -> None:
+        resource.setrlimit(resource.RLIMIT_AS, (self.memory_limit, self.memory_limit))
+        try:
+            sender.send((False, self._post_scan()))
+        except SessionError as error:
+            sender.send((True, str(error)))
+        except MemoryError:
+            sender.send((True, self._out_of_memory()))
+        sender.close()
+
+    def _out_of_memory(self) -> str:
+        return f"ScanCode Toolkit's post-scan steps needed more than the memory limit of {self.memory_limit} bytes"
+
+    def _post_scan(self) -> dict[str, Any]:
         """Remove every resource that is neither a scanned file nor a directory that holds one, run ScanCode's
         pre-scan, codebase, post-scan, and output-filter steps over the rest, and return ScanCode's results."""
         keep = {self.root}
@@ -215,7 +256,12 @@ class Session:
                 echo_func=_silent,
             )
             if not ok or self.codebase.errors:
-                raise SessionError(f"ScanCode Toolkit failed in its {stage} step: {'; '.join(self.codebase.errors)}")
+                # ScanCode records each failed plugin as a message line followed by its traceback.
+                failures = [error.strip().splitlines() for error in self.codebase.errors]
+                if any(lines[-1] == "MemoryError" for lines in failures):
+                    raise SessionError(self._out_of_memory())
+                summary = "; ".join(f"{lines[0]} {lines[-1]}" for lines in failures)
+                raise SessionError(f"ScanCode Toolkit failed in its {stage} step: {summary}")
         return get_results(self.codebase, as_list=True, **self.options)
 
 
