@@ -496,7 +496,7 @@ that is not a record key may repeat: in `fsf-api` several members may name the s
 
 | Format | Files | Entries |
 | --- | --- | --- |
-| `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). A file with both members or with neither, and two files with the same member, are not of this layout. | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is `true`, and `listed` when it is `false`. Any other `isOsiApproved`, such as the string `"true"`, is not of this layout. For each element of `exceptions`, its `licenseExceptionId` with `exception`. |
+| `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). A file with both members or with neither, and two files with the same member, are not of this layout. | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is `true`, and `listed` when it is `false`. Any other `isOsiApproved`, such as the string `"true"`, is not of this layout. For each element of `exceptions`, its `licenseExceptionId` with `exception`. Every element of either list MUST have `isDeprecatedLicenseId`, `true` or `false`, which adds no entry and decides which identifiers are deprecated (section 6.4). |
 | `fsf-api` | One JSON file, licenses-full.json. | For each member of `licenses`, taken in code-point order of their names: when its `tags` contain both `libre` and `non-free`, an error; when they contain `libre`, the value is `libre`; when they contain `non-free`, it is `non-free`; otherwise the member adds nothing. Each string of the member's `identifiers.spdx` gets that value. A member without `tags` has no tags, and a member without `identifiers` or `identifiers.spdx` names no identifier; neither is an error. When present, `tags` and `identifiers.spdx` MUST be lists of strings and `identifiers` an object, in every member, including one that adds nothing; any other shape is not of this layout. |
 | `fedora-license-data` | One gzipped tar archive. | For each regular file named `<dir>/data/<name>.toml` whose `license.expression` contains neither ` AND ` nor ` OR `, that expression with the file's statuses `license.status`, joined by `, `. The details follow the table. |
 | `blue-oak-copyleft` | One JSON file, copyleft.json. | For each member `kind` of `families`, each family in it, and each element of the family's `versions`, the element's `id` with `kind`. |
@@ -863,8 +863,11 @@ evidence records the digest `f.text` of the whole text of every declaring file (
 expression `LicenseRef-sha256-t`, with `t` that digest, makes the file's text a subject, which a default on
 `{"text_sha256": t}` then answers.
 
-**The names a reading may write.** A reader states what a file declares and does not invent a name for it. An
-identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when one of these holds:
+**The names a reading may write.** A reader states precisely what a file declares and does not invent a name for it.
+An identifier `n` is **deprecated** under `R` when a `spdx-license-list` source of `R` lists it, compared by key
+(section 4.2), as the `licenseId` or the `licenseExceptionId` of an element whose `isDeprecatedLicenseId` is `true`.
+An identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when it is not deprecated and one of these
+holds:
 
 1. `n` is `LicenseRef-sha256-` followed by a digest that the evidence records for a text: the `text_sha256` of a file,
    which is the digest of the whole file, of a detection, or of a match;
@@ -878,7 +881,11 @@ identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when one o
 
 By the first rule, a reading can name the whole text of a declaring file, and also a text that a provider reported
 within a file, as a reader who restates a README keeps the unknown text of one of its detections by the digest of that
-detection or of its match.
+detection or of its match. By the exclusion of deprecated identifiers, a reading under the reference ruleset cannot
+write `GPL-3.0`, which the SPDX license list keeps as a deprecated identifier that does not say whether it means
+`GPL-3.0-only` or `GPL-3.0-or-later`, even in evidence where licensee reported it. The reader writes the identifier
+that the file states instead. The evidence keeps a provider's deprecated identifier verbatim (section 3.2), and an
+admitted detection of it gives the file that license, which is classified like any other.
 
 A candidate that writes an identifier that is not nameable does not apply, whatever else it names, and `review` lists
 it with each identifier it may not write and the reason, as [review.md](review.md#the-json-form) describes. Such a
@@ -1720,7 +1727,10 @@ not `(Apache-2.0 AND EPL-1.0) AND MIT`.
 **A reading that does not apply.** A reader records a declared reading `r1` with scope `.`, `COPYING` as its only
 file, and the expression `GPL-2.0-only WITH Classpath-exception-2.0`. It is the candidate for `COPYING`, but it does
 not apply: the admitted license `Classpath-exception-2.0` is not among its leaves, because the pair is one license. So
-`COPYING` keeps its detection, and dropping removes its only license, so it contributes no subject. `NOTICE` is
+`COPYING` keeps its detection, and dropping removes its only license, so it contributes no subject. A reading with the
+expression `GPL-2.0 WITH Classpath-exception-2.0` would fail for a second reason, since the SPDX license list marks
+`GPL-2.0` deprecated: `review --add-reading` refuses to record it under the reference ruleset, and in evidence that
+holds it anyway, `review` lists it with both the license it omits and the identifier it may not write. `NOTICE` is
 unread and no reading cites it, so it raises a file item. The subjects are `Apache-2.0`, `EPL-1.0`, and `MIT`, and the
 determination is undetermined with one open item:
 

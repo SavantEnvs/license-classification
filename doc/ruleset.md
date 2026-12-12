@@ -86,7 +86,9 @@ Council's `copyleft.json` and `list.json`), `osadl-copyleft` (OSADL's `copyleft.
 (`index.json` of [ScanCode LicenseDB](https://github.com/aboutcode-org/scancode-licensedb), and optionally some of its
 per-license files `<key>.json`). Each format reads its files into one value per license. For example, the SPDX License
 List gives `osi-approved` or `listed` for a license and `exception` for an exception, and Fedora gives a license's
-statuses, such as `allowed` or `allowed-content, allowed-documentation`.
+statuses, such as `allowed` or `allowed-content, allowed-documentation`. The SPDX License List also marks the
+identifiers it deprecates, such as `GPL-3.0`, which a declared reading may not write
+([evidence.md](evidence.md#the-readings)).
 
 When a publisher serves its data at a URL whose content changes, the reference ruleset pins an Internet Archive
 capture instead and records the publisher's URL as `homepage`:
