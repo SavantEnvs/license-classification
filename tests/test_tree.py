@@ -36,24 +36,29 @@ def plain(tmp_path: Path) -> Path:
     return root
 
 
+def _regular(root: Path) -> list[Path]:
+    return [p for p in root.rglob("*") if ".git" not in p.parts and p.is_file() and not p.is_symlink()]
+
+
 def _head(root: Path) -> str:
     return _git(root, "rev-parse", "HEAD").strip()
 
 
 def test_a_plain_directory_hashes_like_its_commit(checkout: Path, plain: Path) -> None:
     expected = _git(checkout, "rev-parse", "HEAD^{tree}").strip()
-    assert tree.directory_tree_id(plain) == expected
-    assert tree.snapshot(plain, COMMIT, "https://example.org/tiny").tree == expected
+    assert tree.directory_tree(plain)[0] == expected
+    assert tree.snapshot(plain, COMMIT, "https://example.org/tiny")[0].tree == expected
 
 
 def test_a_plain_directory_hash_includes_ignored_files(tmp_path: Path) -> None:
     root = tmp_path / "plain"
     shutil.copytree(FIXTURE, root)
-    before = tree.directory_tree_id(root)
+    before = tree.directory_tree(root)[0]
     (root / ".gitignore").write_text("*.o\n")
-    with_ignore = tree.directory_tree_id(root)
+    with_ignore = tree.directory_tree(root)[0]
     (root / "a.o").write_text("object\n")
-    assert len({before, with_ignore, tree.directory_tree_id(root)}) == 3
+    assert len({before, with_ignore, tree.directory_tree(root)[0]}) == 3
+    assert "a.o" in tree.directory_tree(root)[1]
 
 
 def test_a_plain_directory_needs_a_full_commit_and_a_repository(plain: Path) -> None:
@@ -67,11 +72,12 @@ def test_a_plain_directory_needs_a_full_commit_and_a_repository(plain: Path) -> 
 
 def test_a_checkout_resolves_the_commit_and_removes_credentials(checkout: Path) -> None:
     head = _head(checkout)
-    found = tree.snapshot(checkout, head[:10], None)
+    found, files = tree.snapshot(checkout, head[:10], None)
+    assert files == sorted(p.relative_to(checkout).as_posix() for p in _regular(checkout))
     assert found.commit == head
     assert found.tree == _git(checkout, "rev-parse", "HEAD^{tree}").strip()
     assert found.repository == "https://example.org/tiny.git"
-    assert tree.snapshot(checkout, head, "https://example.org/other").repository == "https://example.org/other"
+    assert tree.snapshot(checkout, head, "https://example.org/other")[0].repository == "https://example.org/other"
 
 
 def test_a_checkout_must_hold_the_commit(checkout: Path) -> None:
@@ -105,6 +111,15 @@ def test_a_subdirectory_of_a_checkout_is_refused(checkout: Path, clean: bool) ->
         tree.snapshot(checkout / "src", _head(checkout), "https://example.org/tiny")
 
 
-def test_submodules_are_read_from_gitmodules(tmp_path: Path) -> None:
-    assert tree.submodules(FIXTURE) == ["lib/zstd"]
-    assert tree.submodules(tmp_path) == []
+def test_the_regular_files_are_the_blobs_of_the_tree(tmp_path: Path) -> None:
+    root = tmp_path / "plain"
+    (root / "sub").mkdir(parents=True)
+    (root / "LICENSE").write_text("MIT\n")
+    (root / "run.sh").write_text("#!/bin/sh\n")
+    (root / "run.sh").chmod(0o755)
+    (root / "COPYING").symlink_to("LICENSE")
+    (root / "sub" / "LICENSE").write_text("BSD\n")
+    _git(root / "sub", "init", "--quiet")
+    _git(root / "sub", "add", "--all")
+    _git(root / "sub", "commit", "--quiet", "--message", "sub")
+    assert tree.directory_tree(root)[1] == ["LICENSE", "run.sh"]

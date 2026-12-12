@@ -1,46 +1,46 @@
-"""Extracting the license evidence of a source tree with ScanCode Toolkit and licensee."""
+"""Writing the license evidence of a source tree: the declaring files, ScanCode Toolkit's and licensee's answers about
+them, and the verdicts of the providers' rules of evidence."""
 
-import dataclasses
 import decimal
 import importlib.metadata
 import json
 import os
-import posixpath
 import re
 import shutil
-import stat
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
 import jsonschema
 import platformdirs
 
-from license_classification import __version__, canonical, configs, evidence, licensefiles, roles, schema, spdx, tree
+from license_classification import __version__, canonical, configs, evidence, licensefiles, schema, spdx, tree
 
-SCANCODE = "scancode-toolkit"
-LICENSEE = "licensee"
+SCANCODE = evidence.SCANCODE
+LICENSEE = evidence.LICENSEE
 PRODUCER = "license-classification"
-SCANCODE_OPTIONS = ("--license", "--classify", "--license-clarity-score", "--license-references", "--summary")
-PACKAGE_OPTION = "--package"
 PACKAGE_INDEX_CACHE = "SCANCODE_PACKAGE_INDEX_CACHE"
-DECLARES = "declares the project's license"
-MAX_RUNS = 32
 LICENSEE_OPTIONS = ("detect", "--json", "--filesystem")
 LICENSES_DIRECTORY = "LICENSES"
-LICENSEREF = "LicenseRef-"
-LICENSEREF_SCANCODE = "LicenseRef-scancode-"
+FLAGS = (
+    "is_license_text",
+    "is_license_notice",
+    "is_license_reference",
+    "is_license_tag",
+    "is_license_intro",
+    "is_license_clue",
+)
 
-_EXPRESSION = re.compile(schema.schema("license-evidence")["$defs"]["expression"]["pattern"])
 _LICENSEE_NO_LICENSE = frozenset({"NOASSERTION", "NONE", "OTHER"})
 _SYNTHETIC_SUFFIX = re.compile(r"-[0-9a-f]{40}$")
 _SHOWN_ERRORS = 10
+_SHOWN_PROBLEMS = 5
 _TRACEBACK = "Traceback (most recent call last):"
-
+_RULE_MEMBERS = frozenset({"id", "verdict", "reason"})
 
 _NUMBER: Mapping[str, Any] = {"type": "number"}
 _STRING: Mapping[str, Any] = {"type": "string"}
@@ -60,8 +60,6 @@ _DETECTIONS: Mapping[str, Any] = {
                     "required": [
                         "rule_identifier",
                         "license_expression_spdx",
-                        "start_line",
-                        "end_line",
                         "score",
                         "match_coverage",
                         "rule_relevance",
@@ -141,32 +139,17 @@ LICENSEE_OUTPUT: Mapping[str, Any] = {
             "type": "array",
             "items": {
                 "type": "object",
-                "required": ["filename"],
+                "required": ["filename", "matched_license"],
                 "properties": {
                     "filename": _STRING,
+                    "matched_license": _STRING,
                     "content": {"type": ["string", "null"]},
-                    "matcher": {"type": ["object", "null"], "properties": {"confidence": {"type": ["number", "null"]}}},
+                    "matcher": {"type": ["object", "null"]},
                 },
             },
         }
     },
 }
-_SHOWN_PROBLEMS = 5
-
-
-def output_problems(output_schema: Mapping[str, Any], output: Any) -> list[str]:
-    """Return how a scanning tool's output departs from the form of the members that the scan reads, as sorted
-    'pointer: message' strings."""
-    validator = jsonschema.Draft202012Validator(output_schema)
-    errors: Iterable[jsonschema.ValidationError] = validator.iter_errors(output)  # pyright: ignore[reportUnknownMemberType]
-    return sorted({f"/{'/'.join(map(str, error.absolute_path))}: {error.message}" for error in errors})
-
-
-def _check_output(tool: str, output_schema: Mapping[str, Any], output: Any) -> None:
-    found = output_problems(output_schema, output)
-    if found:
-        shown = "; ".join(found[:_SHOWN_PROBLEMS]) + ("; ..." if len(found) > _SHOWN_PROBLEMS else "")
-        raise ScanError(f"{tool} wrote output in a form that the scan cannot read: {shown}")
 
 
 class ScannerDefect(Exception):
@@ -174,88 +157,142 @@ class ScannerDefect(Exception):
 
 
 class ScanError(Exception):
-    """A scanning tool that is missing, failed, or reported something the evidence cannot record."""
+    """A provider that is missing, failed, or reported something the evidence cannot record."""
 
 
-@dataclass(frozen=True)
+def output_problems(output_schema: Mapping[str, Any], output: Any) -> list[str]:
+    """Return how a provider's output departs from the form of the members that the scan reads, as sorted
+    'pointer: message' strings."""
+    validator = jsonschema.Draft202012Validator(output_schema)
+    errors: list[jsonschema.ValidationError] = list(validator.iter_errors(output))  # pyright: ignore[reportUnknownMemberType]
+    return sorted({f"/{'/'.join(map(str, error.absolute_path))}: {error.message}" for error in errors})
+
+
+def _check_output(provider: str, output_schema: Mapping[str, Any], output: Any) -> None:
+    found = output_problems(output_schema, output)
+    if found:
+        shown = "; ".join(found[:_SHOWN_PROBLEMS]) + ("; ..." if len(found) > _SHOWN_PROBLEMS else "")
+        raise ScanError(f"{provider} wrote output in a form that the scan cannot read: {shown}")
+
+
+def text_of(data: bytes) -> str:
+    """Return the text of a file: its bytes decoded as UTF-8, or as Latin-1 when they are not valid UTF-8, with every
+    line end made a line feed."""
+    try:
+        decoded = data.decode("utf-8")
+    except UnicodeDecodeError:
+        decoded = data.decode("latin-1")
+    return decoded.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def digest(text: str) -> str:
+    """Return the SHA-256 digest of a text's UTF-8 encoding."""
+    return canonical.sha256_bytes(text.encode("utf-8"))
+
+
+def lines_digest(text: str, start: int, end: int) -> str:
+    """Return the digest of the lines from start to end of a text, numbered from 1, each ending at its line feed."""
+    parts = text.split("\n")
+    lines = [part + "\n" for part in parts[:-1]] + ([parts[-1]] if parts[-1] else [])
+    return digest("".join(lines[start - 1 : end]))
+
+
+@dataclass
 class SourceTree:
-    """A source tree on disk, whose files are named by their paths relative to its root."""
+    """A source tree on disk, whose files are named by their paths relative to its root, with their texts read
+    once."""
 
     root: Path
+    _texts: dict[str, str] = field(default_factory=dict[str, str])
 
     def read_bytes(self, path: str) -> bytes:
-        """Return the bytes of a file, following symbolic links."""
+        """Return the bytes of a file."""
         return (self.root / path).read_bytes()
 
-    def is_file(self, path: str) -> bool:
-        """Return whether a path names a regular file of the tree, not a symbolic link."""
-        location = self.root / path
-        return not location.is_symlink() and location.is_file()
-
-    def text(self, path: str) -> str | None:
-        """Return the contents of a file decoded as UTF-8, or None when they are not valid UTF-8."""
-        try:
-            return self.read_bytes(path).decode("utf-8")
-        except UnicodeDecodeError:
-            return None
-
-    def regular_files(self) -> list[str]:
-        """Return the paths of the regular files of the tree, without symbolic links, .git directories, and the files
-        of nested git repositories, in code-point order."""
-        return self.walk()[0]
-
-    def walk(self) -> tuple[list[str], list[str]]:
-        """Return the regular files of the tree, as regular_files does, and the directories below the root that hold a
-        .git entry, nested repositories and initialized submodules, whose files git records in the tree only as a
-        commit, each in code-point order."""
-        found: list[str] = []
-        nested: list[str] = []
-        for directory, subdirectories, names in os.walk(self.root):
-            relative = Path(directory).relative_to(self.root).as_posix()
-            if relative != "." and (".git" in subdirectories or ".git" in names):
-                nested.append(relative)
-                subdirectories[:] = []
-                continue
-            subdirectories[:] = [d for d in subdirectories if d != ".git"]
-            for name in names:
-                if stat.S_ISREG(os.lstat(os.path.join(directory, name)).st_mode):
-                    found.append(name if relative == "." else f"{relative}/{name}")
-        return sorted(found), sorted(nested)
+    def text(self, path: str) -> str:
+        """Return the text of a file, as text_of gives it."""
+        if path not in self._texts:
+            self._texts[path] = text_of(self.read_bytes(path))
+        return self._texts[path]
 
 
 @dataclass(frozen=True)
 class ScanConfigs:
-    """The configuration files of the components of a scan, each as the JSON value read from it; the roles file only
-    for a deep scan."""
+    """The configuration files of the components of a scan, each as the JSON value read from it."""
 
     core: Mapping[str, Any]
-    roles: Mapping[str, Any] | None
     scancode: Mapping[str, Any]
     licensee: Mapping[str, Any]
 
     @classmethod
-    def load(cls, options: Mapping[configs.ScanConfigName, Path | None], deep: bool = False) -> "ScanConfigs":
-        """Resolve and read every configuration file of a scan, and the roles file only for a deep scan, raising
-        configs.ConfigNotFound, OSError, or schema.DocumentError."""
+    def load(cls, options: Mapping[configs.ScanConfigName, Path | None]) -> "ScanConfigs":
+        """Resolve and read every configuration file of a scan, raising configs.ConfigNotFound, OSError, or
+        schema.DocumentError."""
         return cls(
             core=configs.load("core", options.get("core")),
-            roles=configs.load("roles", options.get("roles")) if deep else None,
             scancode=configs.load("scancode", options.get("scancode")),
             licensee=configs.load("licensee", options.get("licensee")),
         )
 
 
 @dataclass(frozen=True)
-class ToolOutput:
-    """The parsed JSON output of one scanning tool, and the tool with the configuration it ran with."""
+class Declaring:
+    """A declaring file by its kind, the pattern that selected it, and the declaring files that refer to it when it
+    is a declaring file only because of them."""
 
-    run: evidence.ToolRun
-    output: Mapping[str, Any]
+    kind: evidence.Kind
+    pattern: str | None
+    referenced_by: tuple[str, ...] = ()
 
-    @property
-    def tool(self) -> evidence.Tool:
-        """Return the tool by name and version."""
-        return self.run.tool
+
+class Scanner(Protocol):
+    """What following references needs of ScanCode Toolkit: scanning files and looking up the files they refer to."""
+
+    def scan(self, paths: Sequence[str]) -> None:
+        """Scan the files at these paths."""
+        ...
+
+    def referenced(self, path: str) -> list[str]:
+        """Return the files that ScanCode's lookup finds for the names that a scanned file refers to."""
+        ...
+
+
+def row_files(regular: Sequence[str], declaring: licensefiles.DeclaringFiles) -> dict[str, Declaring]:
+    """Return the regular files that a row other than a reference makes declaring files, each by its kind and its
+    selecting pattern, or raise tree.TreeError when one has a name that the evidence cannot hold."""
+    rows = {p: Declaring(*row) for p in regular if (row := declaring.row(p)) is not None}
+    check_names(list(rows))
+    return rows
+
+
+def declaring_files(
+    scanner: Scanner, rows: Mapping[str, Declaring], regular: Sequence[str], declaring: licensefiles.DeclaringFiles
+) -> dict[str, Declaring]:
+    """Scan the declaring files of the rows, then every regular, non-excluded file that a scanned file refers to,
+    until no new file is found, and return every declaring file."""
+    found = dict(rows)
+    by_row = set(found)
+    regular_files = frozenset(regular)
+    referrers: dict[str, set[str]] = {}
+    batch = sorted(found)
+    while batch:
+        check_names(batch)
+        scanner.scan(batch)
+        new: list[str] = []
+        for path in batch:
+            for target in scanner.referenced(path):
+                if target == path or target not in regular_files or declaring.excluded(target):
+                    continue
+                referrers.setdefault(target, set()).add(path)
+                if target not in found and target not in new:
+                    new.append(target)
+        for target in new:
+            found[target] = Declaring(*declaring.referred_kind(target))
+        batch = new
+    return {
+        path: entry if path in by_row else Declaring(entry.kind, entry.pattern, tuple(sorted(referrers[path])))
+        for path, entry in found.items()
+    }
 
 
 def scancode_version() -> str:
@@ -269,66 +306,64 @@ def scancode_version() -> str:
         ) from None
 
 
-def scancode_environment() -> dict[str, str]:
-    """Return the environment for ScanCode Toolkit, with a package-index cache under the user's cache directory when
-    the environment names none."""
-    environment = dict(os.environ)
-    if not environment.get(PACKAGE_INDEX_CACHE):
+def set_package_index_cache() -> None:
+    """Point ScanCode Toolkit at a package-index cache under the user's cache directory when the environment names
+    none."""
+    if not os.environ.get(PACKAGE_INDEX_CACHE):
         cache = platformdirs.user_cache_path(configs.APPLICATION) / "scancode-package-index"
-        environment[PACKAGE_INDEX_CACHE] = str(cache)
-    return environment
+        os.environ[PACKAGE_INDEX_CACHE] = str(cache)
 
 
-def run_scancode(source: Path, processes: int, config: Mapping[str, Any], package: bool = False) -> ToolOutput:
-    """Run ScanCode Toolkit over a source tree in a separate process, with the options of its configuration and, for
-    the declaring files, its package handlers, and return its output."""
-    version = scancode_version()
-    with tempfile.TemporaryDirectory(prefix="license-classification-") as scratch:
-        output = Path(scratch) / "scancode.json"
-        command = [
-            sys.executable,
-            "-I",
-            "-m",
-            "scancode.cli",
-            *SCANCODE_OPTIONS,
-            *((PACKAGE_OPTION,) if package else ()),
-            "--license-score",
-            str(config["license_score"]),
-            "--timeout",
-            str(config["timeout"]),
-            "--processes",
-            str(processes),
-            "--json",
-            str(output),
-            str(source.resolve()),
-        ]
-        # Isolated mode and a scratch directory keep modules in the scanned tree off the import path.
-        completed = subprocess.run(
-            command, cwd=scratch, env=scancode_environment(), stdout=sys.stderr, check=False
-        )
-        data = _loads(output.read_bytes()) if output.is_file() else None
-    output_data = cast(dict[str, Any], data) if isinstance(data, dict) else {}
-    if not isinstance(output_data.get("files"), list):
-        raise ScanError(f"ScanCode Toolkit failed with exit status {completed.returncode} and wrote no scan results")
-    _check_output("ScanCode Toolkit", SCANCODE_OUTPUT, output_data)
-    check_scancode_status(completed.returncode, output_data)
-    return ToolOutput(evidence.ToolRun(SCANCODE, version, evidence.ConfigRecord(config)), scancode_names(output_data))
+def run_scancode(
+    source: Path,
+    rows: Mapping[str, Declaring],
+    regular: Sequence[str],
+    declaring: licensefiles.DeclaringFiles,
+    config: Mapping[str, Any],
+    processes: int,
+) -> tuple[dict[str, Declaring], dict[str, Any]]:
+    """Run ScanCode Toolkit inside this process over the declaring files of a tree and the files they refer to, and
+    return the declaring files and ScanCode's results."""
+    scancode_version()
+    set_package_index_cache()
+    # The 'scan' extra installs ScanCode, and importing it changes multiprocessing, so only a scan imports it.
+    from license_classification import scancode_session
+
+    try:
+        session = scancode_session.Session(source.resolve(), config["license_score"], config["timeout"], processes)
+        files = declaring_files(session, rows, regular, declaring)
+        results = session.finish()
+    except scancode_session.SessionError as error:
+        raise ScanError(str(error)) from None
+    finally:
+        scancode_session.remove_temporary_files()
+    output = cast(dict[str, Any], json.loads(json.dumps(results)))
+    _check_output("ScanCode Toolkit", SCANCODE_OUTPUT, output)
+    return files, output
 
 
-def run_licensee(source: Path, config: Mapping[str, Any]) -> ToolOutput | None:
-    """Run licensee over a source tree, with the options of its configuration, and return its output, or None when
-    licensee is not on PATH."""
+def run_licensee(
+    source: "SourceTree", files: Mapping[str, Declaring], config: Mapping[str, Any]
+) -> tuple[str, dict[str, Any]] | None:
+    """Run licensee over a copy of the declaring files at the root and in its LICENSES directory, with the options of
+    its configuration, and return its version and output, or None when licensee is not on PATH."""
     executable = shutil.which(LICENSEE)
     if executable is None:
         return None
     version = subprocess.run([executable, "version"], capture_output=True, check=False, text=True)
     if version.returncode != 0 or not version.stdout.strip():
         raise ScanError(f"{executable} version failed: {version.stderr.strip()}")
-    completed = subprocess.run(
-        [executable, *LICENSEE_OPTIONS, "--confidence", str(config["confidence"]), str(source.resolve())],
-        capture_output=True,
-        check=False,
-    )
+    with tempfile.TemporaryDirectory(prefix="license-classification-") as scratch:
+        for path in files:
+            if path.rpartition("/")[0] in ("", LICENSES_DIRECTORY):
+                target = Path(scratch) / path
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(source.read_bytes(path))
+        completed = subprocess.run(
+            [executable, *LICENSEE_OPTIONS, "--confidence", str(config["confidence"]), scratch],
+            capture_output=True,
+            check=False,
+        )
     # licensee exits with status 1, and still prints its JSON report, when it finds no license.
     data = _loads(completed.stdout) if completed.returncode in (0, 1) else None
     if not isinstance(data, dict) or "matched_files" not in data:
@@ -336,57 +371,7 @@ def run_licensee(source: Path, config: Mapping[str, Any]) -> ToolOutput | None:
         raise ScanError(f"licensee failed: {message}")
     output = cast(dict[str, Any], data)
     _check_output("licensee", LICENSEE_OUTPUT, output)
-    run = evidence.ToolRun(LICENSEE, version.stdout.strip(), evidence.ConfigRecord(config))
-    return ToolOutput(run, output)
-
-
-def _respell(expression: str, names: Mapping[str, str]) -> str:
-    return spdx.WORD.sub(lambda match: names.get(match.group(0), match.group(0)), expression)
-
-
-def _respelled(detections: Sequence[Mapping[str, Any]], names: Mapping[str, str]) -> list[dict[str, Any]]:
-    return [
-        {
-            **detection,
-            "license_expression_spdx": _respell(detection["license_expression_spdx"], names),
-            "matches": [
-                {**m, "license_expression_spdx": _respell(m["license_expression_spdx"], names)}
-                for m in detection["matches"]
-            ],
-        }
-        for detection in detections
-    ]
-
-
-def scancode_names(output: Mapping[str, Any]) -> dict[str, Any]:
-    """Return ScanCode's output with every LicenseRef name other than a LicenseRef-scancode name, which ScanCode
-    gives a few licenses of its LicenseDB, respelled as LicenseRef-scancode-<key> by the license's key."""
-    references: list[Mapping[str, Any]] = output.get("license_references", [])
-    names = {
-        r["spdx_license_key"]: f"{LICENSEREF_SCANCODE}{r['key']}"
-        for r in references
-        if (r.get("spdx_license_key") or "").startswith(LICENSEREF)
-        and not r["spdx_license_key"].startswith(LICENSEREF_SCANCODE)
-    }
-    if not names:
-        return dict(output)
-    files: list[dict[str, Any]] = []
-    for entry in output["files"]:
-        respelled = {**entry, "license_detections": _respelled(entry.get("license_detections", []), names)}
-        if entry.get("package_data"):
-            respelled["package_data"] = [
-                {**p, "license_detections": _respelled(p.get("license_detections") or [], names)}
-                for p in entry["package_data"]
-            ]
-        files.append(respelled)
-    return {
-        **output,
-        "license_references": [
-            {**r, "spdx_license_key": names.get(r.get("spdx_license_key") or "", r.get("spdx_license_key"))}
-            for r in references
-        ],
-        "files": files,
-    }
+    return version.stdout.strip(), output
 
 
 def _loads(data: bytes) -> Any:
@@ -396,186 +381,143 @@ def _loads(data: bytes) -> Any:
         return None
 
 
-def _score(value: object) -> evidence.Score:
-    """Return a tool's numeric score as an integer or a decimal string."""
+def number(value: object) -> int | str:
+    """Return a provider's number as an integer, or as a decimal string when it has a fraction."""
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ScanError(f"a score is not a number: {value!r}")
+        raise ScanError(f"a number is not a number: {value!r}")
     if isinstance(value, int):
         return value
-    text = format(decimal.Decimal(repr(value)), "f")
-    return text
+    return format(decimal.Decimal(repr(value)), "f")
 
 
-def _check_expression(expression: str, path: str, tool: str) -> str:
-    if not _EXPRESSION.match(expression):
-        raise ScanError(f"{tool} named a license of {path} outside SPDX and LicenseRef-scancode names: {expression!r}")
+def verbatim(value: Any) -> Any:
+    """Return a provider's JSON value with every number that has a fraction written as a decimal string."""
+    if isinstance(value, float):
+        return number(value)
+    if isinstance(value, dict):
+        return {str(k): verbatim(v) for k, v in cast(dict[str, Any], value).items()}
+    if isinstance(value, list):
+        return [verbatim(v) for v in cast(list[Any], value)]  # type: ignore[redundant-cast]
+    return value
+
+
+def check_expression(expression: str, path: str, provider: str) -> str:
+    """Return an expression of a provider, or raise ScanError when it is outside the grammar or names a reserved
+    identifier."""
     try:
         spdx.licenses(expression)
     except spdx.ExpressionSyntaxError as error:
-        raise ScanError(f"{tool} reported a malformed expression for {path}: {error}") from None
+        raise ScanError(f"{provider} reported a malformed expression for {path}: {error}") from None
+    reserved = [name for name in evidence.identifiers(expression) if name.lower().startswith(evidence.RESERVED_PREFIX)]
+    if reserved:
+        raise ScanError(f"{provider} reported the reserved identifier {reserved[0]!r} for {path}")
     return expression
 
 
-def _unknown_keys(output: Mapping[str, Any]) -> frozenset[str]:
-    """Return the SPDX forms of the ScanCode license keys that stand for unidentified license text."""
-    keys: set[str] = set()
-    for reference in output.get("license_references", []):
-        if reference.get("is_unknown"):
-            keys.add(reference.get("spdx_license_key") or f"LicenseRef-scancode-{reference['key']}")
-    return frozenset(keys)
+def judge(rules: Sequence[Mapping[str, Any]], holds: Callable[[str, Any], bool]) -> tuple[evidence.Verdict, str | None]:
+    """Return the verdict and the id of the first rule of evidence whose conditions all hold, or 'contested' and None
+    when no rule applies."""
+    for rule in rules:
+        if all(holds(name, value) for name, value in rule.items() if name not in _RULE_MEMBERS):
+            return rule["verdict"], rule["id"]
+    return "contested", None
+
+
+def is_unknown(license_name: str, unknown: frozenset[str]) -> bool:
+    """Return whether a license, 'X' or 'X WITH Y', is unknown in a set of identifiers."""
+    return license_name in unknown or any(name in unknown for name in license_name.split(" WITH "))
+
+
+def scancode_holds(
+    path: str,
+    kind: evidence.Kind,
+    matches: Sequence[evidence.Match],
+    flags: Sequence[str],
+    unknown: frozenset[str],
+) -> Callable[[str, Any], bool]:
+    """Return the test of the conditions of ScanCode's rules of evidence on a detection of a file."""
+    own = [m for m in matches if m.from_file == path]
+    declaring = [any(m.raw.get(flag) is True for flag in flags) for m in own]
+
+    def repeating() -> bool:
+        declared = {name for m, d in zip(own, declaring) if d for name in spdx.licenses(m.expression)}
+        mentioned = {name for m, d in zip(own, declaring) if not d for name in spdx.licenses(m.expression)}
+        return all(name in declared or is_unknown(name, unknown) for name in mentioned)
+
+    def holds(condition: str, value: Any) -> bool:
+        if condition == "kinds":
+            return kind in value
+        if value == "none":
+            return not own
+        if value == "all-declaring":
+            return bool(own) and all(declaring)
+        if value == "none-declaring":
+            return bool(own) and not any(declaring)
+        return bool(own) and repeating()
+
+    return holds
+
+
+def licensee_holds(kind: evidence.Kind, match: evidence.Match) -> Callable[[str, Any], bool]:
+    """Return the test of the conditions of licensee's rules of evidence on a detection of a file."""
+
+    def holds(condition: str, value: Any) -> bool:
+        if condition == "kinds":
+            return kind in value
+        return match.raw.get("name") in value
+
+    return holds
 
 
 def _rule_key(identifier: str, synthetic: bool) -> str:
     return _SYNTHETIC_SUFFIX.sub("", identifier) if synthetic else identifier
 
 
-@dataclass(frozen=True)
-class Rule:
-    """What the scan reads of a ScanCode rule: the labels of its is_license_* flags and the names of the files it
-    refers to."""
-
-    labels: tuple[evidence.Label, ...]
-    referenced_filenames: tuple[str, ...] = ()
-
-
-Rules = Mapping[str, Rule]
-
-
-def scancode_rules(output: Mapping[str, Any]) -> dict[str, Rule]:
-    """Return the labels and the referenced file names of each ScanCode rule, keyed by the rule's identifier."""
+def scancode_rules(output: Mapping[str, Any]) -> dict[str, dict[str, Any]]:
+    """Return the flags and the referenced file names of each ScanCode rule, keyed by the rule's identifier."""
     return {
-        _rule_key(rule["identifier"], bool(rule.get("is_synthetic"))): Rule(
-            tuple(label for label in evidence.LABELS if rule.get(f"is_license_{label}")),
-            tuple(str(name) for name in rule.get("referenced_filenames") or ()),
-        )
+        _rule_key(rule["identifier"], bool(rule.get("is_synthetic"))): {
+            **{flag: bool(rule.get(flag)) for flag in FLAGS},
+            "referenced_filenames": [str(name) for name in rule.get("referenced_filenames") or ()],
+        }
         for rule in output.get("license_rule_references", [])
     }
 
 
-_UNDESCRIBED = Rule(())
+_UNDESCRIBED: Mapping[str, Any] = {**{flag: False for flag in FLAGS}, "referenced_filenames": []}
 
 
-def _rule(match: Mapping[str, Any], rules: Rules) -> Rule:
-    """Return what ScanCode's rule references say of a match's rule, or a rule with no labels and no referenced file
-    names when they omit it."""
-    identifier: str = match["rule_identifier"]
+def _rule(identifier: str, rules: Mapping[str, Mapping[str, Any]]) -> Mapping[str, Any]:
+    """Return what ScanCode's rule references say of a match's rule, or no flags and no names when they omit it."""
     # A synthetic rule's identifier ends in a hash of the matched text, which the rule references recompute without
     # that text, so such a rule is found by its identifier without the hash.
     return rules.get(identifier, rules.get(_rule_key(identifier, True), _UNDESCRIBED))
 
 
-def _matches(matches: Sequence[Mapping[str, Any]], rules: Rules, path: str) -> tuple[evidence.Match, ...]:
-    """Return the evidence's record of ScanCode's matches: each one's rule, the rule's labels and expression, and its
-    lines."""
-    return tuple(
-        evidence.Match(
-            match["rule_identifier"],
-            _rule(match, rules).labels,
-            _check_expression(match["license_expression_spdx"], path, SCANCODE),
-            match["start_line"],
-            match["end_line"],
-        )
-        for match in matches
-    )
-
-
-def _match_scores(matches: Sequence[Mapping[str, Any]]) -> dict[str, evidence.Score]:
-    return {
-        "score": _score(min(m["score"] for m in matches)),
-        "match_coverage": _score(min(m["match_coverage"] for m in matches)),
-        "rule_relevance": _score(min(m["rule_relevance"] for m in matches)),
-        "matched_length": _score(sum(m["matched_length"] for m in matches)),
-        "start_line": _score(min(m["start_line"] for m in matches)),
-        "end_line": _score(max(m["end_line"] for m in matches)),
-    }
-
-
-def _is_unknown(expression: str, unknown: frozenset[str]) -> bool:
-    return all(spdx.base_license(name) in unknown for name in spdx.licenses(expression))
-
-
-def _text_sha256(data: bytes, matches: Sequence[Mapping[str, Any]], whole: bool) -> str:
-    """Return the digest of the whole file, or of the lines the matches span."""
-    if whole:
-        return canonical.sha256_bytes(data)
-    lines = data.splitlines(keepends=True)
-    start = min(m["start_line"] for m in matches)
-    end = max(m["end_line"] for m in matches)
-    return canonical.sha256_bytes(b"".join(lines[start - 1 : end]))
-
-
-def _conjunction(expressions: Sequence[str]) -> str:
-    """Return the expressions joined with AND, in normal form."""
-    return spdx.render(spdx.combine("AND", [spdx.parse(e) for e in expressions]))
-
-
-def own_detections(entry: Mapping[str, Any], detections: Sequence[Mapping[str, Any]]) -> list[Mapping[str, Any]]:
-    """Return ScanCode's detections of a file with only the matches found in the file itself, leaving out the matches
-    that ScanCode copied in from the files it refers to and the detections left with no match."""
-    own: list[Mapping[str, Any]] = []
-    for detection in detections:
-        matches: list[Mapping[str, Any]] = detection["matches"]
-        kept = [m for m in matches if m.get("from_file") in (None, entry["path"])]
-        if len(kept) == len(matches):
-            own.append(detection)
-        elif kept:
-            expression = _conjunction([m["license_expression_spdx"] for m in kept])
-            own.append({**detection, "license_expression_spdx": expression, "matches": kept})
-    return own
-
-
-def _detections(
-    path: str,
-    found: Sequence[Mapping[str, Any]],
-    unknown: frozenset[str],
-    rules: Rules,
-    digest: Callable[[Sequence[Mapping[str, Any]]], str],
-) -> list[evidence.Detection]:
-    """Return the evidence's detections of ScanCode's detections for a file, naming unknown text by a digest of the
-    matches."""
-    detections: list[evidence.Detection] = []
-    for detection in found:
-        expression = _check_expression(detection["license_expression_spdx"], path, SCANCODE)
-        matches: list[Mapping[str, Any]] = detection["matches"]
-        if not any(name in unknown for name in map(spdx.base_license, spdx.licenses(expression))):
-            detections.append(
-                evidence.LicenseDetection(expression, _match_scores(matches), _matches(matches, rules, path))
-            )
+def scancode_files(output: Mapping[str, Any]) -> tuple[str, dict[str, Mapping[str, Any]]]:
+    """Return the prefix that ScanCode's paths of the scanned tree start with and its entries for files, keyed by
+    their path relative to the root of the tree."""
+    entries: list[Mapping[str, Any]] = output["files"]
+    root = min((e["path"] for e in entries if e["type"] == "directory"), key=len, default="")
+    prefix = f"{root}/" if root else ""
+    result: dict[str, Mapping[str, Any]] = {}
+    for entry in entries:
+        if entry["type"] != "file":
             continue
-        unidentified = [m for m in matches if _is_unknown(m["license_expression_spdx"], unknown)]
-        identified = [m for m in matches if not _is_unknown(m["license_expression_spdx"], unknown)]
-        if identified:
-            known = _conjunction([_check_expression(m["license_expression_spdx"], path, SCANCODE) for m in identified])
-            detections.append(
-                evidence.LicenseDetection(known, _match_scores(identified), _matches(identified, rules, path))
-            )
-        if unidentified:
-            recorded = _matches(unidentified, rules, path)
-            detections.append(evidence.UnknownDetection(digest(unidentified), _match_scores(unidentified), recorded))
-    return _unique(detections)
+        path: str = entry["path"]
+        if not path.startswith(prefix):
+            raise ScanError(f"ScanCode Toolkit reported a file outside the scanned tree: {path!r}")
+        result[path.removeprefix(prefix)] = entry
+    return prefix, result
 
 
-def _scancode_detections(
-    path: str,
-    entry: Mapping[str, Any],
-    unknown: frozenset[str],
-    rules: Rules,
-    source: SourceTree,
-    license_file: bool,
-) -> list[evidence.Detection]:
-    """Return what ScanCode detected in the text of a file, with the whole file as unknown text for a license file that
-    it read and in which it detected nothing."""
-    data = source.read_bytes(path)
-    found = _detections(
-        path,
-        own_detections(entry, entry.get("license_detections", [])),
-        unknown,
-        rules,
-        lambda m: _text_sha256(data, m, whole=license_file),
+def unknown_identifiers(output: Mapping[str, Any]) -> frozenset[str]:
+    """Return the identifiers, as ScanCode writes them in expressions, of the licenses it flags as unknown."""
+    return frozenset(
+        reference.get("spdx_license_key") or f"LicenseRef-scancode-{reference['key']}"
+        for reference in output.get("license_references", [])
+        if reference.get("is_unknown")
     )
-    if not found and license_file and not entry.get("scan_errors"):
-        found.append(evidence.UnknownDetection(canonical.sha256_bytes(data), {}))
-    return found
 
 
 def _statement_text(statement: object) -> str:
@@ -583,30 +525,147 @@ def _statement_text(statement: object) -> str:
     return statement if isinstance(statement, str) else json.dumps(statement, sort_keys=True, ensure_ascii=False)
 
 
-def _license_fields(entry: Mapping[str, Any]) -> list[tuple[str, list[Mapping[str, Any]]]]:
-    """Return, for each package that ScanCode's handlers read from a manifest and whose license field is not empty,
-    the field as text and its detections, without the matches that the handlers filled in from other files."""
-    fields: list[tuple[str, list[Mapping[str, Any]]]] = []
+@dataclass(frozen=True)
+class _Found:
+    """A detection of ScanCode's output and, for one in a manifest's package data, the text of the license field."""
+
+    detection: Mapping[str, Any]
+    field: str | None = None
+
+
+def _found(entry: Mapping[str, Any], kind: evidence.Kind) -> list[_Found]:
+    """Return ScanCode's detections of a declaring file: of its license field for a manifest, of its text otherwise."""
+    if kind != "manifest":
+        return [_Found(d) for d in entry.get("license_detections", [])]
     packages: list[Mapping[str, Any]] = entry.get("package_data") or []
+    found: list[_Found] = []
     for package in packages:
-        statement: object = package.get("extracted_license_statement")
-        if statement is None or statement == "":
-            continue
         detections: list[Mapping[str, Any]] = package.get("license_detections") or []
-        fields.append((_statement_text(statement), own_detections(entry, detections)))
-    return fields
+        found.extend(_Found(d, _statement_text(package.get("extracted_license_statement"))) for d in detections)
+    return found
 
 
-def manifest_detections(
-    path: str, entry: Mapping[str, Any], unknown: frozenset[str], rules: Rules
-) -> list[evidence.Detection]:
-    """Return the license that a manifest's own license field states, as ScanCode's package handlers read it, without
-    what they fill in from other files."""
-    found: list[evidence.Detection] = []
-    for text, detections in _license_fields(entry):
-        digest = canonical.sha256_bytes(text.encode("utf-8"))
-        found.extend(_detections(path, detections, unknown, rules, lambda _: digest))
-    return _unique(found)
+@dataclass(frozen=True)
+class ScanCodeAnswers:
+    """What the evidence records of ScanCode's output: a finding or the errors of each declaring file, the
+    identifiers ScanCode marks as unknown, and its own summary of the declared license."""
+
+    findings: Mapping[str, tuple[evidence.Detection, ...]]
+    errors: Mapping[str, tuple[str, ...]]
+    unknown: tuple[str, ...]
+    declared_expression: str | None
+
+
+@dataclass(frozen=True)
+class _Context:
+    """What turning ScanCode's matches into the evidence's needs: the declaring files and their texts, the license-file
+    test, the descriptions of ScanCode's rules, and the prefix of ScanCode's paths."""
+
+    files: Mapping[str, Declaring]
+    source: SourceTree
+    license_files: licensefiles.LicenseFiles
+    rules: Mapping[str, Mapping[str, Any]]
+    prefix: str
+
+
+def _match(context: _Context, path: str, item: _Found, match: Mapping[str, Any]) -> evidence.Match:
+    """Return the evidence's record of one of ScanCode's matches in a detection of a declaring file."""
+    src = str(match.get("from_file") or f"{context.prefix}{path}").removeprefix(context.prefix)
+    if src not in context.files:
+        raise ScanError(f"ScanCode Toolkit copied a match into {path} from {src!r}, which is not a declaring file")
+    in_field = item.field is not None and src == path
+    start: int | None = None if in_field else match.get("start_line")
+    end: int | None = None if in_field else match.get("end_line")
+    if start is None or end is None:
+        start = end = None
+    if context.license_files.is_license_file(src):
+        text_sha256 = digest(context.source.text(src))
+    elif item.field is not None and in_field:
+        text_sha256 = digest(item.field)
+    elif start is None or end is None:
+        text_sha256 = digest(context.source.text(src))
+    else:
+        text_sha256 = lines_digest(context.source.text(src), start, end)
+    raw = {
+        "rule_identifier": match["rule_identifier"],
+        "score": number(match["score"]),
+        "matched_length": number(match["matched_length"]),
+        "match_coverage": number(match["match_coverage"]),
+        "rule_relevance": number(match["rule_relevance"]),
+        **_rule(match["rule_identifier"], context.rules),
+    }
+    expression = check_expression(match["license_expression_spdx"], path, SCANCODE)
+    return evidence.Match(expression, src, text_sha256, raw, start, end)
+
+
+def scancode_answers(
+    output: Mapping[str, Any],
+    files: Mapping[str, Declaring],
+    source: SourceTree,
+    license_files: licensefiles.LicenseFiles,
+    config: Mapping[str, Any],
+) -> ScanCodeAnswers:
+    """Return ScanCode's answers about the declaring files from its results, each detection judged by the rules of
+    evidence of its configuration."""
+    errors = whole_scan_errors(output)
+    if errors:
+        shown = "; ".join(errors[:_SHOWN_ERRORS]) + ("; ..." if len(errors) > _SHOWN_ERRORS else "")
+        raise ScanError(f"ScanCode Toolkit reported {len(errors)} errors of the scan as a whole: {shown}")
+    prefix, entries = scancode_files(output)
+    missing = sorted(set(files) - set(entries))
+    if missing:
+        raise ScanError(f"ScanCode Toolkit did not scan the declaring files {', '.join(map(repr, missing))}")
+    context = _Context(files, source, license_files, scancode_rules(output), prefix)
+    found: dict[str, list[_Found]] = {}
+    file_errors: dict[str, tuple[str, ...]] = {}
+    for path, declared in files.items():
+        messages = [file_error_message(str(e)) or "unspecified error" for e in entries[path].get("scan_errors", [])]
+        if messages:
+            file_errors[path] = tuple(messages)
+        else:
+            found[path] = _found(entries[path], declared.kind)
+    written = {
+        name
+        for items in found.values()
+        for item in items
+        for m in [item.detection, *item.detection["matches"]]
+        for name in evidence.identifiers(m["license_expression_spdx"])
+    }
+    unknown = frozenset(written & unknown_identifiers(output))
+    findings: dict[str, tuple[evidence.Detection, ...]] = {}
+    for path, items in found.items():
+        detections: list[evidence.Detection] = []
+        for item in items:
+            matches = tuple(_match(context, path, item, m) for m in item.detection["matches"])
+            holds = scancode_holds(path, files[path].kind, matches, config["declaring_flags"], unknown)
+            verdict, rule_id = judge(config["rules_of_evidence"], holds)
+            detections.append(
+                evidence.Detection(
+                    expression=check_expression(item.detection["license_expression_spdx"], path, SCANCODE),
+                    text_sha256=detection_digest(path, matches, source, license_files),
+                    verdict=verdict,
+                    rule_of_evidence=rule_id,
+                    matches=matches,
+                )
+            )
+        findings[path] = tuple(detections)
+    return ScanCodeAnswers(findings, file_errors, tuple(sorted(unknown)), declared_expression(output))
+
+
+def detection_digest(
+    path: str, matches: Sequence[evidence.Match], source: SourceTree, license_files: licensefiles.LicenseFiles
+) -> str:
+    """Return the text digest of a detection of a file: the file's whole text for a license file, else the lines its
+    own matches span, else the digest of its first own match, else the digest of its matches' digests."""
+    if license_files.is_license_file(path):
+        return digest(source.text(path))
+    own = [m for m in matches if m.from_file == path]
+    spans = [(m.start_line, m.end_line) for m in own if m.start_line is not None and m.end_line is not None]
+    if spans:
+        return lines_digest(source.text(path), min(s for s, _ in spans), max(e for _, e in spans))
+    if own:
+        return own[0].text_sha256
+    return evidence.dig([m.text_sha256 for m in matches])
 
 
 def declared_expression(output: Mapping[str, Any]) -> str | None:
@@ -629,33 +688,7 @@ def declared_expression(output: Mapping[str, Any]) -> str | None:
             raise ScanError(f"ScanCode Toolkit declared the license {key!r}, which its license references omit")
         return str(spdx_keys[key])
 
-    return _check_expression(spdx.WORD.sub(convert, expression), "the declared license", SCANCODE)
-
-
-def _unique(detections: Sequence[evidence.Detection]) -> list[evidence.Detection]:
-    seen: list[evidence.Detection] = []
-    for detection in detections:
-        if detection not in seen:
-            seen.append(detection)
-    return seen
-
-
-def scancode_files(output: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
-    """Return ScanCode's entries for the files of the scanned tree, keyed by their path relative to its root."""
-    entries: list[Mapping[str, Any]] = output["files"]
-    if not entries:
-        return {}
-    root = min((e["path"] for e in entries if e["type"] == "directory"), key=len, default="")
-    prefix = f"{root}/" if root else ""
-    result: dict[str, Mapping[str, Any]] = {}
-    for entry in entries:
-        if entry["type"] != "file":
-            continue
-        path: str = entry["path"]
-        if not path.startswith(prefix):
-            raise ScanError(f"ScanCode reported a file outside the scanned tree: {path!r}")
-        result[path[len(prefix) :]] = entry
-    return result
+    return check_expression(spdx.WORD.sub(convert, expression), "the declared license", SCANCODE)
 
 
 def whole_scan_errors(output: Mapping[str, Any]) -> list[str]:
@@ -666,26 +699,6 @@ def whole_scan_errors(output: Mapping[str, Any]) -> list[str]:
     return [e for e in errors if e not in per_file]
 
 
-def _raise_whole_scan_errors(errors: Sequence[str], status: int | None = None) -> None:
-    shown = "; ".join(errors[:_SHOWN_ERRORS]) + ("; ..." if len(errors) > _SHOWN_ERRORS else "")
-    exit_status = "" if status is None else f" and exit status {status}"
-    raise ScanError(
-        f"ScanCode Toolkit reported {len(errors)} {'error' if len(errors) == 1 else 'errors'}{exit_status}, so the "
-        f"evidence would be incomplete: {shown}"
-    )
-
-
-def check_scancode_status(returncode: int, output: Mapping[str, Any]) -> None:
-    """Raise ScanError unless ScanCode succeeded or failed only on single files, which the evidence records."""
-    if returncode == 0:
-        return
-    errors = whole_scan_errors(output)
-    if errors:
-        _raise_whole_scan_errors(errors, returncode)
-    if not any(e["type"] == "file" and e.get("scan_errors") for e in output["files"]):
-        raise ScanError(f"ScanCode Toolkit failed with exit status {returncode} and reported no error")
-
-
 def file_error_message(message: str) -> str:
     """Return a ScanCode file error on one line, without the Python traceback that names the installation's paths."""
     lines = [line.strip() for line in message.splitlines() if line.strip()]
@@ -694,280 +707,63 @@ def file_error_message(message: str) -> str:
     return " ".join(lines)
 
 
-def _file_errors(files: Mapping[str, Mapping[str, Any]], tool: evidence.Tool) -> dict[str, tuple[evidence.FileError, ...]]:
-    """Return the errors ScanCode reported for single files, which leave only those files unread."""
-    errors: dict[str, tuple[evidence.FileError, ...]] = {}
-    for path, entry in files.items():
-        messages = [file_error_message(str(e)) for e in entry.get("scan_errors", [])]
-        found = tuple(dict.fromkeys(evidence.FileError(tool, m or "unspecified error") for m in messages))
-        if found:
-            errors[path] = found
-    return errors
+def _utf8(source: SourceTree, path: str) -> str | None:
+    try:
+        return source.read_bytes(path).decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
-def _licensee_detections(match: Mapping[str, Any], path: str) -> list[evidence.Detection]:
-    """Return the license licensee named for a file, or nothing when it named none, as with NOASSERTION."""
-    name = match.get("matched_license")
-    if (
-        not isinstance(name, str)
-        or not spdx.WORD.fullmatch(name)
-        or name.upper() in _LICENSEE_NO_LICENSE
-        or name.startswith("LicenseRef-")
-    ):
-        return []
-    matcher: Mapping[str, Any] | None = match.get("matcher")
-    scores: dict[str, evidence.Score] = {}
-    if matcher is not None and matcher.get("confidence") is not None:
-        scores["confidence"] = _score(matcher["confidence"])
-    return [evidence.LicenseDetection(_check_expression(name, path, LICENSEE), scores)]
-
-
-def _licensee_candidates(
-    name: str, reports: Sequence[Mapping[str, Any]], source: SourceTree
-) -> list[tuple[Mapping[str, Any], str | None]]:
-    """Pair each of licensee's reports on a file name with the path it is about, or None when that is ambiguous."""
-    # licensee examines the root and the LICENSES directory and reports a file by its name alone.
-    candidates = [p for p in dict.fromkeys((name, f"{LICENSES_DIRECTORY}/{name}")) if source.is_file(p)]
+def _licensee_paths(
+    name: str, reports: Sequence[Mapping[str, Any]], files: Mapping[str, Declaring], source: SourceTree
+) -> list[str | None]:
+    """Return the declaring file that each of licensee's reports on a file name is about, or None when the scan cannot
+    tell which."""
+    candidates = [p for p in dict.fromkeys((name, f"{LICENSES_DIRECTORY}/{name}")) if p in files]
     if not candidates:
-        raise ScanError(f"licensee reported a file that is not in the tree: {name!r}")
+        raise ScanError(f"licensee reported {name!r}, which is not a declaring file")
     if len(candidates) == 1:
-        return [(report, candidates[0]) for report in reports]
-    texts = {path: source.text(path) for path in candidates}
+        return [candidates[0]] * len(reports)
+    texts = {path: _utf8(source, path) for path in candidates}
     fits = [[p for p in candidates if texts[p] is not None and texts[p] == r.get("content")] for r in reports]
     if len(reports) == len(candidates) and all(fit == candidates for fit in fits):
-        return list(zip(reports, candidates))
-    return [(report, fit[0] if len(fit) == 1 else None) for report, fit in zip(reports, fits)]
+        return list(candidates)
+    return [fit[0] if len(fit) == 1 else None for fit in fits]
 
 
-def _licensee_reports(
-    matches: Sequence[Mapping[str, Any]], files: Collection[str], source: SourceTree
-) -> dict[str, list[Mapping[str, Any]]]:
-    """Return licensee's reports keyed by the declaring file each is about, dropping those whose file is ambiguous."""
+def licensee_answers(
+    output: Mapping[str, Any], files: Mapping[str, Declaring], source: SourceTree, config: Mapping[str, Any]
+) -> dict[str, tuple[evidence.Detection, ...]]:
+    """Return licensee's answers about the declaring files that it reported on, each detection judged by the rules
+    of evidence of its configuration."""
     by_name: dict[str, list[Mapping[str, Any]]] = {}
-    for match in matches:
-        by_name.setdefault(str(match["filename"]), []).append(match)
-    result: dict[str, list[Mapping[str, Any]]] = {}
+    for report in output["matched_files"]:
+        by_name.setdefault(str(report["filename"]), []).append(report)
+    answers: dict[str, list[evidence.Detection]] = {}
     for name, reports in by_name.items():
-        for report, path in _licensee_candidates(name, reports, source):
+        for report, path in zip(reports, _licensee_paths(name, reports, files, source)):
             if path is None:
-                other = f"{LICENSES_DIRECTORY}/{name}"
-                _warn(f"licensee reported {name!r}, which may be either {name!r} or {other!r}")
+                print(
+                    f"licensee reported {name!r}, which may be either {name!r} or {LICENSES_DIRECTORY}/{name}, so "
+                    "its report is not recorded",
+                    file=sys.stderr,
+                )
                 continue
-            if path not in files:
-                raise ScanError(f"licensee reported a file that ScanCode did not scan: {path!r}")
-            result.setdefault(path, []).append(report)
-    return result
+            detections = answers.setdefault(path, [])
+            license_name: str = report["matched_license"]
+            if license_name.upper() in _LICENSEE_NO_LICENSE:
+                continue
+            if not spdx.WORD.fullmatch(license_name):
+                raise ScanError(f"licensee reported {license_name!r} for {path}, which is not one identifier")
+            whole = digest(source.text(path))
+            expression = check_expression(license_name, path, LICENSEE)
+            match = evidence.Match(expression, path, whole, verbatim(report.get("matcher") or {}))
+            verdict, rule_id = judge(config["rules_of_evidence"], licensee_holds(files[path].kind, match))
+            detections.append(evidence.Detection(expression, whole, verdict, rule_id, (match,)))
+    return {path: tuple(detections) for path, detections in answers.items()}
 
 
-def _warn(message: str) -> None:
-    print(f"{message}, so its report is not recorded", file=sys.stderr)
-
-
-def _with_names(
-    path: str, detections: Sequence[evidence.Detection], rules: Rules, regular: Collection[str]
-) -> list[evidence.Detection]:
-    """Return a declaring file's detections with each match carrying the other regular files that its rule names."""
-    directory = posixpath.dirname(path)
-
-    def named(match: evidence.Match) -> evidence.Match:
-        names = {
-            target
-            for name in _rule({"rule_identifier": match.rule}, rules).referenced_filenames
-            if (target := _referenced_path(name, directory, regular)) is not None and target != path
-        }
-        return dataclasses.replace(match, names=tuple(sorted(names)))
-
-    return [dataclasses.replace(d, matches=tuple(map(named, d.matches))) for d in detections]
-
-
-def _recorded_matches(entry: Mapping[str, Any], declaration: evidence.Declaration) -> list[Mapping[str, Any]]:
-    """Return the matches whose detections the scan records for a declaring file."""
-    detections: list[Mapping[str, Any]]
-    if declaration.by == "manifests":
-        detections = [d for _, own in _license_fields(entry) for d in own]
-    else:
-        detections = own_detections(entry, entry.get("license_detections", []))
-    return [m for d in detections for m in d["matches"]]
-
-
-def _referenced_path(name: str, directory: str, regular: Collection[str]) -> str | None:
-    """Return the regular file that a referenced name names, relative to a directory and else to the root, or None."""
-    if not name or name.endswith("/"):
-        return None
-    for base in (directory, ""):
-        candidate = posixpath.normpath(posixpath.join(base, name))
-        if candidate in regular:
-            return candidate
-    return None
-
-
-def named_files(
-    output: Mapping[str, Any], declarations: Mapping[str, evidence.Declaration], regular: Collection[str]
-) -> dict[str, set[str]]:
-    """Return each regular file that a declaring file names through the referenced file names of the rules of its
-    recorded matches, with the declaring files that name it."""
-    rules = scancode_rules(output)
-    files = scancode_files(output)
-    named: dict[str, set[str]] = {}
-    for path, declaration in declarations.items():
-        entry = files.get(path)
-        if entry is None:
-            continue
-        for match in _recorded_matches(entry, declaration):
-            for name in _rule(match, rules).referenced_filenames:
-                target = _referenced_path(name, posixpath.dirname(path), regular)
-                if target is not None and target != path:
-                    named.setdefault(target, set()).add(path)
-    return named
-
-
-def with_references(
-    rows: Mapping[str, evidence.Declaration],
-    named: Mapping[str, set[str]],
-    declaring: licensefiles.DeclaringFiles,
-) -> dict[str, evidence.Declaration]:
-    """Return the declaring files by their rows, and the files they name that no row makes declaring files, each
-    declared by reference."""
-    result = dict(rows)
-    for path, by in sorted(named.items()):
-        if path not in rows and not declaring.excluded(path):
-            result[path] = evidence.Declaration("reference", referenced_by=tuple(sorted(by)))
-    return result
-
-
-@dataclass(frozen=True)
-class DeepScan:
-    """The whole-tree pass of a deep scan: ScanCode's output over the tree in place, the regular files and the
-    submodules of the tree, and the roles file that gives the discovered files their roles."""
-
-    scancode: ToolOutput
-    paths: Sequence[str]
-    submodules: Sequence[str]
-    roles: Mapping[str, Any]
-
-
-@dataclass
-class _Files:
-    """The files and findings of evidence under construction."""
-
-    detected: dict[tuple[str, str], list[evidence.Detection]] = field(
-        default_factory=dict[tuple[str, str], list[evidence.Detection]]
-    )
-    errors: dict[str, tuple[evidence.FileError, ...]] = field(default_factory=dict[str, tuple[evidence.FileError, ...]])
-
-
-def build_evidence(
-    snapshot: evidence.Snapshot,
-    scancode: ToolOutput,
-    licensee: ToolOutput | None,
-    declarations: Mapping[str, evidence.Declaration],
-    source: SourceTree,
-    scan_configs: ScanConfigs,
-    deep: DeepScan | None = None,
-    copy: SourceTree | None = None,
-    regular: Collection[str] | None = None,
-) -> evidence.Evidence:
-    """Return the evidence of a snapshot from the tools' outputs over a copy of its declaring files and, for a deep
-    scan, over the whole tree, reading file contents from the source tree, whose regular files the matches of
-    declaring files name."""
-    files = scancode_files(scancode.output)
-    errors = whole_scan_errors(scancode.output)
-    if errors:
-        _raise_whole_scan_errors(errors)
-    missing = sorted(set(declarations) - set(files))
-    if missing:
-        raise ScanError(f"ScanCode Toolkit did not scan the declaring files {', '.join(map(repr, missing))}")
-    core = licensefiles.CoreConfig.from_json(scan_configs.core)
-    license_files = licensefiles.LicenseFiles(core)
-    found = _Files(errors=_file_errors({p: files[p] for p in declarations}, scancode.tool))
-    unknown = _unknown_keys(scancode.output)
-    rules = scancode_rules(scancode.output)
-    tree_files = frozenset(source.regular_files() if regular is None else regular)
-    for path, declaration in declarations.items():
-        if declaration.by == "manifests":
-            detections = manifest_detections(path, files[path], unknown, rules)
-        else:
-            detections = _scancode_detections(
-                path, files[path], unknown, rules, source, license_files.is_license_file(path)
-            )
-        if detections:
-            found.detected[(path, SCANCODE)] = _with_names(path, detections, rules, tree_files)
-    if licensee is not None:
-        reports_by_path = _licensee_reports(licensee.output["matched_files"], declarations, copy or source)
-        for path, reports in reports_by_path.items():
-            found.detected[(path, LICENSEE)] = _unique([d for r in reports for d in _licensee_detections(r, path)])
-    entries = [
-        evidence.File(
-            path=path,
-            sha256=canonical.sha256_bytes(source.read_bytes(path)),
-            role="project",
-            role_reason=DECLARES,
-            errors=found.errors.get(path, ()),
-            declaration=declaration,
-        )
-        for path, declaration in declarations.items()
-    ]
-    if deep is not None:
-        entries.extend(_discovered(deep, declarations, license_files, source, found))
-    runs = [
-        evidence.ToolRun(SCANCODE, scancode.run.version, scancode.run.config, declared_expression(scancode.output))
-    ] + ([licensee.run] if licensee is not None else [])
-    tools = {run.name: run.tool for run in runs}
-    return evidence.Evidence(
-        snapshot=snapshot,
-        producer=evidence.ToolRun(PRODUCER, __version__, evidence.ConfigRecord(scan_configs.core)),
-        tools=tuple(runs),
-        deep=deep is not None,
-        roles_file=None if deep is None else evidence.ConfigRecord(deep.roles),
-        files=tuple(entries),
-        findings=tuple(
-            evidence.Finding(path=path, tool=tools[name], detections=tuple(detections))
-            for (path, name), detections in sorted(found.detected.items())
-        ),
-        readings=(),
-    )
-
-
-def _discovered(
-    deep: DeepScan,
-    declarations: Mapping[str, evidence.Declaration],
-    license_files: licensefiles.LicenseFiles,
-    source: SourceTree,
-    found: _Files,
-) -> list[evidence.File]:
-    """Return the discovered files of a deep scan, those that are not declaring files, recording their findings."""
-    regular = set(deep.paths)
-    files = {p: e for p, e in scancode_files(deep.scancode.output).items() if p in regular and p not in declarations}
-    errors = whole_scan_errors(deep.scancode.output)
-    if errors:
-        _raise_whole_scan_errors(errors)
-    file_errors = _file_errors(files, deep.scancode.tool)
-    found.errors.update(file_errors)
-    unknown = _unknown_keys(deep.scancode.output)
-    rules = scancode_rules(deep.scancode.output)
-    relevant: set[str] = set(file_errors)
-    for path, entry in files.items():
-        license_file = license_files.is_license_file(path)
-        detections = _scancode_detections(path, entry, unknown, rules, source, license_file)
-        if detections:
-            found.detected[(path, SCANCODE)] = detections
-        if license_file or detections:
-            relevant.add(path)
-    roles_file = roles.RolesFile.from_json(deep.roles)
-    assignments = roles.assign(deep.paths, deep.submodules, roles_file, license_files)
-    return [
-        evidence.File(
-            path=path,
-            sha256=canonical.sha256_bytes(source.read_bytes(path)),
-            role=assignments[path].role,
-            role_reason=assignments[path].reason,
-            errors=file_errors.get(path, ()),
-        )
-        for path in sorted(relevant)
-    ]
-
-
-def check_names(paths: Iterable[str]) -> None:
+def check_names(paths: Sequence[str]) -> None:
     """Raise tree.TreeError when a file that the evidence would record has a name that is not UTF-8, which a path
     holds as lone surrogates and the evidence cannot."""
     unnamed: list[str] = []
@@ -984,77 +780,58 @@ def check_names(paths: Iterable[str]) -> None:
         )
 
 
-def _copy(source: Path, paths: Collection[str], destination: Path) -> None:
-    """Replace a directory with a copy of the given files of a source tree, each at its own path."""
-    if destination.exists():
-        shutil.rmtree(destination)
-    destination.mkdir()
-    for path in paths:
-        target = destination / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source / path, target)
-
-
-def scan_declaring_files(
-    source: Path, regular: Sequence[str], scan_configs: ScanConfigs, processes: int, copy: Path
-) -> tuple[ToolOutput, dict[str, evidence.Declaration]]:
-    """Run ScanCode Toolkit over a copy of the declaring files, again as the files they name add declaring files
-    until none does, and return its last output and the declaring files."""
-    declaring = licensefiles.DeclaringFiles(licensefiles.CoreConfig.from_json(scan_configs.core))
-    rows = {p: d for p in regular if (d := declaring.declaration(p)) is not None}
-    regular_set = frozenset(regular)
-    declarations = dict(rows)
-    for _ in range(MAX_RUNS):
-        check_names(declarations)
-        _copy(source, declarations, copy)
-        output = run_scancode(copy, processes, scan_configs.scancode, package=True)
-        found = with_references(rows, named_files(output.output, declarations, regular_set), declaring)
-        if found == declarations:
-            return output, declarations
-        declarations = found
-    raise ScanError(f"the files that the declaring files name did not settle after {MAX_RUNS} runs of ScanCode Toolkit")
-
-
-def scan(
-    source: Path,
-    commit: str,
-    repository: str | None,
+def build_evidence(
+    snapshot: evidence.Snapshot,
+    files: Mapping[str, Declaring],
+    source: SourceTree,
     scan_configs: ScanConfigs,
-    processes: int | None = None,
-    deep: bool = False,
+    scancode: tuple[str, Mapping[str, Any]],
+    licensee: tuple[str, Mapping[str, Any]] | None,
 ) -> evidence.Evidence:
-    """Scan the declaring files of a source tree at a commit, and the whole tree for a deep scan, with the given
-    configuration, and return its license evidence, checked against the evidence schema."""
-    snapshot = tree.snapshot(source, commit, repository)
-    roles_file = scan_configs.roles if deep else None
-    if deep and roles_file is None:
-        raise ValueError("a deep scan needs a roles file")
-    if processes is not None and processes < 0:
-        raise ValueError(f"the number of ScanCode processes is negative: {processes}")
-    workers = (os.cpu_count() or 1) if processes is None else processes
-    regular, nested = SourceTree(source).walk()
-    if nested:
-        shown = ", ".join(map(repr, nested[:_SHOWN_ERRORS])) + (", ..." if len(nested) > _SHOWN_ERRORS else "")
-        print(
-            f"the scan skips the files of {len(nested)} nested git repositories, which the tree records only by their "
-            f"commits: {shown}",
-            file=sys.stderr,
+    """Return the evidence of a snapshot from its declaring files and each provider's version and output."""
+    license_files = licensefiles.LicenseFiles(licensefiles.CoreConfig.from_json(scan_configs.core))
+    answers = scancode_answers(scancode[1], files, source, license_files, scan_configs.scancode)
+    scancode_provider = evidence.Provider(
+        SCANCODE,
+        scancode[0],
+        evidence.ConfigRecord(scan_configs.scancode),
+        answers.unknown,
+        answers.declared_expression,
+    )
+    providers = [scancode_provider]
+    findings = [evidence.Finding(p, scancode_provider.tool, d) for p, d in answers.findings.items()]
+    if licensee is not None:
+        licensee_provider = evidence.Provider(LICENSEE, licensee[0], evidence.ConfigRecord(scan_configs.licensee))
+        providers.append(licensee_provider)
+        findings.extend(
+            evidence.Finding(p, licensee_provider.tool, d)
+            for p, d in licensee_answers(licensee[1], files, source, scan_configs.licensee).items()
         )
-    with tempfile.TemporaryDirectory(prefix="license-classification-") as scratch:
-        copy = Path(scratch) / "declaring"
-        scancode, declarations = scan_declaring_files(source, regular, scan_configs, workers, copy)
-        licensee = run_licensee(copy, scan_configs.licensee)
-        if licensee is None:
-            print("licensee is not on PATH, so only ScanCode Toolkit scanned the tree", file=sys.stderr)
-        copied = SourceTree(copy)
-        whole: DeepScan | None = None
-        if roles_file is not None:
-            output = run_scancode(source, workers, scan_configs.scancode)
-            whole = DeepScan(output, regular, tree.submodules(source), roles_file)
-        result = build_evidence(
-            snapshot, scancode, licensee, declarations, SourceTree(source), scan_configs, whole, copied, regular
+    entries = tuple(
+        evidence.File(
+            path=path,
+            sha256=canonical.sha256_bytes(source.read_bytes(path)),
+            text_sha256=digest(source.text(path)),
+            kind=declared.kind,
+            pattern=declared.pattern,
+            referenced_by=declared.referenced_by,
+            errors=tuple(evidence.FileError(scancode_provider.tool, m) for m in answers.errors.get(path, ())),
         )
-    check_names([f.path for f in result.files])
+        for path, declared in files.items()
+    )
+    return evidence.Evidence(
+        snapshot=snapshot,
+        producer=evidence.Provider(PRODUCER, __version__, evidence.ConfigRecord(scan_configs.core)),
+        providers=tuple(providers),
+        files=entries,
+        findings=tuple(findings),
+        readings=(),
+    )
+
+
+def check(result: evidence.Evidence) -> None:
+    """Raise ScannerDefect when evidence that the scan produced fails the evidence schema, its consistency checks, or
+    the canonical form."""
     document = result.to_json()
     problems = schema.problems("license-evidence", document) or evidence.consistency_problems(document)
     if not problems:
@@ -1064,4 +841,24 @@ def scan(
             problems = [str(error)]
     if problems:
         raise ScannerDefect("the evidence the scan produced fails its own checks: " + "; ".join(problems))
+
+
+def scan(
+    source: Path, commit: str, repository: str | None, scan_configs: ScanConfigs, processes: int | None = None
+) -> evidence.Evidence:
+    """Scan the declaring files of a source tree at a commit with the given configuration, and return its license
+    evidence, checked against the evidence schema."""
+    if processes is not None and processes < 0:
+        raise ValueError(f"the number of ScanCode processes is negative: {processes}")
+    snapshot, regular = tree.snapshot(source, commit, repository)
+    declaring = licensefiles.DeclaringFiles(licensefiles.CoreConfig.from_json(scan_configs.core))
+    workers = (os.cpu_count() or 1) if processes is None else processes
+    rows = row_files(regular, declaring)
+    files, output = run_scancode(source, rows, regular, declaring, scan_configs.scancode, workers)
+    source_tree = SourceTree(source)
+    licensee = run_licensee(source_tree, files, scan_configs.licensee)
+    if licensee is None:
+        print("licensee is not on PATH, so only ScanCode Toolkit scanned the tree", file=sys.stderr)
+    result = build_evidence(snapshot, files, source_tree, scan_configs, (scancode_version(), output), licensee)
+    check(result)
     return result

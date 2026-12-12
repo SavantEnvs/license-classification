@@ -121,16 +121,29 @@ class DeclaringFiles:
         decisive.append(self.declaring.decisive(path, False))
         return any(p is not None and p.startswith(patterns.NEGATION) for p in decisive)
 
-    def declaration(self, path: str) -> evidence.Declaration | None:
-        """Return the declaration of the first row other than a reference that makes a file a declaring file, or
-        None when none does."""
+    def row(self, path: str) -> tuple[evidence.Kind, str] | None:
+        """Return the kind and the selecting pattern of the first row other than a reference that makes a file a
+        declaring file, or None when none does."""
         if self.excluded(path):
             return None
-        selection = self.license_files.selection
         if self.license_files.is_license_file(path) and not self.license_files.owner(path):
-            return evidence.Declaration("license_files", selection.selecting_pattern(path))
-        if self.declaring.selects_file(path):
-            return evidence.Declaration("declaring_files", self.declaring.selecting_pattern(path))
-        if self.manifests.selects_file(path):
-            return evidence.Declaration("manifests", self.manifests.selecting_pattern(path))
+            return "license", self._license_pattern(path)
+        pattern = self.declaring.selecting_pattern(path)
+        if pattern is not None:
+            return "readme", pattern
+        pattern = self.manifests.selecting_pattern(path)
+        if pattern is not None:
+            return "manifest", pattern
         return None
+
+    def referred_kind(self, path: str) -> tuple[evidence.Kind, str | None]:
+        """Return the kind and the selecting pattern of a file that a declaring file refers to and that no other row
+        makes a declaring file: a license file, wherever it lies, or else a reference without a pattern."""
+        if self.license_files.is_license_file(path):
+            return "license", self._license_pattern(path)
+        return "reference", None
+
+    def _license_pattern(self, path: str) -> str:
+        pattern = self.license_files.selection.selecting_pattern(path)
+        assert pattern is not None, "a license file has a selecting pattern"
+        return pattern

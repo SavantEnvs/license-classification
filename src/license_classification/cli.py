@@ -31,7 +31,6 @@ EXIT_USAGE = 2
 _HELP = {
     "ruleset": "the ruleset file",
     "core": "the core config, which decides which files declare the project's license and which are license files",
-    "roles": "the roles file, which gives each discovered file of a deep scan its role",
     "scancode": "ScanCode Toolkit's config",
     "licensee": "licensee's config",
 }
@@ -60,16 +59,13 @@ def _write_failed(path: Path, error: OSError) -> int:
 
 def _scan(args: argparse.Namespace) -> int:
     source: Path = args.tree
-    if args.roles is not None and not args.deep:
-        print("license-classification scan: --roles is only for a deep scan, with --deep", file=sys.stderr)
-        return EXIT_USAGE
     options: dict[configs.ScanConfigName, Path | None] = {n: _option(args, n) for n in configs.SCAN_CONFIG_NAMES}
     try:
-        scan_configs = scan.ScanConfigs.load(options, args.deep)
+        scan_configs = scan.ScanConfigs.load(options)
     except (OSError, schema.DocumentError, configs.ConfigNotFound) as error:
         return _report(error)
     try:
-        result = scan.scan(source, args.commit, args.repository, scan_configs, args.processes, args.deep)
+        result = scan.scan(source, args.commit, args.repository, scan_configs, args.processes)
     except tree.TreeError as error:
         print(f"license-classification scan: {error}", file=sys.stderr)
         return EXIT_INVALID
@@ -296,13 +292,8 @@ def parser() -> argparse.ArgumentParser:
         "--processes",
         type=_processes,
         default=None,
-        help="the number of ScanCode processes, or 0 to scan in a single process (default: one per CPU)",
-    )
-    scanner.add_argument(
-        "--deep",
-        action="store_true",
-        help="also scan the rest of the tree, recording what it finds there as discovered findings that never change "
-        "a determination",
+        help="how many files ScanCode scans at the same time, each in a process of its own, or 0 to scan one file at "
+        "a time (default: one per CPU)",
     )
     _add_config_options(scanner, configs.SCAN_CONFIG_NAMES)
     scanner.set_defaults(handler=_scan)

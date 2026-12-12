@@ -223,7 +223,7 @@ def test_license_directories_follow_from_the_patterns_alone() -> None:
 
 def test_the_reference_core_config_has_the_stated_digest() -> None:
     record = helpers.record(helpers.reference_config("core"))
-    assert record["sha256"] == "eff140c0cb4c70bfbab993560a40d925ff3829a6277125f6135b16d92b0078f6"
+    assert record["sha256"] == "d26fe7fed97c736fd69b179caad3ce9080501aed2603c070c4df71b574a20257"
     assert canonical.is_canonical(configs.reference("core").read_bytes())
 
 
@@ -282,26 +282,26 @@ DECLARING_TREE = [
 ]
 
 
-def _declarations(core: licensefiles.CoreConfig, paths: Sequence[str]) -> dict[str, tuple[str, str | None]]:
+def _declarations(core: licensefiles.CoreConfig, paths: Sequence[str]) -> dict[str, tuple[str, str]]:
     tested = licensefiles.DeclaringFiles(core)
-    found = {p: tested.declaration(p) for p in paths}
-    return {p: (d.by, d.pattern) for p, d in found.items() if d is not None}
+    found = {p: tested.row(p) for p in paths}
+    return {p: d for p, d in found.items() if d is not None}
 
 
 def test_the_reference_core_config_selects_the_declaring_files_at_the_root() -> None:
     assert _declarations(REFERENCE, DECLARING_TREE) == {
-        "LICENSE": ("license_files", "licen[cs]e"),
-        "COPYING.LESSER": ("license_files", "copying[-_.]?*"),
-        "NOTICE": ("license_files", "notice"),
-        "README.md": ("declaring_files", "/readme[-_.]?*"),
-        "readme.rst": ("declaring_files", "/readme[-_.]?*"),
-        "README": ("declaring_files", "/readme"),
-        "README-LICENSE": ("license_files", "?*[-_.]licen[cs]e"),
-        "LICENSES/MIT.txt": ("license_files", "licenses/"),
-        "LICENSES/old/BSD-3-Clause.txt": ("license_files", "licenses/"),
-        "package.json": ("manifests", "/package.json"),
-        "Cargo.toml": ("manifests", "/cargo.toml"),
-        "foo.gemspec": ("manifests", "/*.gemspec"),
+        "LICENSE": ("license", "licen[cs]e"),
+        "COPYING.LESSER": ("license", "copying[-_.]?*"),
+        "NOTICE": ("license", "notice"),
+        "README.md": ("readme", "/readme[-_.]?*"),
+        "readme.rst": ("readme", "/readme[-_.]?*"),
+        "README": ("readme", "/readme"),
+        "README-LICENSE": ("license", "?*[-_.]licen[cs]e"),
+        "LICENSES/MIT.txt": ("license", "licenses/"),
+        "LICENSES/old/BSD-3-Clause.txt": ("license", "licenses/"),
+        "package.json": ("manifest", "/package.json"),
+        "Cargo.toml": ("manifest", "/cargo.toml"),
+        "foo.gemspec": ("manifest", "/*.gemspec"),
     }
 
 
@@ -331,12 +331,12 @@ def test_the_reference_core_config_selects_the_declaring_files_at_the_root() -> 
 def test_the_reference_core_config_excludes_the_listings_of_bundled_components(path: str) -> None:
     tested = licensefiles.DeclaringFiles(REFERENCE)
     assert tested.excluded(path)
-    assert tested.declaration(path) is None
+    assert tested.row(path) is None
 
 
 def test_an_excluded_root_license_file_would_otherwise_declare() -> None:
     core = licensefiles.CoreConfig(REFERENCE.license_files, (), REFERENCE.manifests)
-    assert _declarations(core, ["LICENSE-THIRD-PARTY"]) == {"LICENSE-THIRD-PARTY": ("license_files", "licen[cs]e[-_.]?*")}
+    assert _declarations(core, ["LICENSE-THIRD-PARTY"]) == {"LICENSE-THIRD-PARTY": ("license", "licen[cs]e[-_.]?*")}
 
 
 def test_an_excluded_directory_takes_every_file_under_it() -> None:
@@ -349,7 +349,7 @@ def test_an_excluded_directory_takes_every_file_under_it() -> None:
     assert _declarations(root_licenses, ["LICENSES/third_party/zlib.txt"]) == {}
     without = licensefiles.CoreConfig(REFERENCE.license_files, (), ())
     assert _declarations(without, ["LICENSES/third_party/zlib.txt"]) == {
-        "LICENSES/third_party/zlib.txt": ("license_files", "licenses/")
+        "LICENSES/third_party/zlib.txt": ("license", "licenses/")
     }
 
 
@@ -358,7 +358,7 @@ def test_a_root_license_directory_of_any_case_stays_declaring_beside_the_exclusi
     tested = licensefiles.DeclaringFiles(REFERENCE)
     assert not tested.excluded(f"{directory}/MIT.txt")
     assert _declarations(REFERENCE, [f"{directory}/MIT.txt", f"{directory}/third-party/zlib.txt"]) == {
-        f"{directory}/MIT.txt": ("license_files", f"{directory.lower()}/")
+        f"{directory}/MIT.txt": ("license", f"{directory.lower()}/")
     }
 
 
@@ -389,15 +389,23 @@ def test_the_excluded_files_are_those_git_decides_by_a_negated_pattern(tmp_path:
     assert "LICENSES/MIT.txt" not in excluded and "third-party-licenses/zlib.txt" in excluded
 
 
-def test_the_first_row_that_makes_a_file_declaring_names_its_declaration() -> None:
+def test_the_first_row_that_makes_a_file_declaring_gives_its_kind_and_pattern() -> None:
     core = licensefiles.CoreConfig(("licen[cs]e*",), ("/readme*", "/license.md"), ("/license.md",))
     assert _declarations(core, ["LICENSE.md", "README", "license.md"]) == {
-        "LICENSE.md": ("license_files", "licen[cs]e*"),
-        "README": ("declaring_files", "/readme*"),
-        "license.md": ("license_files", "licen[cs]e*"),
+        "LICENSE.md": ("license", "licen[cs]e*"),
+        "README": ("readme", "/readme*"),
+        "license.md": ("license", "licen[cs]e*"),
     }
     readme_first = licensefiles.CoreConfig((), ("/notes.txt",), ("/notes.txt",))
-    assert _declarations(readme_first, ["notes.txt"]) == {"notes.txt": ("declaring_files", "/notes.txt")}
+    assert _declarations(readme_first, ["notes.txt"]) == {"notes.txt": ("readme", "/notes.txt")}
+
+
+def test_a_referred_file_is_of_kind_license_when_it_is_a_license_file_anywhere() -> None:
+    tested = licensefiles.DeclaringFiles(REFERENCE)
+    assert tested.referred_kind("vendor/zlib/LICENSE") == ("license", "licen[cs]e")
+    assert tested.referred_kind("docs/LICENSES/MIT.txt") == ("license", "licenses/")
+    assert tested.referred_kind("GNU_GPL-2.0") == ("reference", None)
+    assert tested.referred_kind("png.h") == ("reference", None)
 
 
 def test_a_core_config_can_make_a_file_below_the_root_declaring() -> None:
@@ -406,7 +414,7 @@ def test_a_core_config_can_make_a_file_below_the_root_declaring() -> None:
     patterns_inserted = (*lines[:first], "/docs/licen[cs]e.txt", *lines[first:])
     core = licensefiles.CoreConfig(REFERENCE.license_files, patterns_inserted, REFERENCE.manifests)
     assert _declarations(core, ["docs/licence.txt", "docs/README.md"]) == {
-        "docs/licence.txt": ("declaring_files", "/docs/licen[cs]e.txt")
+        "docs/licence.txt": ("readme", "/docs/licen[cs]e.txt")
     }
 
 
