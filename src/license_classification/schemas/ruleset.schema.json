@@ -265,8 +265,8 @@
       "type": "object"
     },
     "license": {
-      "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'.",
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+-]+(?: WITH [A-Za-z0-9.+-]+)?(?![\\s\\S])",
+      "description": "One license identifier, optionally with one exception, as in 'GPL-2.0-only WITH Classpath-exception-2.0'. Neither name begins with DocumentRef-, AdditionRef-, or LicenseRef-sha256-; a text is named by the subject text_sha256.",
+      "pattern": "^(?!DocumentRef-|AdditionRef-|LicenseRef-sha256-)[A-Za-z0-9.+-]+(?: WITH (?!DocumentRef-|AdditionRef-|LicenseRef-sha256-)[A-Za-z0-9.+-]+)?(?![\\s\\S])",
       "type": "string"
     },
     "name": {
@@ -309,7 +309,7 @@
           "type": "array"
         },
         "format": {
-          "description": "The layout of the source's data files, which decides how they are read: spdx-license-list (licenses.json and exceptions.json of spdx/license-list-data), fsf-api (licenses-full.json of spdx/fsf-api), fedora-license-data (the release tarball of fedora-license-data), blue-oak-copyleft (Blue Oak Council's copyleft.json), blue-oak-list (Blue Oak Council's list.json), osadl-copyleft (OSADL's copyleft.json), or scancode-licensedb (index.json of ScanCode LicenseDB).",
+          "description": "The layout of the source's data files, which decides how they are read: spdx-license-list (licenses.json and exceptions.json of spdx/license-list-data), fsf-api (licenses-full.json of spdx/fsf-api), fedora-license-data (the release tarball of fedora-license-data), blue-oak-copyleft (Blue Oak Council's copyleft.json), blue-oak-list (Blue Oak Council's list.json), osadl-copyleft (OSADL's copyleft.json), or scancode-licensedb (index.json of ScanCode LicenseDB, and optionally some of its per-license files).",
           "enum": [
             "spdx-license-list",
             "fsf-api",
@@ -413,6 +413,34 @@
     "name": {
       "$ref": "#/$defs/name"
     },
+    "providers": {
+      "additionalProperties": false,
+      "description": "The evidence providers whose admitted detections give a file its licenses, in order, and how their findings combine.",
+      "properties": {
+        "combining": {
+          "description": "all: the admitted detections of every provider heard count. first-applicable: the first provider in the order that admits or contests a detection in a file decides that file.",
+          "enum": [
+            "all",
+            "first-applicable"
+          ]
+        },
+        "order": {
+          "description": "The providers heard, by the names that the evidence uses.",
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*(?![\\s\\S])",
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "order",
+        "combining"
+      ],
+      "type": "object"
+    },
     "schema_version": {
       "const": 1
     },
@@ -436,6 +464,7 @@
     "schema_version",
     "name",
     "version",
+    "providers",
     "sources",
     "authorities",
     "combination",

@@ -151,13 +151,36 @@ def test_scancode_licensedb_prefers_a_key_that_is_not_deprecated() -> None:
 
 def test_exceptions_of_the_spdx_license_list_and_scancode_licensedb() -> None:
     spdx_files = [_fixture("spdx/exceptions.json"), _fixture("spdx/licenses.json")]
-    assert "additionref-harbor-exception-1.0" in sourceformats.read_exceptions("spdx-license-list", spdx_files)
-    assert "licenseref-lantern-1.0" not in sourceformats.read_exceptions("spdx-license-list", spdx_files)
-    scancode = sourceformats.read_exceptions("scancode-licensedb", [_fixture("scancode/index.json")])
+    assert "additionref-harbor-exception-1.0" in sourceformats.read_marks("spdx-license-list", spdx_files).exceptions
+    assert "licenseref-lantern-1.0" not in sourceformats.read_marks("spdx-license-list", spdx_files).exceptions
+    scancode = sourceformats.read_marks("scancode-licensedb", [_fixture("scancode/index.json")]).exceptions
     assert {"licenseref-scancode-harbor-exception", "licenseref-scancode-tidewater-3.0-harbor"} <= scancode
     assert "licenseref-scancode-lantern" not in scancode
     assert all(name.startswith("licenseref-scancode-") for name in scancode)
-    assert sourceformats.read_exceptions("osadl-copyleft", [b"{}"]) == frozenset()
+    assert sourceformats.read_marks("osadl-copyleft", [b"{}"]) == sourceformats.Marks()
+
+
+def test_the_spdx_license_list_marks_its_deprecated_identifiers() -> None:
+    deprecated = {**SPDX_LANTERN, "licenseId": "GPL-3.0", "isDeprecatedLicenseId": True}
+    files = [json.dumps({"licenses": [SPDX_LANTERN, deprecated]}).encode(), SPDX_EXCEPTIONS]
+    assert sourceformats.read_marks("spdx-license-list", files).deprecated == {"gpl-3.0"}
+    assert sourceformats.read("spdx-license-list", files)["gpl-3.0"] == "osi-approved"
+
+
+def test_scancode_per_license_files_mark_unknown_identifiers_and_add_no_entries() -> None:
+    index = _scancode_files()
+    unknown = json.dumps({"key": "unknown-license-reference", "is_unknown": True, "category": "Unstated License"}).encode()
+    notice = json.dumps({"key": "warranty-disclaimer"}).encode()
+    for files in ([unknown, *index, notice], [*index, notice, unknown]):
+        marks = sourceformats.read_marks("scancode-licensedb", files)
+        assert marks.unknown == {"licenseref-scancode-unknown-license-reference"}
+        assert sourceformats.read("scancode-licensedb", files) == sourceformats.read("scancode-licensedb", index)
+
+
+@pytest.mark.parametrize("files", [[b"{}"], [b"[]", b"[]"]], ids=["no index", "two indexes"])
+def test_scancode_licensedb_has_exactly_one_index(files: list[bytes]) -> None:
+    with pytest.raises(sourceformats.SourceFormatError, match="index"):
+        sourceformats.read("scancode-licensedb", files)
 
 
 def test_malformed_data_fails_with_the_format_named() -> None:
@@ -192,6 +215,7 @@ def _ruleset(sources: dict[str, rs.Source]) -> rs.Ruleset:
     return rs.Ruleset(
         name=base.name,
         version=base.version,
+        providers=base.providers,
         sources=sources,
         authorities=base.authorities,
         combination=base.combination,
@@ -254,9 +278,13 @@ def test_fetch_downloads_once_and_then_reads_the_cache(tmp_path: Path, server: _
     pair = "LicenseRef-Tidewater-2.0-only  WITH AdditionRef-Harbor-exception-1.0"
     assert index.lookup("osadl", pair) == "Yes (restricted)"
     assert index.lookup("spdx", "LicenseRef-scancode-unknown") is None
-    assert index.is_exception("spdx", "AdditionRef-Harbor-exception-1.0")
-    assert not index.is_exception("spdx", "LicenseRef-Lantern-1.0")
-    assert not index.is_exception("osadl", "AdditionRef-Harbor-exception-1.0")
+    assert index.is_exception("additionref-harbor-exception-1.0")
+    assert not index.is_exception("LicenseRef-Lantern-1.0")
+    assert index.is_spdx("licenseref-lantern-1.0")
+    assert not index.is_spdx("LicenseRef-scancode-lantern")
+    assert index.is_listed("LicenseRef-scancode-lantern")
+    assert not index.is_listed("LicenseRef-scancode-custom")
+    assert not index.is_deprecated("LicenseRef-Lantern-1.0")
 
 
 def test_fetch_refuses_data_that_does_not_match_its_digest(tmp_path: Path, server: _Server) -> None:
@@ -391,8 +419,10 @@ def test_a_value_that_is_not_a_string_makes_the_data_unavailable(
 
 def _spdx_files(license: dict[str, object]) -> list[bytes]:
     return [
-        json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", **license}]}).encode(),
-        json.dumps({"exceptions": [{"licenseExceptionId": "AdditionRef-Harbor-exception-1.0"}]}).encode(),
+        json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", "isDeprecatedLicenseId": False, **license}]}).encode(),
+        json.dumps(
+            {"exceptions": [{"licenseExceptionId": "AdditionRef-Harbor-exception-1.0", "isDeprecatedLicenseId": False}]}
+        ).encode(),
     ]
 
 
@@ -416,6 +446,29 @@ def _scancode_files(**fields: object) -> list[bytes]:
 MISTYPED_FIELDS: dict[str, tuple[rs.SourceFormat, list[bytes], str]] = {
     "spdx isOsiApproved missing": ("spdx-license-list", _spdx_files({}), "has no 'isOsiApproved'"),
     "spdx isOsiApproved a string": ("spdx-license-list", _spdx_files({"isOsiApproved": "false"}), "not true or false"),
+    "spdx isDeprecatedLicenseId missing": (
+        "spdx-license-list",
+        [json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", "isOsiApproved": True}]}).encode(), b'{"exceptions": []}'],
+        "has no 'isDeprecatedLicenseId'",
+    ),
+    "spdx isDeprecatedLicenseId of an exception a string": (
+        "spdx-license-list",
+        [
+            _spdx_files({"isOsiApproved": True})[0],
+            json.dumps({"exceptions": [{"licenseExceptionId": "X-exception", "isDeprecatedLicenseId": "no"}]}).encode(),
+        ],
+        "not true or false",
+    ),
+    "scancode is_unknown a string": (
+        "scancode-licensedb",
+        [*_scancode_files(), json.dumps({"key": "lantern", "is_unknown": "true"}).encode()],
+        "not true or false",
+    ),
+    "scancode per-license key missing": (
+        "scancode-licensedb",
+        [*_scancode_files(), json.dumps({"is_unknown": True}).encode()],
+        "no 'key'",
+    ),
     "fsf identifiers.spdx a string": (
         "fsf-api",
         _fsf_files({"tags": ["libre"], "identifiers": {"spdx": "LicenseRef-Lantern-1.0"}}),
@@ -456,16 +509,14 @@ MISTYPED_FIELDS: dict[str, tuple[rs.SourceFormat, list[bytes], str]] = {
 def test_a_field_of_the_wrong_type_is_a_layout_error(format: rs.SourceFormat, files: list[bytes], message: str) -> None:
     with pytest.raises(sourceformats.SourceFormatError, match=message) as raised:
         sourceformats.read(format, files)
+        sourceformats.read_marks(format, files)
     assert format in str(raised.value)
-    if format == "scancode-licensedb":
-        with pytest.raises(sourceformats.SourceFormatError, match=message):
-            sourceformats.read_exceptions(format, files)
 
 
 @pytest.mark.parametrize("order", [0, 1])
 def test_an_spdx_file_with_both_members_is_a_layout_error(order: int) -> None:
     both = json.dumps({"licenses": [], "exceptions": []}).encode()
-    licenses = json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", "isOsiApproved": True}]}).encode()
+    licenses = json.dumps({"licenses": [SPDX_LANTERN]}).encode()
     files = [both, licenses] if order == 0 else [licenses, both]
     with pytest.raises(sourceformats.SourceFormatError, match="both a licenses and an exceptions member"):
         sourceformats.read("spdx-license-list", files)
@@ -482,17 +533,19 @@ def _fedora_archive(files: list[tuple[str, bytes]]) -> list[bytes]:
 
 
 LANTERN_TOML = b'[license]\nexpression = "LicenseRef-Lantern-1.0"\nstatus = "allowed"\n'
-SPDX_EXCEPTIONS = json.dumps({"exceptions": [{"licenseExceptionId": "AdditionRef-Harbor-exception-1.0"}]}).encode()
+SPDX_LANTERN = {"licenseId": "LicenseRef-Lantern-1.0", "isOsiApproved": True, "isDeprecatedLicenseId": False}
+SPDX_HARBOR = {"licenseExceptionId": "AdditionRef-Harbor-exception-1.0", "isDeprecatedLicenseId": False}
+SPDX_EXCEPTIONS = json.dumps({"exceptions": [SPDX_HARBOR]}).encode()
 DUPLICATE_RECORD_KEYS: dict[str, tuple[rs.SourceFormat, list[bytes]]] = {
     "spdx licenseId": (
         "spdx-license-list",
-        [json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", "isOsiApproved": True}] * 2}).encode(), SPDX_EXCEPTIONS],
+        [json.dumps({"licenses": [SPDX_LANTERN] * 2}).encode(), SPDX_EXCEPTIONS],
     ),
     "spdx licenseExceptionId": (
         "spdx-license-list",
         [
             _spdx_files({"isOsiApproved": True})[0],
-            json.dumps({"exceptions": [{"licenseExceptionId": "AdditionRef-Harbor-exception-1.0"}] * 2}).encode(),
+            json.dumps({"exceptions": [SPDX_HARBOR] * 2}).encode(),
         ],
     ),
     "fsf-api member name": ("fsf-api", [b'{"licenses": {"Lantern": {"tags": ["libre"]}, "Lantern": {"tags": ["libre"]}}}']),
@@ -510,6 +563,10 @@ DUPLICATE_RECORD_KEYS: dict[str, tuple[rs.SourceFormat, list[bytes]]] = {
         [json.dumps({"ratings": [{"name": "Gold", "licenses": [{"id": "LicenseRef-Lantern-1.0"}]}] * 2}).encode()],
     ),
     "scancode license_key": ("scancode-licensedb", [json.dumps([_scancode_element(), _scancode_element()]).encode()]),
+    "scancode per-license key": (
+        "scancode-licensedb",
+        [*_scancode_files(), *[json.dumps({"key": "lantern"}).encode()] * 2],
+    ),
 }
 
 
@@ -517,6 +574,7 @@ DUPLICATE_RECORD_KEYS: dict[str, tuple[rs.SourceFormat, list[bytes]]] = {
 def test_a_record_key_that_occurs_twice_is_malformed_data(format: rs.SourceFormat, files: list[bytes]) -> None:
     with pytest.raises(sourceformats.SourceFormatError, match="twice"):
         sourceformats.read(format, files)
+        sourceformats.read_marks(format, files)
 
 
 def test_license_strings_that_are_not_record_keys_may_repeat() -> None:
@@ -607,7 +665,7 @@ def test_cli_fetch_and_validate_use_the_cache_dir(
     assert "osadl: cached" in capsys.readouterr().out
 
     document = ruleset.to_json()
-    document["defaults"].append(helpers.license_default("LicenseRef-scancode-custom"))
+    document["defaults"].append(helpers.license_default("LicenseRef-scancode-example-commercial"))
     canonical.write(path, document)
     assert cli.main(["--cache-dir", str(cache), "validate", "--ruleset", str(path)]) == cli.EXIT_OK
 
@@ -630,11 +688,38 @@ def test_a_ruleset_argument_is_a_path_and_never_a_name(
     assert "reference: the ruleset config given with --ruleset does not exist" in capsys.readouterr().err
 
 
+UNSTATED = [
+    "any-osi",
+    "any-osi-perl-modules",
+    "biosl-4.0",
+    "etalab-2.0-fr",
+    "free-unknown",
+    "generic-exception",
+    "generic-export-compliance",
+    "generic-tos",
+    "generic-trademark",
+    "here-disclaimer",
+    "license-file-reference",
+    "no-license",
+    "pcre2-exception",
+    "see-license",
+    "trademark-notice",
+    "unknown",
+    "unknown-license-reference",
+    "unknown-spdx",
+    "unstated",
+    "warranty-disclaimer",
+]
+
+
 def test_reference_ruleset_is_valid_and_canonical() -> None:
     path = configs.reference("ruleset")
     assert canonical.is_canonical(path.read_bytes())
     reference = rs.read(path)
     assert (reference.name, reference.version, reference.defaults) == ("reference", "1.0.0", ())
+    assert reference.providers == rs.Providers(("scancode-toolkit", "licensee"), "first-applicable")
+    pinned = [f.url.rsplit("/", 1)[1] for f in reference.sources["scancode"].files]
+    assert pinned == ["index.json", *(f"{name}.json" for name in UNSTATED)]
     assert validate_ruleset(path, sourcedata.open_index) == []
     for name, source in reference.sources.items():
         assert source.data_license != "NOASSERTION", name
@@ -655,6 +740,19 @@ def test_reference_ruleset_data_downloads_and_answers(tmp_path: Path) -> None:
     assert index.lookup("blue-oak-copyleft", "AGPL-3.0-only") == "network"
     assert index.lookup("scancode", "LicenseRef-scancode-public-domain") == "Public Domain"
     assert index.lookup("fedora", "Apache-2.0 WITH LLVM-exception") == "allowed"
+    unknown = [name for name in UNSTATED if index.is_unknown(f"LicenseRef-scancode-{name}")]
+    assert unknown == [
+        "free-unknown",
+        "license-file-reference",
+        "no-license",
+        "see-license",
+        "unknown",
+        "unknown-license-reference",
+        "unknown-spdx",
+    ]
+    assert index.is_deprecated("GPL-3.0") and not index.is_deprecated("GPL-3.0-only")
+    assert index.is_exception("Classpath-exception-2.0") and index.is_exception("LicenseRef-scancode-classpath-exception-2.0")
+    assert index.is_listed("LicenseRef-scancode-warranty-disclaimer") and not index.is_listed("LicenseRef-Harbor-1.0")
 
     document = reference.to_json()
     document["defaults"].append(helpers.license_default("MIT", "copyleft", "weak"))

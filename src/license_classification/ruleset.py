@@ -25,7 +25,26 @@ SourceFormat = Literal[
     "scancode-licensedb",
 ]
 Combining = Literal["most-restrictive", "least-restrictive"]
+Hearing = Literal["all", "first-applicable"]
+PROVIDERS = ("scancode-toolkit", "licensee")
 Treatment = Literal["count", "ignore", "undetermined"]
+
+
+@dataclass(frozen=True)
+class Providers:
+    """The evidence providers whose admitted detections give a file its licenses, in order, and how they combine."""
+
+    order: tuple[str, ...]
+    combining: Hearing
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {"order": list(self.order), "combining": self.combining}
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Providers":
+        """Build from a schema-valid JSON form."""
+        return cls(order=tuple(data["order"]), combining=data["combining"])
 
 
 @dataclass(frozen=True)
@@ -262,6 +281,7 @@ class Ruleset:
 
     name: str
     version: str
+    providers: Providers
     sources: Mapping[str, Source]
     authorities: Mapping[str, Authority]
     combination: Combination
@@ -273,6 +293,7 @@ class Ruleset:
             "schema_version": SCHEMA_VERSION,
             "name": self.name,
             "version": self.version,
+            "providers": self.providers.to_json(),
             "sources": {n: s.to_json() for n, s in self.sources.items()},
             AUTHORITIES: {n: a.to_json() for n, a in self.authorities.items()},
             "combination": self.combination.to_json(),
@@ -285,6 +306,7 @@ class Ruleset:
         return cls(
             name=data["name"],
             version=data["version"],
+            providers=Providers.from_json(data["providers"]),
             sources={n: Source.from_json(s) for n, s in data["sources"].items()},
             authorities={n: Authority.from_json(a) for n, a in data[AUTHORITIES].items()},
             combination=Combination.from_json(data["combination"]),
@@ -310,7 +332,11 @@ class RulesetError(Exception):
 
 
 def _source_problems(ruleset: Ruleset) -> list[str]:
-    found: list[str] = []
+    found = [
+        f"/providers/order/{index}: {name!r} is not a provider that scan runs, which are {' and '.join(PROVIDERS)}"
+        for index, name in enumerate(ruleset.providers.order)
+        if name not in PROVIDERS
+    ]
     for name, authority in ruleset.authorities.items():
         for index, step in enumerate(authority.order):
             where = f"/{AUTHORITIES}/{name}/order/{index}"
@@ -408,7 +434,7 @@ def _default_problems(ruleset: Ruleset) -> list[str]:
 
 
 def consistency_problems(ruleset: Ruleset) -> list[str]:
-    """Return the problems of a schema-valid ruleset that its schema cannot express, other than the rule that defaults cover only what no authority answers."""
+    """Return the problems of a schema-valid ruleset that its schema cannot express and that need no source data."""
     return _source_problems(ruleset) + _combination_problems(ruleset) + _default_problems(ruleset)
 
 
