@@ -113,7 +113,7 @@ All commands share these exit statuses:
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
 | 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, a declared reading that `review --add-reading` refuses, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
 | 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that is not a declaring file, a provider gave an answer in a form that the scan does not read, no local copy of a source's data file matches its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
-| 3 | An internal error: the evidence that `scan` produced fails its own schema or consistency checks, which is a defect of the tool. `scan` then writes no evidence. |
+| 3 | An internal error, which is a defect of the tool: the evidence that `scan` produced fails its own schema or consistency checks, or a command failed in a way that the tool does not expect, in which case it prints the Python traceback. `scan` then writes no evidence. |
 
 A usage error on the command line also exits with status 2, as is usual for Python's argument parser. So do options
 that do not go together, such as `review --add-reading` with `--json`.

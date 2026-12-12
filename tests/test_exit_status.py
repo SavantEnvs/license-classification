@@ -63,6 +63,19 @@ def test_scanned_evidence_that_fails_its_own_checks_is_an_internal_error(
     assert not (tmp_path / "evidence.json").exists()
 
 
+def test_an_unexpected_exception_is_an_internal_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = _plain_tree(tmp_path)
+
+    def broken(*args: Any) -> ev.Evidence:
+        raise AttributeError("'NoneType' object has no attribute 'path'")
+
+    monkeypatch.setattr(scan, "scan", broken)
+    assert cli.main(_scan_args(tmp_path, source)) == cli.EXIT_INTERNAL
+    assert "license-classification scan: internal error: AttributeError" in capsys.readouterr().err
+
+
 def test_a_determination_that_cannot_be_written_is_unavailable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

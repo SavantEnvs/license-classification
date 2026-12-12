@@ -3,6 +3,7 @@
 import argparse
 import functools
 import sys
+import traceback
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -354,5 +355,10 @@ def parser() -> argparse.ArgumentParser:
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command line and return its exit status."""
     args = parser().parse_args(argv)
-    status: int = args.handler(args)
+    try:
+        status: int = args.handler(args)
+    except Exception as error:
+        traceback.print_exc()
+        print(f"license-classification {args.command}: internal error: {error!r}", file=sys.stderr)
+        return EXIT_INTERNAL
     return status
