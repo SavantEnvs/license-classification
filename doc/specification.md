@@ -437,9 +437,9 @@ The `license` string has an exact form, which the ruleset schema checks: one nam
 followed by ` WITH ` and a second such name, where `WITH` is in capitals with exactly one space on each side. Neither
 name may begin with `DocumentRef-`, `AdditionRef-`, or `LicenseRef-sha256-`, the last because a text is the subject
 `{"text_sha256": t}` and never a license. So `X with Y`, `X  WITH Y`, and `LicenseRef-sha256-…` fail the schema, while
-`LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06` passes it. The string is not split into tokens; it is the subject as
-written. Rule 5 of section 5.3 adds that neither name is a keyword, and rule 6 that a `LicenseRef-` name is one that a
-source of the ruleset lists, which the Liferay name above is not under the reference ruleset. Two subjects are equal
+`LicenseRef-Example-1.0` passes it. The string is not split into tokens; it is the subject as written. Rule 5 of
+section 5.3 adds that neither name is a keyword, and rule 6 that a `LicenseRef-` name is one that a source of the
+ruleset lists, which `LicenseRef-Example-1.0` is not under the reference ruleset. Two subjects are equal
 when they have the same type and equal strings, compared exactly. Section 5.3 says which defaults are well typed.
 
 ## 4. Source data
@@ -634,8 +634,8 @@ some walk asks about.
    key (section 4.2). A default on a misspelled name would validate and never be consulted, and the sources are the
    ruleset's own record of which names exist, so a name that none of them lists makes the ruleset invalid. Under the
    reference ruleset, a default on `LicenseRef-scancode-warranty-disclaimer` passes this rule, since the `scancode`
-   source has an entry for it, and a default on `LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06` fails it. An identifier
-   without the prefix `LicenseRef-` is not checked by this rule.
+   source has an entry for it, and a default on `LicenseRef-Example-1.0` fails it. An identifier without the prefix
+   `LicenseRef-` is not checked by this rule.
 
 ### 5.4 Gates
 

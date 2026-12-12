@@ -64,7 +64,7 @@ def test_default_on_a_licenseref_name_that_a_source_lists_passes(tmp_path: Path)
 
 @pytest.mark.parametrize(
     "license_id",
-    ["LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06", "MIT WITH LicenseRef-scancode-custom-exception"],
+    ["LicenseRef-Example-1.0", "MIT WITH LicenseRef-scancode-custom-exception"],
 )
 def test_default_on_a_licenseref_name_that_no_source_lists_fails(tmp_path: Path, license_id: str) -> None:
     document = helpers.ruleset()
@@ -232,7 +232,7 @@ def test_inconsistent_ruleset_fails(tmp_path: Path, document: dict[str, Any], ex
 SCHEMA_SUBJECTS = {
     "MIT": True,
     "GPL-2.0-only WITH Classpath-exception-2.0": True,
-    "LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06": True,
+    "LicenseRef-Example-1.0": True,
     "X with Y": False,
     "X  WITH Y": False,
     "LicenseRef-sha256-" + "a" * 64: False,
