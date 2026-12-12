@@ -19,7 +19,7 @@ the project declares terms that match no published license:
 | `README.md` | A title and one sentence, with no license. |
 | `src/odd.c` | A comment saying that the file "is licensed under the Harbor terms", with no terms. |
 | `src/minizip/` | A copy of minizip with its own zlib `LICENSE`. |
-| `vendor/bsdlib/`, `lib/zstd/` | BSD-licensed code in a `vendor` directory, and in a directory that `.gitmodules` declares as a submodule. |
+| `vendor/bsdlib/` | BSD-licensed code in a `vendor` directory. |
 | `tests/helper.c` | A test helper under GPL-2.0-or-later. |
 | `docs/guide.md` | Documentation without license text. |
 
@@ -62,7 +62,7 @@ The result is `undetermined`. `review` explains why, and says who can settle eac
 
 ```console
 $ license-classification review tiny.evidence.json
-Evidence of https://github.com/example/tiny.git at f4e04ccb8324adaf259b32cf71e176d4f59b2c8a
+Evidence of https://github.com/example/tiny.git at fc542e17813a9f7e31cd6e2b32d20a0528a086c0
 
 Files that declare the license: 3
   LICENSE (license 'licen[cs]e')
