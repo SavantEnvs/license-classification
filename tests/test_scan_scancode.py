@@ -148,6 +148,22 @@ def test_a_manifest_refers_only_from_its_license_field(tmp_path: Path) -> None:
     assert [f.path for f in document.files] == ["setup.py"]
 
 
+def test_a_file_with_a_scan_error_refers_to_nothing(tmp_path: Path) -> None:
+    from license_classification import scancode_session
+
+    root = tmp_path / "refers"
+    root.mkdir()
+    (root / "README.md").write_text("# refers\n\nSee the file LICENSE for details.\n")
+    (root / "LICENSE").write_bytes((FIXTURE / "LICENSE").read_bytes())
+    session = scancode_session.Session(root.resolve(), 0, 60, 4 << 30, 1)
+    session.scan(["README.md"])
+    assert session.referenced("README.md", False) == ["LICENSE"]
+    readme = session.codebase.get_resource(f"{session.root}/README.md")
+    readme.scan_errors.append("ERROR: for scanner: packages: timeout")
+    assert session.referenced("README.md", False) == []
+    scancode_session.remove_temporary_files()
+
+
 def _allocate(_: tuple[str, str]) -> Any:
     return bytearray(1 << 30)
 

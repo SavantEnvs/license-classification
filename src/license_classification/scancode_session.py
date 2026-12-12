@@ -146,9 +146,12 @@ class Session:
     def referenced(self, path: str, manifest: bool) -> list[str]:
         """Return the paths, relative to the root, of the files that ScanCode's own lookup finds for the referenced
         file names of the rules of the matches of a scanned file's detections: those of the license fields of its
-        package data for a manifest, and those of its text otherwise."""
+        package data for a manifest, and those of its text otherwise, or none for a file whose scan has errors, since
+        the evidence records no detection of it."""
         scanned = self.codebase.get_resource(self._path(path))
         mappings: list[Any] = []
+        if scanned.scan_errors:
+            return []
         if manifest:
             for package in scanned.package_data:
                 mappings.extend(package.get("license_detections") or [])
