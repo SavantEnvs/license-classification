@@ -7,30 +7,37 @@ from license_classification import canonical, configs
 
 SHA_A = "a" * 64
 SHA_B = "b" * 64
+SHA_C = "c" * 64
+SHA_D = "d" * 64
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 TREE = "89abcdef0123456789abcdef0123456789abcdef"
 PRODUCER = {"name": "license-classification", "version": "0.1.0"}
 SCANCODE = {"name": "scancode-toolkit", "version": "33.0.0"}
+LICENSEE = {"name": "licensee", "version": "10.1.0"}
 CORE: dict[str, Any] = {
     "schema_version": 1,
     "license_files": ["licen[cs]e", "copying", "!*.c"],
     "declaring_files": ["/readme", "/readme.*", "!*third[-_.]party*"],
-    "declaring_labels": ["text", "notice", "tag"],
     "manifests": ["/package.json"],
 }
-DECLARED_BY_LICENSE: dict[str, Any] = {"by": "license_files", "pattern": "licen[cs]e"}
 DECLARES = "declares the project's license"
-ROLES: dict[str, Any] = {
+SCANCODE_CONFIG: dict[str, Any] = {
     "schema_version": 1,
-    "name": "example",
-    "version": "1.0.0",
-    "rules": [
-        {"pattern": "vendor/", "role": "vendored", "reason": "a directory of third-party code"},
-        {"kind": "submodule", "role": "vendored", "reason": "a git submodule declared in .gitmodules"},
+    "license_score": 0,
+    "timeout": 600,
+    "declaring_flags": ["is_license_text", "is_license_notice", "is_license_tag"],
+    "rules_of_evidence": [
+        {"id": "S1", "own_matches": "none", "verdict": "excluded", "reason": "copied from another file"},
+        {"id": "S2", "kinds": ["license", "manifest"], "verdict": "admitted", "reason": "a license file declares"},
+        {"id": "S4", "kinds": ["readme", "reference"], "own_matches": "none-declaring", "verdict": "excluded",
+         "reason": "a mention does not declare"},
     ],
 }
-SCANCODE_CONFIG: dict[str, Any] = {"schema_version": 1, "license_score": 0, "timeout": 600}
-LICENSEE_CONFIG: dict[str, Any] = {"schema_version": 1, "confidence": 70}
+LICENSEE_CONFIG: dict[str, Any] = {
+    "schema_version": 1,
+    "confidence": 70,
+    "rules_of_evidence": [{"id": "L1", "matchers": ["exact", "dice"], "verdict": "admitted", "reason": "a text"}],
+}
 
 
 def record(content: dict[str, Any]) -> dict[str, Any]:
@@ -43,9 +50,11 @@ def producer() -> dict[str, Any]:
     return {**PRODUCER, "config": record(CORE)}
 
 
-def tool_run(tool: dict[str, str], config: dict[str, Any] | None = None) -> dict[str, Any]:
-    """Return a scanning tool of example evidence, with its config."""
-    return {**tool, "config": record(SCANCODE_CONFIG if config is None else config)}
+def provider(
+    tool: dict[str, str], config: dict[str, Any] | None = None, unknown: list[str] | None = None
+) -> dict[str, Any]:
+    """Return an evidence provider of example evidence, with its config and its unknown identifiers."""
+    return {**tool, "config": record(SCANCODE_CONFIG if config is None else config), "unknown": unknown or []}
 
 
 def reference_config(name: configs.ScanConfigName) -> dict[str, Any]:
@@ -53,57 +62,104 @@ def reference_config(name: configs.ScanConfigName) -> dict[str, Any]:
     return configs.read(name, configs.reference(name))
 
 
-def evidence() -> dict[str, Any]:
-    """Return a valid license evidence document of a deep scan, with one declaring and one discovered file."""
+def scancode_raw(rule: str, **flags: bool) -> dict[str, Any]:
+    """Return ScanCode's description of a match of a rule, with the given flags of the rule set."""
     return {
+        "rule_identifier": rule,
+        "score": "100.0",
+        "matched_length": 12,
+        "match_coverage": "100.0",
+        "rule_relevance": 100,
+        **{f"is_license_{name}": flags.get(name, False) for name in ("text", "notice", "reference", "tag", "intro", "clue")},
+        "referenced_filenames": [],
+    }
+
+
+def evidence() -> dict[str, Any]:
+    """Return a valid license evidence document with a license file, a README, and a file that the README refers to."""
+    unknown = "LicenseRef-scancode-unknown-license-reference"
+    see = {**scancode_raw("unknown-license-reference_20.RULE", reference=True), "referenced_filenames": ["GNU_GPL"]}
+    document: dict[str, Any] = {
         "schema_version": 1,
         "snapshot": {"repository": "https://github.com/example/project", "commit": COMMIT, "tree": TREE},
         "producer": producer(),
-        "tools": [tool_run(SCANCODE)],
-        "deep": True,
-        "roles_file": record(ROLES),
+        "providers": [provider(LICENSEE, LICENSEE_CONFIG), provider(SCANCODE, unknown=[unknown])],
         "files": [
+            {"path": "GNU_GPL", "sha256": SHA_B, "text_sha256": SHA_B, "kind": "reference", "referenced_by": ["README"]},
+            {"path": "LICENSE", "sha256": SHA_A, "text_sha256": SHA_A, "kind": "license", "pattern": "licen[cs]e"},
             {
-                "path": "LICENSE",
-                "sha256": SHA_A,
-                "role": "project",
-                "role_reason": DECLARES,
-                "declaration": dict(DECLARED_BY_LICENSE),
-            },
-            {
-                "path": "vendor/codec/LICENSE",
-                "sha256": SHA_B,
-                "role": "vendored",
-                "role_reason": "under vendor/, compiled by the top-level build",
+                "path": "README",
+                "sha256": SHA_C,
+                "text_sha256": SHA_C,
+                "kind": "readme",
+                "pattern": "/readme",
+                "errors": [{"provider": LICENSEE, "message": "licensee could not read the file"}],
             },
         ],
         "findings": [
+            {"path": "GNU_GPL", "provider": SCANCODE, "detections": []},
             {
                 "path": "LICENSE",
-                "tool": {"name": "scancode-toolkit", "version": "33.0.0"},
+                "provider": LICENSEE,
                 "detections": [
                     {
-                        "kind": "license",
-                        "expression": "MIT OR Apache-2.0",
-                        "scores": {"score": "100.0"},
+                        "expression": "MIT",
+                        "text_sha256": SHA_A,
+                        "verdict": "admitted",
+                        "rule_of_evidence": "L1",
                         "matches": [
                             {
-                                "rule": "mit_or_apache-2.0_1.RULE",
-                                "labels": ["text"],
-                                "expression": "MIT OR Apache-2.0",
-                                "start_line": 1,
-                                "end_line": 21,
+                                "expression": "MIT",
+                                "from_file": "LICENSE",
+                                "text_sha256": SHA_A,
+                                "raw": {"name": "dice", "confidence": "98.25"},
                             }
                         ],
                     }
                 ],
             },
             {
-                "path": "vendor/codec/LICENSE",
-                "tool": {"name": "scancode-toolkit", "version": "33.0.0"},
+                "path": "LICENSE",
+                "provider": SCANCODE,
                 "detections": [
-                    {"kind": "license", "expression": "LicenseRef-scancode-public-domain", "scores": {"matched_length": 12}},
-                    {"kind": "unknown", "text_sha256": SHA_A, "scores": {"score": "41.5"}},
+                    {
+                        "expression": "MIT OR Apache-2.0",
+                        "text_sha256": SHA_A,
+                        "verdict": "admitted",
+                        "rule_of_evidence": "S2",
+                        "matches": [
+                            {
+                                "expression": "MIT OR Apache-2.0",
+                                "from_file": "LICENSE",
+                                "start_line": 1,
+                                "end_line": 21,
+                                "text_sha256": SHA_A,
+                                "raw": scancode_raw("mit_or_apache-2.0_1.RULE", text=True),
+                            }
+                        ],
+                    }
+                ],
+            },
+            {
+                "path": "README",
+                "provider": SCANCODE,
+                "detections": [
+                    {
+                        "expression": unknown,
+                        "text_sha256": SHA_D,
+                        "verdict": "excluded",
+                        "rule_of_evidence": "S4",
+                        "matches": [
+                            {
+                                "expression": unknown,
+                                "from_file": "README",
+                                "start_line": 3,
+                                "end_line": 3,
+                                "text_sha256": SHA_D,
+                                "raw": see,
+                            }
+                        ],
+                    }
                 ],
             },
         ],
@@ -111,7 +167,7 @@ def evidence() -> dict[str, Any]:
             {
                 "id": "r1",
                 "kind": "declared",
-                "statement": "The README says the two license files are alternatives.",
+                "statement": "The README says the two licenses are alternatives.",
                 "files": ["LICENSE"],
                 "reader": {"kind": "person", "id": "reviewer@example.com"},
                 "date": "2026-12-01",
@@ -122,13 +178,13 @@ def evidence() -> dict[str, Any]:
             {
                 "id": "r2",
                 "kind": "role",
-                "statement": "vendor/codec is a bundled copy of another project.",
-                "files": ["vendor/codec/LICENSE"],
+                "statement": "GNU_GPL covers only the build scripts.",
+                "files": ["GNU_GPL"],
                 "reader": {"kind": "agent", "id": "reader-model"},
                 "date": "2026-12-02",
                 "supersedes": [],
-                "path": "vendor/codec",
-                "role": "vendored",
+                "path": "GNU_GPL",
+                "role": "build",
             },
             {
                 "id": "r3",
@@ -141,6 +197,7 @@ def evidence() -> dict[str, Any]:
             },
         ],
     }
+    return copy.deepcopy(document)
 
 
 def ruleset() -> dict[str, Any]:

@@ -1,127 +1,99 @@
 {
   "$defs": {
-    "declaration": {
-      "description": "Why a file declares the project's license: the member of the core config and the pattern of it that selected the file, or the declaring files that name it.",
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "by": {
-              "enum": [
-                "license_files",
-                "declaring_files",
-                "manifests"
-              ]
-            },
-            "pattern": {
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "by",
-            "pattern"
-          ],
-          "type": "object"
-        },
-        {
-          "additionalProperties": false,
-          "properties": {
-            "by": {
-              "const": "reference"
-            },
-            "referenced_by": {
-              "items": {
-                "$ref": "#/$defs/path"
-              },
-              "minItems": 1,
-              "type": "array",
-              "uniqueItems": true
-            }
-          },
-          "required": [
-            "by",
-            "referenced_by"
-          ],
-          "type": "object"
-        }
-      ]
-    },
     "detection": {
-      "oneOf": [
-        {
-          "additionalProperties": false,
-          "description": "Text the tool matched to a published license.",
-          "properties": {
-            "expression": {
-              "$ref": "#/$defs/expression"
-            },
-            "kind": {
-              "const": "license"
-            },
-            "matches": {
-              "items": {
-                "$ref": "#/$defs/match"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            "scores": {
-              "$ref": "#/$defs/scores"
-            }
-          },
-          "required": [
-            "kind",
-            "expression",
-            "scores"
-          ],
-          "type": "object"
+      "additionalProperties": false,
+      "description": "What a provider reports as one license statement, with the verdict of the provider's rules of evidence.",
+      "properties": {
+        "expression": {
+          "$ref": "#/$defs/expression"
         },
-        {
-          "additionalProperties": false,
-          "description": "Text that looks like a license but matches no published one, named only by its hash.",
-          "properties": {
-            "kind": {
-              "const": "unknown"
-            },
-            "matches": {
-              "items": {
-                "$ref": "#/$defs/match"
-              },
-              "minItems": 1,
-              "type": "array"
-            },
-            "scores": {
-              "$ref": "#/$defs/scores"
-            },
-            "text_sha256": {
-              "$ref": "#/$defs/sha256"
-            }
+        "matches": {
+          "items": {
+            "$ref": "#/$defs/match"
           },
-          "required": [
-            "kind",
-            "text_sha256",
-            "scores"
-          ],
-          "type": "object"
+          "minItems": 1,
+          "type": "array"
+        },
+        "rule_of_evidence": {
+          "description": "The id of the rule of evidence that gave the verdict, absent when no rule applied.",
+          "minLength": 1,
+          "type": "string"
+        },
+        "text_sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "verdict": {
+          "enum": [
+            "admitted",
+            "excluded",
+            "contested"
+          ]
         }
-      ]
+      },
+      "required": [
+        "expression",
+        "text_sha256",
+        "verdict",
+        "matches"
+      ],
+      "type": "object"
     },
     "expression": {
-      "description": "An SPDX license expression over SPDX identifiers and LicenseRef-scancode-<key> names.",
+      "description": "A license expression in SPDX terms, as the provider or the reader wrote it.",
       "minLength": 1,
-      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-|LicenseRef-(?!scancode-)))[A-Za-z0-9.+() -]+(?![\\s\\S])",
+      "pattern": "^(?!.*(?:^|[ (])(?:DocumentRef-|AdditionRef-))[A-Za-z0-9.+() -]+(?![\\s\\S])",
       "type": "string"
     },
     "file": {
-      "additionalProperties": false,
-      "description": "A declaring file, or, in a deep scan, a discovered file, and the role of the code it covers.",
-      "properties": {
-        "declaration": {
-          "$ref": "#/$defs/declaration"
+      "description": "A declaring file: a regular file of the tree in which the project declares its license, with its digests, its kind, and why it is a declaring file.",
+      "oneOf": [
+        {
+          "not": {
+            "required": [
+              "pattern"
+            ]
+          },
+          "properties": {
+            "kind": {
+              "const": "reference"
+            }
+          },
+          "required": [
+            "referenced_by"
+          ]
         },
+        {
+          "properties": {
+            "kind": {
+              "const": "license"
+            }
+          },
+          "required": [
+            "pattern"
+          ]
+        },
+        {
+          "not": {
+            "required": [
+              "referenced_by"
+            ]
+          },
+          "properties": {
+            "kind": {
+              "enum": [
+                "readme",
+                "manifest"
+              ]
+            }
+          },
+          "required": [
+            "pattern"
+          ]
+        }
+      ],
+      "properties": {
         "errors": {
-          "description": "The errors of tools that could not read the file, so that their findings for it are missing or incomplete.",
+          "description": "The errors of the providers that could not read the file.",
           "items": {
             "additionalProperties": false,
             "properties": {
@@ -129,12 +101,12 @@
                 "minLength": 1,
                 "type": "string"
               },
-              "tool": {
-                "$ref": "#/$defs/tool"
+              "provider": {
+                "$ref": "#/$defs/provider"
               }
             },
             "required": [
-              "tool",
+              "provider",
               "message"
             ],
             "type": "object"
@@ -142,37 +114,122 @@
           "minItems": 1,
           "type": "array"
         },
+        "kind": {
+          "description": "Why the file declares: a license file of the root, a file of the declaring-file list, a package manifest, or a file that only other declaring files refer to.",
+          "enum": [
+            "license",
+            "readme",
+            "manifest",
+            "reference"
+          ]
+        },
         "path": {
           "$ref": "#/$defs/path"
         },
-        "role": {
-          "$ref": "#/$defs/role"
-        },
-        "role_reason": {
-          "description": "Why the file has this role, for example the location or build rule it was inferred from.",
+        "pattern": {
+          "description": "The pattern of the core config that made the file a declaring file of its kind.",
           "minLength": 1,
           "type": "string"
         },
+        "referenced_by": {
+          "description": "Only for a file that is a declaring file because other declaring files refer to it: those files, in code-point order.",
+          "items": {
+            "$ref": "#/$defs/path"
+          },
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
         "sha256": {
-          "description": "The SHA-256 digest of the file's bytes.",
-          "pattern": "^[0-9a-f]{64}(?![\\s\\S])",
-          "type": "string"
+          "$ref": "#/$defs/sha256",
+          "description": "The SHA-256 digest of the file's bytes."
+        },
+        "text_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "The SHA-256 digest of the file's text, with its line ends made line feeds."
         }
       },
       "required": [
         "path",
         "sha256",
-        "role",
-        "role_reason"
+        "text_sha256",
+        "kind"
       ],
-      "type": "object"
+      "type": "object",
+      "unevaluatedProperties": false
     },
     "finding": {
       "additionalProperties": false,
-      "description": "The raw output of one tool for one file.",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "provider": {
+                "properties": {
+                  "name": {
+                    "const": "scancode-toolkit"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "detections": {
+                "items": {
+                  "properties": {
+                    "matches": {
+                      "items": {
+                        "properties": {
+                          "raw": {
+                            "$ref": "#/$defs/scancode_raw"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "provider": {
+                "properties": {
+                  "name": {
+                    "const": "licensee"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "detections": {
+                "items": {
+                  "properties": {
+                    "matches": {
+                      "items": {
+                        "properties": {
+                          "raw": {
+                            "$ref": "#/$defs/licensee_raw"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "description": "The answer of one provider about one declaring file that it read.",
       "properties": {
         "detections": {
-          "description": "The licenses and unknown texts the tool found in the file; empty when the tool examined the file and named no license, as licensee does with NOASSERTION.",
+          "description": "The provider's detections in the file, in its order; empty when it read the file and found nothing.",
           "items": {
             "$ref": "#/$defs/detection"
           },
@@ -181,20 +238,48 @@
         "path": {
           "$ref": "#/$defs/path"
         },
-        "tool": {
-          "$ref": "#/$defs/tool"
+        "provider": {
+          "$ref": "#/$defs/provider"
         }
       },
       "required": [
         "path",
-        "tool",
+        "provider",
         "detections"
       ],
       "type": "object"
     },
+    "identifier": {
+      "description": "A license identifier: SPDX's short identifier or a LicenseRef- name.",
+      "pattern": "^[A-Za-z0-9.+-]+(?![\\s\\S])",
+      "type": "string"
+    },
+    "licensee_raw": {
+      "additionalProperties": {
+        "$ref": "#/$defs/raw_value"
+      },
+      "description": "licensee's matcher object as given, or the empty object.",
+      "properties": {
+        "confidence": {
+          "$ref": "#/$defs/number"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "match": {
       "additionalProperties": false,
-      "description": "One match of a ScanCode Toolkit detection, verbatim: the identifier of the rule it came from, that rule's labels and license expression, the lines the match spans, and the files the rule names.",
+      "dependentRequired": {
+        "end_line": [
+          "start_line"
+        ],
+        "start_line": [
+          "end_line"
+        ]
+      },
+      "description": "A span of text that makes up a detection, with the provider's own description of it.",
       "properties": {
         "end_line": {
           "minimum": 1,
@@ -203,45 +288,27 @@
         "expression": {
           "$ref": "#/$defs/expression"
         },
-        "labels": {
-          "description": "The labels of the rule, in ScanCode's order, from its is_license_* flags: whether the rule is a full license text, a notice, a reference to a license, a structured tag, an introduction to a license statement, or a mere clue.",
-          "items": {
-            "enum": [
-              "text",
-              "notice",
-              "reference",
-              "tag",
-              "intro",
-              "clue"
-            ]
-          },
-          "type": "array",
-          "uniqueItems": true
+        "from_file": {
+          "$ref": "#/$defs/path",
+          "description": "The path of the file whose text the match covers."
         },
-        "names": {
-          "description": "Only in a declaring file: the other regular files of the tree that the rule of the match refers to, in code-point order. A match of an unknown detection that names a file only points to it, as in 'see COPYING', and does not count.",
-          "items": {
-            "$ref": "#/$defs/path"
-          },
-          "minItems": 1,
-          "type": "array",
-          "uniqueItems": true
-        },
-        "rule": {
-          "minLength": 1,
-          "type": "string"
+        "raw": {
+          "description": "The provider's own description of the match, verbatim.",
+          "type": "object"
         },
         "start_line": {
           "minimum": 1,
           "type": "integer"
+        },
+        "text_sha256": {
+          "$ref": "#/$defs/sha256"
         }
       },
       "required": [
-        "rule",
-        "labels",
         "expression",
-        "start_line",
-        "end_line"
+        "from_file",
+        "text_sha256",
+        "raw"
       ],
       "type": "object"
     },
@@ -250,11 +317,159 @@
       "pattern": "^[a-z0-9][a-z0-9._-]*(?![\\s\\S])",
       "type": "string"
     },
+    "number": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?![\\s\\S])",
+          "type": "string"
+        }
+      ],
+      "description": "A number, as an integer or, when it has a fraction, as a decimal string."
+    },
     "path": {
       "description": "A relative POSIX path inside the snapshot, without '.' or '..' segments.",
       "minLength": 1,
       "pattern": "^(?!/)(?![\\s\\S]*//)(?![\\s\\S]*/(?![\\s\\S]))(?!(?:[\\s\\S]*/)?\\.\\.?(?:/|(?![\\s\\S])))[^\\u0000]+(?![\\s\\S])",
       "type": "string"
+    },
+    "provider": {
+      "additionalProperties": false,
+      "description": "An evidence provider, by name and version, as findings and file errors name it.",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/provider_name"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "version"
+      ],
+      "type": "object"
+    },
+    "provider_name": {
+      "enum": [
+        "scancode-toolkit",
+        "licensee"
+      ]
+    },
+    "provider_run": {
+      "description": "An evidence provider that ran over the snapshot, with its version, the record of its configuration, which holds its rules of evidence, and the identifiers in its answers that it marks as unknown.",
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "config": {
+              "additionalProperties": false,
+              "description": "The record of ScanCode Toolkit's configuration: its content and the SHA-256 digest of its canonical form.",
+              "properties": {
+                "content": {
+                  "$ref": "scancode.schema.json"
+                },
+                "sha256": {
+                  "$ref": "#/$defs/sha256"
+                }
+              },
+              "required": [
+                "sha256",
+                "content"
+              ],
+              "type": "object"
+            },
+            "declared_expression": {
+              "$ref": "#/$defs/expression",
+              "description": "ScanCode's own conclusion of the license that the declaring files declare, which no determination reads."
+            },
+            "name": {
+              "const": "scancode-toolkit"
+            },
+            "unknown": {
+              "$ref": "#/$defs/unknown"
+            },
+            "version": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "version",
+            "config",
+            "unknown"
+          ],
+          "type": "object"
+        },
+        {
+          "additionalProperties": false,
+          "properties": {
+            "config": {
+              "additionalProperties": false,
+              "description": "The record of licensee's configuration: its content and the SHA-256 digest of its canonical form.",
+              "properties": {
+                "content": {
+                  "$ref": "licensee.schema.json"
+                },
+                "sha256": {
+                  "$ref": "#/$defs/sha256"
+                }
+              },
+              "required": [
+                "sha256",
+                "content"
+              ],
+              "type": "object"
+            },
+            "name": {
+              "const": "licensee"
+            },
+            "unknown": {
+              "$ref": "#/$defs/unknown"
+            },
+            "version": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "version",
+            "config",
+            "unknown"
+          ],
+          "type": "object"
+        }
+      ]
+    },
+    "raw_value": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "integer",
+            "boolean",
+            "null"
+          ]
+        },
+        {
+          "items": {
+            "$ref": "#/$defs/raw_value"
+          },
+          "type": "array"
+        },
+        {
+          "additionalProperties": {
+            "$ref": "#/$defs/raw_value"
+          },
+          "type": "object"
+        }
+      ],
+      "description": "A JSON value without a number that has a fraction."
     },
     "reading": {
       "description": "What a reader established from the files where the tools could not.",
@@ -395,19 +610,64 @@
         "unclear"
       ]
     },
-    "scores": {
-      "additionalProperties": {
-        "anyOf": [
-          {
-            "type": "integer"
-          },
-          {
-            "pattern": "^-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?![\\s\\S])",
+    "scancode_raw": {
+      "additionalProperties": false,
+      "description": "ScanCode's description of a match: figures of the match and the flags and referenced file names of its rule, under ScanCode's own names.",
+      "properties": {
+        "is_license_clue": {
+          "type": "boolean"
+        },
+        "is_license_intro": {
+          "type": "boolean"
+        },
+        "is_license_notice": {
+          "type": "boolean"
+        },
+        "is_license_reference": {
+          "type": "boolean"
+        },
+        "is_license_tag": {
+          "type": "boolean"
+        },
+        "is_license_text": {
+          "type": "boolean"
+        },
+        "match_coverage": {
+          "$ref": "#/$defs/number"
+        },
+        "matched_length": {
+          "$ref": "#/$defs/number"
+        },
+        "referenced_filenames": {
+          "items": {
             "type": "string"
-          }
-        ]
+          },
+          "type": "array"
+        },
+        "rule_identifier": {
+          "type": "string"
+        },
+        "rule_relevance": {
+          "$ref": "#/$defs/number"
+        },
+        "score": {
+          "$ref": "#/$defs/number"
+        }
       },
-      "description": "The tool's raw scores, as integers or as decimal strings.",
+      "required": [
+        "rule_identifier",
+        "score",
+        "matched_length",
+        "match_coverage",
+        "rule_relevance",
+        "is_license_text",
+        "is_license_notice",
+        "is_license_reference",
+        "is_license_tag",
+        "is_license_intro",
+        "is_license_clue",
+        "referenced_filenames"
+      ],
       "type": "object"
     },
     "sha256": {
@@ -442,77 +702,22 @@
       ],
       "type": "object"
     },
-    "tool": {
-      "additionalProperties": false,
-      "description": "A program, by name and version.",
-      "properties": {
-        "name": {
-          "$ref": "#/$defs/name"
-        },
-        "version": {
-          "minLength": 1,
-          "type": "string"
-        }
+    "unknown": {
+      "description": "The identifiers that the provider marks as unknown in its answers, in code-point order.",
+      "items": {
+        "$ref": "#/$defs/identifier"
       },
-      "required": [
-        "name",
-        "version"
-      ],
-      "type": "object"
-    },
-    "tool_run": {
-      "additionalProperties": false,
-      "description": "A scanning tool that ran, by name and version, with the configuration it ran with and, optionally, its own summary of the license the project declares.",
-      "properties": {
-        "config": {
-          "additionalProperties": false,
-          "description": "The record of the tool's configuration: its content and the SHA-256 digest of its canonical form.",
-          "properties": {
-            "content": {
-              "description": "The tool's configuration file, as read; each tool defines its own.",
-              "type": "object"
-            },
-            "sha256": {
-              "$ref": "#/$defs/sha256"
-            }
-          },
-          "required": [
-            "sha256",
-            "content"
-          ],
-          "type": "object"
-        },
-        "declared_expression": {
-          "$ref": "#/$defs/expression",
-          "description": "The tool's own conclusion of the license the project declares, which no determination reads."
-        },
-        "name": {
-          "$ref": "#/$defs/name"
-        },
-        "version": {
-          "minLength": 1,
-          "type": "string"
-        }
-      },
-      "required": [
-        "name",
-        "version",
-        "config"
-      ],
-      "type": "object"
+      "type": "array",
+      "uniqueItems": true
     }
   },
   "$id": "https://github.com/savantenvs/license-classification/schemas/license-evidence.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
-  "description": "The facts extracted from one snapshot of source code. It depends only on the snapshot, the versions of the scanning tools and their configurations, whether the scan was deep and, if it was, the roles file, and the version and core config of the program that produced it.",
+  "description": "The facts about one snapshot: what each evidence provider answered about each declaring file, with the verdict of the provider's rules of evidence on each detection, and the readings that people recorded. It depends only on the snapshot, the versions of the providers and their configurations, and the version and core config of the program that wrote it.",
   "properties": {
-    "deep": {
-      "description": "Whether the scan was deep: whether it read the whole tree, or only the declaring files.",
-      "type": "boolean"
-    },
     "files": {
-      "description": "Every declaring file and, in a deep scan, every discovered file.",
+      "description": "Every declaring file.",
       "items": {
         "$ref": "#/$defs/file"
       },
@@ -526,7 +731,7 @@
     },
     "producer": {
       "additionalProperties": false,
-      "description": "The program that produced the evidence, by running the scanning tools and turning their output into files and findings, with its version and the core config that decided which files declare the project's license and which are license files. It is not a scanning tool, so no finding or file error names it.",
+      "description": "The program that wrote the evidence by running the providers and recording their answers, with its version and the record of the core config that decided which files declare the project's license and of which kind.",
       "properties": {
         "config": {
           "additionalProperties": false,
@@ -560,50 +765,32 @@
       ],
       "type": "object"
     },
+    "providers": {
+      "description": "The evidence providers that ran over the snapshot, at least one. A provider that is not listed did not run, so the absence of its findings says nothing about the files.",
+      "items": {
+        "$ref": "#/$defs/provider_run"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
     "readings": {
       "items": {
         "$ref": "#/$defs/reading"
       },
       "type": "array"
     },
-    "roles_file": {
-      "additionalProperties": false,
-      "description": "Only in a deep scan: the record of the roles file whose rules gave the discovered files their roles, its content and the SHA-256 digest of its canonical form.",
-      "properties": {
-        "content": {
-          "$ref": "roles.schema.json"
-        },
-        "sha256": {
-          "$ref": "#/$defs/sha256"
-        }
-      },
-      "required": [
-        "sha256",
-        "content"
-      ],
-      "type": "object"
-    },
     "schema_version": {
       "const": 1
     },
     "snapshot": {
       "$ref": "#/$defs/snapshot"
-    },
-    "tools": {
-      "description": "The scanning tools that ran over the snapshot, with their versions and configurations, at least one. A tool that is not listed did not run, so the absence of its findings says nothing about the files.",
-      "items": {
-        "$ref": "#/$defs/tool_run"
-      },
-      "minItems": 1,
-      "type": "array"
     }
   },
   "required": [
     "schema_version",
     "snapshot",
     "producer",
-    "tools",
-    "deep",
+    "providers",
     "files",
     "findings",
     "readings"

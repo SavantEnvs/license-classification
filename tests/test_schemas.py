@@ -1,4 +1,5 @@
 import copy
+import hashlib
 import json
 from collections.abc import Callable
 from pathlib import Path
@@ -103,7 +104,6 @@ EXAMPLES: dict[schema.SchemaName, Callable[[], dict[str, Any]]] = {
     "ruleset": helpers.ruleset,
     "determination": helpers.determination,
     "core": lambda: dict(helpers.CORE),
-    "roles": lambda: dict(helpers.ROLES),
     "scancode": lambda: dict(helpers.SCANCODE_CONFIG),
     "licensee": lambda: dict(helpers.LICENSEE_CONFIG),
 }
@@ -112,10 +112,12 @@ TRAILING_NEWLINE: dict[str, tuple[schema.SchemaName, Mutation]] = {
     "evidence commit": ("license-evidence", _newline("snapshot/commit")),
     "evidence tree": ("license-evidence", _newline("snapshot/tree")),
     "file digest": ("license-evidence", _newline("files/0/sha256")),
-    "tool name": ("license-evidence", _newline("findings/0/tool/name")),
-    "detection expression": ("license-evidence", _newline("findings/0/detections/0/expression")),
-    "text digest": ("license-evidence", _newline("findings/1/detections/1/text_sha256")),
-    "decimal score": ("license-evidence", _newline("findings/0/detections/0/scores/score")),
+    "provider name": ("license-evidence", _newline("findings/0/provider/name")),
+    "detection expression": ("license-evidence", _newline("findings/1/detections/0/expression")),
+    "text digest": ("license-evidence", _newline("findings/1/detections/0/text_sha256")),
+    "file text digest": ("license-evidence", _newline("files/0/text_sha256")),
+    "decimal score": ("license-evidence", _newline("findings/2/detections/0/matches/0/raw/score")),
+    "unknown identifier": ("license-evidence", _newline("providers/1/unknown/0")),
     "reading id": ("license-evidence", _newline("readings/0/id")),
     "reading date": ("license-evidence", _newline("readings/0/date")),
     "ruleset name": ("ruleset", _newline("name")),
@@ -144,8 +146,7 @@ TRAILING_NEWLINE: dict[str, tuple[schema.SchemaName, Mutation]] = {
     "subject license": ("determination", _newline("licenses/0/subject/license")),
     "decided by source": ("determination", _newline("licenses/0/answers/open-source/decided_by/source")),
     "concluded expression": ("determination", _newline("concluded/expression")),
-    "roles file name": ("roles", _newline("name")),
-    "config record digest": ("license-evidence", _newline("roles_file/sha256")),
+    "config record digest": ("license-evidence", _newline("providers/0/config/sha256")),
 }
 
 
@@ -171,9 +172,7 @@ def test_schemas_ship_in_canonical_form() -> None:
         ("ruleset", helpers.ruleset()),
         ("determination", helpers.determination()),
         ("core", helpers.CORE),
-        ("roles", helpers.ROLES),
         ("core", helpers.reference_config("core")),
-        ("roles", helpers.reference_config("roles")),
         ("scancode", helpers.reference_config("scancode")),
         ("licensee", helpers.reference_config("licensee")),
         ("scancode", helpers.SCANCODE_CONFIG),
@@ -206,51 +205,70 @@ EVIDENCE_INVALID: dict[str, Mutation] = {
     "missing schema_version": _delete("schema_version"),
     "wrong schema_version": _set("schema_version", 2),
     "short commit": _set("snapshot/commit", "abc123"),
-    "unknown role": _set("files/0/role", "library"),
-    "missing role_reason": _delete("files/0/role_reason"),
-    "absolute path": _set("files/0/path", "/LICENSE"),
-    "dot-dot path": _set("files/0/path", "a/../LICENSE"),
-    "dot path": _set("files/0/path", "./LICENSE"),
-    "trailing slash": _set("files/0/path", "vendor/"),
-    "uppercase digest": _set("files/0/sha256", "A" * 64),
-    "invented LicenseRef": _set("findings/0/detections/0/expression", "MIT OR LicenseRef-judged-custom"),
-    "DocumentRef": _set("findings/0/detections/0/expression", "DocumentRef-x:LicenseRef-y"),
-    "unknown without hash": _delete("findings/1/detections/1/text_sha256"),
-    "unknown with a name": _set("findings/1/detections/1/expression", "MIT"),
-    "float score": _set("findings/0/detections/0/scores/score", 99.5),
-    "non-decimal score": _set("findings/0/detections/0/scores/score", "high"),
+    "a file with a role": _set("files/1/role", "project"),
+    "unknown kind": _set("files/1/kind", "notice"),
+    "missing kind": _delete("files/1/kind"),
+    "missing text digest": _delete("files/1/text_sha256"),
+    "license file without a pattern": _delete("files/1/pattern"),
+    "readme with referring files": _set("files/2/referenced_by", ["LICENSE"]),
+    "reference with a pattern": _set("files/0/pattern", "gnu_gpl"),
+    "reference without referring files": _delete("files/0/referenced_by"),
+    "empty referring files": _set("files/0/referenced_by", []),
+    "empty errors": _set("files/2/errors", []),
+    "error naming a tool": _set("files/2/errors/0", {"tool": helpers.LICENSEE, "message": "x"}),
+    "absolute path": _set("files/1/path", "/LICENSE"),
+    "dot-dot path": _set("files/1/path", "a/../LICENSE"),
+    "dot path": _set("files/1/path", "./LICENSE"),
+    "trailing slash": _set("files/1/path", "vendor/"),
+    "uppercase digest": _set("files/1/sha256", "A" * 64),
+    "DocumentRef": _set("findings/2/detections/0/expression", "DocumentRef-x:LicenseRef-y"),
+    "AdditionRef": _set("findings/2/detections/0/expression", "MIT WITH AdditionRef-x"),
+    "detection without a verdict": _delete("findings/2/detections/0/verdict"),
+    "unknown verdict": _set("findings/2/detections/0/verdict", "heard"),
+    "detection without a text digest": _delete("findings/2/detections/0/text_sha256"),
+    "empty rule of evidence": _set("findings/2/detections/0/rule_of_evidence", ""),
+    "detection with scores": _set("findings/2/detections/0/scores", {}),
+    "detection with a kind": _set("findings/2/detections/0/kind", "license"),
+    "empty matches": _set("findings/2/detections/0/matches", []),
+    "match without from_file": _delete("findings/2/detections/0/matches/0/from_file"),
+    "match without raw": _delete("findings/2/detections/0/matches/0/raw"),
+    "match without a text digest": _delete("findings/2/detections/0/matches/0/text_sha256"),
+    "match with a start line alone": _delete("findings/2/detections/0/matches/0/end_line"),
+    "match with an end line alone": _delete("findings/2/detections/0/matches/0/start_line"),
+    "match at line zero": _set("findings/2/detections/0/matches/0/start_line", 0),
+    "match with names": _set("findings/2/detections/0/matches/0/names", ["COPYING"]),
+    "float score": _set("findings/2/detections/0/matches/0/raw/score", 99.5),
+    "non-decimal score": _set("findings/2/detections/0/matches/0/raw/score", "high"),
+    "scancode raw without a flag": _delete("findings/2/detections/0/matches/0/raw/is_license_tag"),
+    "scancode raw with an extra member": _set("findings/2/detections/0/matches/0/raw/matcher", "2-aho"),
+    "licensee raw with a float": _set("findings/1/detections/0/matches/0/raw/confidence", 98.25),
+    "licensee raw with a nested float": _set("findings/1/detections/0/matches/0/raw/extra", {"a": [0.5]}),
     "reader kind": _set("readings/0/reader/kind", "model"),
     "bad date": _set("readings/0/date", "2026-13-01"),
+    "a date that is not a calendar date": _set("readings/0/date", "2026-02-30"),
     "reading cites no files": _set("readings/0/files", []),
     "role reading without role": _delete("readings/1/role"),
     "role reading on the whole snapshot": _set("readings/1/path", "."),
     "note reading with role fields": _set("readings/2/role", "vendored"),
     "unknown reading kind": _set("readings/2/kind", "judgement"),
     "extra top-level field": _set("license", "MIT"),
-    "label outside scancode's": _set("findings/0/detections/0/matches/0/labels", ["grant"]),
-    "label in its flag form": _set("findings/0/detections/0/matches/0/labels", ["is_license_text"]),
-    "repeated label": _set("findings/0/detections/0/matches/0/labels", ["text", "text"]),
-    "empty matches": _set("findings/0/detections/0/matches", []),
-    "match without a rule": _delete("findings/0/detections/0/matches/0/rule"),
-    "match without labels": _delete("findings/0/detections/0/matches/0/labels"),
-    "match without lines": _delete("findings/0/detections/0/matches/0/end_line"),
-    "match at line zero": _set("findings/0/detections/0/matches/0/start_line", 0),
-    "match with an invented LicenseRef": _set("findings/0/detections/0/matches/0/expression", "LicenseRef-mine"),
-    "match with an extra member": _set("findings/0/detections/0/matches/0/score", 100),
-    "detection with license_flags": _set("findings/0/detections/0/license_flags", ["is_license_text"]),
+    "tools instead of providers": lambda d: d.update({"tools": d.pop("providers")}),
+    "a deep scan": _set("deep", False),
+    "no providers": _set("providers", []),
+    "an unknown provider": _set("providers/0/name", "fossology"),
+    "provider without unknown": _delete("providers/1/unknown"),
+    "repeated unknown identifier": _set("providers/1/unknown", ["X", "X"]),
+    "declared expression of licensee": _set("providers/0/declared_expression", "MIT"),
     "producer without a config": _delete("producer/config"),
-    "tool without a config": _delete("tools/0/config"),
-    "missing deep": _delete("deep"),
-    "deep that is not a boolean": _set("deep", "yes"),
-    "declaration by an unknown member": _set("files/0/declaration/by", "notices"),
-    "reference declaration with a pattern": _set("files/0/declaration", {"by": "reference", "pattern": "x"}),
-    "reference declaration without files": _set("files/0/declaration", {"by": "reference", "referenced_by": []}),
-    "declared expression outside the expression pattern": _set("tools/0/declared_expression", "LicenseRef-mine"),
-    "config record with a path": _set("roles_file/path", "/etc/xdg/license-classification/roles.json"),
+    "provider without a config": _delete("providers/0/config"),
+    "config record with a path": _set("providers/0/config/path", "/etc/xdg/license-classification/licensee.json"),
     "config record without content": _delete("producer/config/content"),
     "core config content outside its schema": _set("producer/config/content/license_files", "licen[cs]e"),
-    "roles file content outside its schema": _set("roles_file/content/rules/0/role", "library"),
-    "tool config that is not an object": _set("tools/0/config/content", [1]),
+    "core config with declaring labels": _set("producer/config/content/declaring_labels", ["text"]),
+    "scancode config outside its schema": _set("providers/1/config/content/timeout", 0),
+    "licensee config under scancode's schema": lambda d: d["providers"][0]["config"].update(
+        helpers.record(helpers.SCANCODE_CONFIG)
+    ),
 }
 
 
@@ -261,70 +279,56 @@ def test_invalid_evidence_is_rejected(mutation: Mutation) -> None:
     assert schema.problems("license-evidence", document) != []
 
 
-CORE_LABELS_INVALID: dict[str, Any] = {
-    "a label outside scancode's": ["text", "grant"],
-    "the flag form of a label": ["is_license_text"],
-    "a repeated label": ["tag", "tag"],
-    "a label that is not a list": "text",
-}
-
-
-@pytest.mark.parametrize("labels", CORE_LABELS_INVALID.values(), ids=CORE_LABELS_INVALID.keys())
-def test_a_core_config_with_invalid_declaring_labels_is_rejected(labels: Any) -> None:
-    assert schema.problems("core", {**helpers.CORE, "declaring_labels": labels}) != []
+@pytest.mark.parametrize(
+    "expression", ["LicenseRef-Liferay-DXP-EULA-2.0.0-2023-06", "GPL-3.0", "MIT AND(BSD-2-Clause)", "mit with x"]
+)
+def test_a_provider_expression_is_recorded_as_written(expression: str) -> None:
     document = helpers.evidence()
-    document["producer"]["config"] = helpers.record({**helpers.CORE, "declaring_labels": labels})
-    assert schema.problems("license-evidence", document) != []
-
-
-@pytest.mark.parametrize("labels", [[], ["clue", "intro", "tag", "reference", "notice", "text"]])
-def test_a_core_config_takes_any_set_of_scancodes_six_labels(labels: list[str]) -> None:
-    assert schema.problems("core", {**helpers.CORE, "declaring_labels": labels}) == []
-
-
-def test_a_core_config_without_declaring_labels_is_rejected() -> None:
-    core = {k: v for k, v in helpers.CORE.items() if k != "declaring_labels"}
-    assert schema.problems("core", core) != []
-    document = helpers.evidence()
-    document["producer"]["config"] = helpers.record(core)
-    assert schema.problems("license-evidence", document) != []
-
-
-def _shallow(document: dict[str, Any]) -> None:
-    """Make evidence that keeps its discovered file claim that the scan was not deep."""
-    document["deep"] = False
-    del document["roles_file"]
+    helpers.set_at(document, "findings/2/detections/0/expression", expression)
+    assert schema.problems("license-evidence", document) == []
+    assert evidence.consistency_problems(document) == []
 
 
 EVIDENCE_INCONSISTENT: dict[str, Mutation] = {
-    "duplicate file": lambda d: d["files"].append(copy.deepcopy(d["files"][0])),
-    "finding for an unlisted file": _set("findings/0/path", "COPYING"),
-    "second finding of one tool": lambda d: d["findings"].append(copy.deepcopy(d["findings"][0])),
-    "malformed expression": _set("findings/0/detections/0/expression", "MIT AND"),
-    "labels out of order": _set("findings/0/detections/0/matches/0/labels", ["tag", "text"]),
-    "malformed match expression": _set("findings/0/detections/0/matches/0/expression", "MIT OR"),
-    "match that ends before it starts": _set("findings/0/detections/0/matches/0/start_line", 22),
+    "duplicate file": lambda d: d["files"].append(copy.deepcopy(d["files"][1])),
+    "second entry of a provider": lambda d: d["providers"].append(copy.deepcopy(d["providers"][0])),
+    "finding for an unlisted file": _set("findings/2/path", "COPYING"),
+    "second finding of one provider": lambda d: d["findings"].append(copy.deepcopy(d["findings"][1])),
+    "finding of a provider that did not run": _set("findings/2/provider/version", "32.0.0"),
+    "error of a provider that did not run": _set("files/2/errors/0/provider/version", "9"),
+    "finding and error of one file": lambda d: d["findings"].append(
+        {"path": "README", "provider": helpers.LICENSEE, "detections": []}
+    ),
+    "match from an unlisted file": _set("findings/2/detections/0/matches/0/from_file", "COPYING"),
+    "malformed expression": _set("findings/2/detections/0/expression", "MIT AND"),
+    "malformed match expression": _set("findings/2/detections/0/matches/0/expression", "MIT OR"),
+    "reserved detection name": _set("findings/2/detections/0/expression", "licenseref-SHA256-" + "a" * 64),
+    "reserved match name": _set("findings/2/detections/0/matches/0/expression", "LicenseRef-sha256-x"),
+    "reserved unknown name": _set("providers/1/unknown", ["LicenseRef-sha256-x"]),
+    "unknown out of order": _set("providers/1/unknown", ["b", "a"]),
+    "match that ends before it starts": _set("findings/2/detections/0/matches/0/start_line", 22),
+    "rule of evidence that the config lacks": _set("findings/2/detections/0/rule_of_evidence", "S9"),
+    "rule of evidence of another provider": _set("findings/2/detections/0/rule_of_evidence", "L1"),
+    "admitted without a rule": _delete("findings/2/detections/0/rule_of_evidence"),
     "duplicate reading id": _set("readings/1/id", "r1"),
     "supersedes a later reading": _set("readings/0/supersedes", ["r2"]),
     "supersedes a newer reading": _set("readings/2/date", "2026-11-30"),
-    "config digest not of its content": _set("tools/0/config/sha256", helpers.SHA_A),
-    "roles file digest not of its content": _set("roles_file/sha256", helpers.SHA_B),
+    "a text name of a reading without a digest": _set("readings/0/expression", "LicenseRef-sha256-abc"),
+    "config digest not of its content": _set("providers/0/config/sha256", helpers.SHA_A),
+    "producer digest not of its content": _set("producer/config/sha256", helpers.SHA_A),
     "core config with an invalid pattern": lambda d: d["producer"].update(
         {"config": helpers.record({**helpers.CORE, "manifests": ["Package.json"]})}
     ),
-    "deep scan without a roles file": lambda d: d.pop("roles_file"),
-    "roles file in a scan that is not deep": _set("deep", False),
-    "discovered file in a scan that is not deep": _shallow,
-    "declaration by a pattern the core config lacks": _set("files/0/declaration/pattern", "notice"),
-    "declaration by a pattern of another member": _set("files/0/declaration/by", "declaring_files"),
-    "reference by a discovered file": _set(
-        "files/0/declaration", {"by": "reference", "referenced_by": ["vendor/codec/LICENSE"]}
+    "provider config whose rules share an id": lambda d: d["providers"][0].update(
+        {"config": helpers.record({**helpers.LICENSEE_CONFIG, "rules_of_evidence": [
+            helpers.LICENSEE_CONFIG["rules_of_evidence"][0], helpers.LICENSEE_CONFIG["rules_of_evidence"][0]
+        ]})}
     ),
-    "reference by the file itself": _set("files/0/declaration", {"by": "reference", "referenced_by": ["LICENSE"]}),
-    "malformed declared expression": _set("tools/0/declared_expression", "MIT OR"),
-    "roles file with a negated pattern": lambda d: d.update(
-        {"roles_file": helpers.record({**helpers.ROLES, "rules": [{"pattern": "!vendor/", "role": "project", "reason": "r"}]})}
-    ),
+    "pattern the core config lacks": _set("files/1/pattern", "notice"),
+    "pattern of another list": _set("files/2/pattern", "licen[cs]e"),
+    "referred by an unlisted file": _set("files/0/referenced_by", ["COPYING"]),
+    "referred by itself": _set("files/0/referenced_by", ["GNU_GPL"]),
+    "malformed declared expression": _set("providers/1/declared_expression", "MIT OR"),
 }
 
 
@@ -336,6 +340,22 @@ def test_inconsistent_evidence_is_rejected(mutation: Mutation) -> None:
     assert evidence.consistency_problems(document) != []
 
 
+def test_a_contested_detection_needs_no_rule() -> None:
+    document = helpers.evidence()
+    helpers.set_at(document, "findings/2/detections/0/verdict", "contested")
+    del document["findings"][2]["detections"][0]["rule_of_evidence"]
+    assert schema.problems("license-evidence", document) == []
+    assert evidence.consistency_problems(document) == []
+
+
+def test_digests_of_several_texts_combine_into_one() -> None:
+    assert evidence.dig([helpers.SHA_A]) == helpers.SHA_A
+    assert evidence.dig([helpers.SHA_A, helpers.SHA_A]) == helpers.SHA_A
+    combined = hashlib.sha256(f"{helpers.SHA_A}\n{helpers.SHA_B}".encode()).hexdigest()
+    assert evidence.dig([helpers.SHA_A, helpers.SHA_B, helpers.SHA_A]) == combined
+    assert evidence.dig([helpers.SHA_B, helpers.SHA_A]) != combined
+
+
 def test_evidence_reads_and_writes_canonically(tmp_path: Path) -> None:
     document = helpers.evidence()
     document["files"].reverse()
@@ -345,13 +365,13 @@ def test_evidence_reads_and_writes_canonically(tmp_path: Path) -> None:
     assert evidence.Evidence.from_json(loaded.to_json()).to_json() == loaded.to_json()
     loaded.write(tmp_path / "out.json")
     assert canonical.is_canonical((tmp_path / "out.json").read_bytes())
-    assert loaded.to_json()["files"][0]["path"] == "LICENSE"
+    assert loaded.to_json()["files"][0]["path"] == "GNU_GPL"
     assert loaded.sha256() == canonical.sha256(helpers.evidence())
 
 
 def test_evidence_read_reports_inconsistency(tmp_path: Path) -> None:
     document = helpers.evidence()
-    document["findings"][0]["path"] = "COPYING"
+    document["findings"][1]["path"] = "COPYING"
     path = tmp_path / "license-evidence.json"
     path.write_text(json.dumps(document))
     with pytest.raises(schema.DocumentError) as raised:
@@ -424,13 +444,6 @@ def test_invalid_determination_is_rejected(mutation: Mutation) -> None:
     assert schema.problems("determination", document) != []
 
 
-@pytest.mark.parametrize("role", ["example", "optional"])
-def test_ort_roles_are_accepted(role: str) -> None:
-    document = helpers.evidence()
-    document["files"][1]["role"] = role
-    assert schema.problems("license-evidence", document) == []
-
-
 def test_decided_by_a_default_is_valid() -> None:
     document = helpers.determination()
     document["licenses"][0]["answers"]["copyleft"]["decided_by"] = {
@@ -477,65 +490,12 @@ def test_determination_is_byte_identical_for_reordered_input(tmp_path: Path) -> 
     )
 
 
-def test_evidence_lists_the_tools_that_ran() -> None:
+def test_evidence_lists_the_providers_that_ran() -> None:
     document = helpers.evidence()
     assert evidence.Evidence.from_json(document).to_json() == document
-    document["tools"] = [{**helpers.SCANCODE, "version": "32.0.0", "config": helpers.record(helpers.SCANCODE_CONFIG)}]
+    document["providers"][1]["version"] = "32.0.0"
     assert evidence.consistency_problems(document) == [
-        "/findings/0: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
-        "/findings/1: tool 'scancode-toolkit' at version '33.0.0' is not in tools",
+        "/findings/0: the provider 'scancode-toolkit' at version '33.0.0' is not in providers",
+        "/findings/2: the provider 'scancode-toolkit' at version '33.0.0' is not in providers",
+        "/findings/3: the provider 'scancode-toolkit' at version '33.0.0' is not in providers",
     ]
-    document["tools"] = []
-    assert schema.problems("license-evidence", document) != []
-    del document["tools"]
-    assert schema.problems("license-evidence", document) != []
-
-
-def test_evidence_names_its_producer_apart_from_the_tools() -> None:
-    document = helpers.evidence()
-    producer = evidence.Evidence.from_json(document).producer
-    assert producer.tool == evidence.Tool("license-classification", "0.1.0")
-    assert producer.config.content == helpers.CORE
-    document["tools"].append({**helpers.PRODUCER, "config": helpers.record(helpers.SCANCODE_CONFIG)})
-    assert evidence.consistency_problems(document) == [
-        "/tools/1: 'license-classification' is the producer of the evidence, not a scanning tool"
-    ]
-    del document["producer"]
-    assert schema.problems("license-evidence", document) != []
-
-
-def test_evidence_records_the_errors_of_tools_that_could_not_read_a_file() -> None:
-    document = helpers.evidence()
-    tool = dict(helpers.SCANCODE)
-    document["files"][1]["errors"] = [{"tool": tool, "message": "timeout"}]
-    assert schema.problems("license-evidence", document) == []
-    assert evidence.consistency_problems(document) == []
-    assert evidence.Evidence.from_json(document).to_json() == document
-    document["files"][1]["errors"] = []
-    assert schema.problems("license-evidence", document) != []
-    document["files"][1]["errors"] = [{"tool": {"name": "licensee", "version": "10.1.0"}, "message": "timeout"}]
-    assert evidence.consistency_problems(document) == [
-        "/files/1/errors/0: tool 'licensee' at version '10.1.0' is not in tools"
-    ]
-
-
-def test_a_config_record_is_its_content_and_the_digest_of_its_canonical_form() -> None:
-    content = {"timeout": 600, "schema_version": 1, "license_score": 0}
-    record = evidence.ConfigRecord(content)
-    assert record.sha256 == "75fec6a639ddbe580d614e404895a2cf3c4f14f8784ec5f162d36daa54a4831a"
-    assert record.to_json() == {"sha256": record.sha256, "content": content}
-    assert evidence.ConfigRecord.from_json(record.to_json()) == record
-
-
-def test_the_evidence_names_no_path_or_origin_of_a_config() -> None:
-    def keys(node: object) -> set[str]:
-        if isinstance(node, dict):
-            members = cast(dict[str, object], node)
-            return set(members) | {k for v in members.values() for k in keys(v)}
-        if isinstance(node, list):
-            return {k for v in cast(list[object], node) for k in keys(v)}
-        return set()
-
-    document = helpers.evidence()
-    found = keys([document["producer"]["config"], document["roles_file"], document["tools"][0]["config"]])
-    assert found & {"path", "origin", "step", "location"} == set()

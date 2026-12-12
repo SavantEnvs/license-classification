@@ -1,22 +1,44 @@
-"""The license evidence of a snapshot: its files, the tools' findings, and readers' readings."""
+"""The license evidence of a snapshot: its declaring files, the providers' findings, and readers' readings."""
 
 import datetime
+import hashlib
+import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, TypeAlias, get_args
 
-from license_classification import canonical, patterns, schema, spdx
+from license_classification import canonical, configs, schema, spdx
 
 SCHEMA_VERSION = 1
+SCANCODE = "scancode-toolkit"
+LICENSEE = "licensee"
+RESERVED_PREFIX = "licenseref-sha256-"
+_TEXT_NAME = re.compile(r"LicenseRef-sha256-[0-9a-f]{64}")
 
 Role = Literal["project", "vendored", "build", "test", "docs", "example", "optional", "assets", "unclear"]
 ROLES: tuple[Role, ...] = get_args(Role)
 ReaderKind = Literal["person", "agent"]
-Label = Literal["text", "notice", "reference", "tag", "intro", "clue"]
-LABELS: tuple[Label, ...] = get_args(Label)
-DeclarationBy = Literal["license_files", "declaring_files", "manifests", "reference"]
-Score: TypeAlias = int | str
+Kind = Literal["license", "readme", "manifest", "reference"]
+KINDS: tuple[Kind, ...] = get_args(Kind)
+Verdict = Literal["admitted", "excluded", "contested"]
+
+_PROVIDER_CONFIGS: Mapping[str, configs.ScanConfigName] = {SCANCODE: "scancode", LICENSEE: "licensee"}
+_PATTERN_LISTS: Mapping[str, str] = {"license": "license_files", "readme": "declaring_files", "manifest": "manifests"}
+
+
+def dig(digests: Sequence[str]) -> str:
+    """Return the digest that stands for a sequence of text digests: their common digest when they are all equal, and
+    otherwise the digest of their distinct values joined with line feeds."""
+    distinct = list(dict.fromkeys(digests))
+    if len(distinct) == 1:
+        return distinct[0]
+    return hashlib.sha256("\n".join(distinct).encode("utf-8")).hexdigest()
+
+
+def identifiers(expression: str) -> list[str]:
+    """Return the identifiers of an expression: its tokens other than keywords and parentheses."""
+    return [word for word in spdx.WORD.findall(expression) if word.upper() not in spdx.KEYWORDS]
 
 
 @dataclass(frozen=True)
@@ -39,7 +61,7 @@ class Snapshot:
 
 @dataclass(frozen=True)
 class Tool:
-    """A program by name and version, as findings and file errors name it."""
+    """A provider by name and version, as findings and file errors name it."""
 
     name: str
     version: str
@@ -76,98 +98,87 @@ class ConfigRecord:
 
 
 @dataclass(frozen=True)
-class ToolRun:
-    """A program that ran over the snapshot, with its version, the configuration it ran with, and the license it
-    concluded the project declares, if it concludes one."""
+class Provider:
+    """A program that ran over the snapshot: an evidence provider, with the identifiers it marked as unknown and, for
+    ScanCode, its own summary of the declared license; or the producer, which records neither."""
 
     name: str
     version: str
     config: ConfigRecord
+    unknown: tuple[str, ...] = ()
     declared_expression: str | None = None
 
     @property
     def tool(self) -> Tool:
-        """Return the program by name and version, as findings and file errors name it."""
+        """Return the provider by name and version, as findings and file errors name it."""
         return Tool(self.name, self.version)
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without a declared expression when there is none."""
-        document: dict[str, Any] = {"name": self.name, "version": self.version, "config": self.config.to_json()}
+        """Return the JSON form of an evidence provider, without a declared expression when there is none."""
+        document = self.producer_json()
+        document["unknown"] = list(self.unknown)
         if self.declared_expression is not None:
             document["declared_expression"] = self.declared_expression
         return document
 
+    def producer_json(self) -> dict[str, Any]:
+        """Return the JSON form of the producer: its name, its version, and its config."""
+        return {"name": self.name, "version": self.version, "config": self.config.to_json()}
+
     @classmethod
-    def from_json(cls, data: Mapping[str, Any]) -> "ToolRun":
-        """Build from a schema-valid JSON form."""
+    def from_json(cls, data: Mapping[str, Any]) -> "Provider":
+        """Build from a schema-valid JSON form of a provider or of the producer."""
         return cls(
             name=data["name"],
             version=data["version"],
             config=ConfigRecord.from_json(data["config"]),
+            unknown=tuple(data.get("unknown", ())),
             declared_expression=data.get("declared_expression"),
         )
 
 
 @dataclass(frozen=True)
 class FileError:
-    """An error of a tool that could not read a file."""
+    """An error of a provider that could not read a file."""
 
-    tool: Tool
+    provider: Tool
     message: str
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
-        return {"tool": self.tool.to_json(), "message": self.message}
+        return {"provider": self.provider.to_json(), "message": self.message}
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "FileError":
         """Build from a schema-valid JSON form."""
-        return cls(tool=Tool.from_json(data["tool"]), message=data["message"])
-
-
-@dataclass(frozen=True)
-class Declaration:
-    """Why a file declares the project's license: the member of the core config and the pattern that selected it, or
-    the declaring files that name it."""
-
-    by: DeclarationBy
-    pattern: str | None = None
-    referenced_by: tuple[str, ...] = ()
-
-    def to_json(self) -> dict[str, Any]:
-        """Return the JSON form."""
-        if self.by == "reference":
-            return {"by": self.by, "referenced_by": list(self.referenced_by)}
-        return {"by": self.by, "pattern": self.pattern}
-
-    @classmethod
-    def from_json(cls, data: Mapping[str, Any]) -> "Declaration":
-        """Build from a schema-valid JSON form."""
-        return cls(by=data["by"], pattern=data.get("pattern"), referenced_by=tuple(data.get("referenced_by", ())))
+        return cls(provider=Tool.from_json(data["provider"]), message=data["message"])
 
 
 @dataclass(frozen=True)
 class File:
-    """A declaring or discovered file, the role of the code it covers, why it declares the project's license if it
-    does, and the errors of tools that could not read it."""
+    """A declaring file: its digests, its kind, the pattern that selected it or the declaring files that refer to it,
+    and the errors of providers that could not read it."""
 
     path: str
     sha256: str
-    role: Role
-    role_reason: str
+    text_sha256: str
+    kind: Kind
+    pattern: str | None = None
+    referenced_by: tuple[str, ...] = ()
     errors: tuple[FileError, ...] = ()
-    declaration: Declaration | None = None
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without errors when there are none and without a declaration on a discovered file."""
+        """Return the JSON form, leaving out the members that do not apply."""
         document: dict[str, Any] = {
             "path": self.path,
             "sha256": self.sha256,
-            "role": self.role,
-            "role_reason": self.role_reason,
+            "text_sha256": self.text_sha256,
+            "kind": self.kind,
         }
-        if self.declaration is not None:
-            document["declaration"] = self.declaration.to_json()
+        if self.pattern is not None:
+            document["pattern"] = self.pattern
+        if self.referenced_by:
+            document["referenced_by"] = list(self.referenced_by)
         if self.errors:
             document["errors"] = [e.to_json() for e in self.errors]
         return document
@@ -175,120 +186,113 @@ class File:
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "File":
         """Build from a schema-valid JSON form."""
-        declaration = data.get("declaration")
         return cls(
             path=data["path"],
             sha256=data["sha256"],
-            role=data["role"],
-            role_reason=data["role_reason"],
-            errors=tuple(FileError.from_json(e) for e in data.get("errors", [])),
-            declaration=None if declaration is None else Declaration.from_json(declaration),
+            text_sha256=data["text_sha256"],
+            kind=data["kind"],
+            pattern=data.get("pattern"),
+            referenced_by=tuple(data.get("referenced_by", ())),
+            errors=tuple(FileError.from_json(e) for e in data.get("errors", ())),
         )
 
 
 @dataclass(frozen=True)
 class Match:
-    """One match of a ScanCode detection: the rule it came from, the labels and the license expression of that rule,
-    the lines the match spans, and, in a declaring file, the other regular files of the tree that the rule names."""
+    """A span of text that makes up a detection: its expression, the file whose text it covers, its lines when the
+    provider gives them, its text digest, and the provider's own description of it."""
 
-    rule: str
-    labels: tuple[Label, ...]
     expression: str
-    start_line: int
-    end_line: int
-    names: tuple[str, ...] = ()
+    from_file: str
+    text_sha256: str
+    raw: Mapping[str, Any]
+    start_line: int | None = None
+    end_line: int | None = None
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without names when the match names no file."""
+        """Return the JSON form, without lines when the match has none."""
         document: dict[str, Any] = {
-            "rule": self.rule,
-            "labels": list(self.labels),
             "expression": self.expression,
-            "start_line": self.start_line,
-            "end_line": self.end_line,
+            "from_file": self.from_file,
+            "text_sha256": self.text_sha256,
+            "raw": dict(self.raw),
         }
-        if self.names:
-            document["names"] = list(self.names)
+        if self.start_line is not None and self.end_line is not None:
+            document["start_line"] = self.start_line
+            document["end_line"] = self.end_line
         return document
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Match":
         """Build from a schema-valid JSON form."""
         return cls(
-            rule=data["rule"],
-            labels=tuple(data["labels"]),
             expression=data["expression"],
-            start_line=data["start_line"],
-            end_line=data["end_line"],
-            names=tuple(data.get("names", ())),
+            from_file=data["from_file"],
+            text_sha256=data["text_sha256"],
+            raw=data["raw"],
+            start_line=data.get("start_line"),
+            end_line=data.get("end_line"),
         )
 
 
-def _with_matches(document: dict[str, Any], matches: tuple[Match, ...]) -> dict[str, Any]:
-    if matches:
-        document["matches"] = [m.to_json() for m in matches]
-    return document
-
-
 @dataclass(frozen=True)
-class LicenseDetection:
-    """Text a tool matched to published licenses, as an SPDX expression, with ScanCode's matches that make it up."""
+class Detection:
+    """What a provider reports as one license statement: its expression, its text digest, the verdict of the
+    provider's rules of evidence with the rule that gave it, and its matches."""
 
     expression: str
-    scores: Mapping[str, Score]
-    matches: tuple[Match, ...] = ()
-
-    def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without matches when there are none."""
-        return _with_matches({"kind": "license", "expression": self.expression, "scores": dict(self.scores)}, self.matches)
-
-
-@dataclass(frozen=True)
-class UnknownDetection:
-    """Text that looks like a license but matches no published one, named by its hash, with ScanCode's matches that
-    make it up."""
-
     text_sha256: str
-    scores: Mapping[str, Score]
-    matches: tuple[Match, ...] = ()
+    verdict: Verdict
+    rule_of_evidence: str | None
+    matches: tuple[Match, ...]
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, without matches when there are none."""
-        return _with_matches(
-            {"kind": "unknown", "text_sha256": self.text_sha256, "scores": dict(self.scores)}, self.matches
+        """Return the JSON form, without a rule of evidence when no rule applied."""
+        document: dict[str, Any] = {
+            "expression": self.expression,
+            "text_sha256": self.text_sha256,
+            "verdict": self.verdict,
+            "matches": [m.to_json() for m in self.matches],
+        }
+        if self.rule_of_evidence is not None:
+            document["rule_of_evidence"] = self.rule_of_evidence
+        return document
+
+    @classmethod
+    def from_json(cls, data: Mapping[str, Any]) -> "Detection":
+        """Build from a schema-valid JSON form."""
+        return cls(
+            expression=data["expression"],
+            text_sha256=data["text_sha256"],
+            verdict=data["verdict"],
+            rule_of_evidence=data.get("rule_of_evidence"),
+            matches=tuple(Match.from_json(m) for m in data["matches"]),
         )
-
-
-Detection: TypeAlias = LicenseDetection | UnknownDetection
-
-
-def detection_from_json(data: Mapping[str, Any]) -> Detection:
-    """Build a detection from a schema-valid JSON form."""
-    matches = tuple(Match.from_json(m) for m in data.get("matches", ()))
-    if data["kind"] == "license":
-        return LicenseDetection(expression=data["expression"], scores=dict(data["scores"]), matches=matches)
-    return UnknownDetection(text_sha256=data["text_sha256"], scores=dict(data["scores"]), matches=matches)
 
 
 @dataclass(frozen=True)
 class Finding:
-    """The raw output of one tool for one file."""
+    """The answer of one provider about one declaring file that it read."""
 
     path: str
-    tool: Tool
+    provider: Tool
     detections: tuple[Detection, ...]
 
     def to_json(self) -> dict[str, Any]:
         """Return the JSON form."""
-        return {"path": self.path, "tool": self.tool.to_json(), "detections": [d.to_json() for d in self.detections]}
+        return {
+            "path": self.path,
+            "provider": self.provider.to_json(),
+            "detections": [d.to_json() for d in self.detections],
+        }
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Finding":
         """Build from a schema-valid JSON form."""
         return cls(
             path=data["path"],
-            tool=Tool.from_json(data["tool"]),
-            detections=tuple(detection_from_json(d) for d in data["detections"]),
+            provider=Tool.from_json(data["provider"]),
+            detections=tuple(Detection.from_json(d) for d in data["detections"]),
         )
 
 
@@ -412,50 +416,35 @@ class Evidence:
     """The license evidence of one snapshot."""
 
     snapshot: Snapshot
-    producer: ToolRun
-    tools: tuple[ToolRun, ...]
-    deep: bool
-    roles_file: ConfigRecord | None
+    producer: Provider
+    providers: tuple[Provider, ...]
     files: tuple[File, ...]
     findings: tuple[Finding, ...]
     readings: tuple[Reading, ...]
 
     def to_json(self) -> dict[str, Any]:
-        """Return the JSON form, with files, findings, and tools sorted and readings in recorded order."""
-        document: dict[str, Any] = {
+        """Return the JSON form, with files, findings, and providers sorted and readings in recorded order."""
+        return {
             "schema_version": SCHEMA_VERSION,
             "snapshot": self.snapshot.to_json(),
-            "producer": self.producer.to_json(),
-            "tools": [t.to_json() for t in sorted(self.tools, key=lambda t: t.name)],
-            "deep": self.deep,
+            "producer": self.producer.producer_json(),
+            "providers": [p.to_json() for p in sorted(self.providers, key=lambda p: p.name)],
             "files": [f.to_json() for f in sorted(self.files, key=lambda f: f.path)],
-            "findings": [f.to_json() for f in sorted(self.findings, key=lambda f: (f.path, f.tool.name))],
+            "findings": [f.to_json() for f in sorted(self.findings, key=lambda f: (f.path, f.provider.name))],
             "readings": [r.to_json() for r in self.readings],
         }
-        if self.roles_file is not None:
-            document["roles_file"] = self.roles_file.to_json()
-        return document
 
     @classmethod
     def from_json(cls, data: Mapping[str, Any]) -> "Evidence":
         """Build from a schema-valid JSON form."""
-        roles_file = data.get("roles_file")
         return cls(
             snapshot=Snapshot.from_json(data["snapshot"]),
-            producer=ToolRun.from_json(data["producer"]),
-            tools=tuple(ToolRun.from_json(t) for t in data["tools"]),
-            deep=data["deep"],
-            roles_file=None if roles_file is None else ConfigRecord.from_json(roles_file),
+            producer=Provider.from_json(data["producer"]),
+            providers=tuple(Provider.from_json(p) for p in data["providers"]),
             files=tuple(File.from_json(f) for f in data["files"]),
             findings=tuple(Finding.from_json(f) for f in data["findings"]),
             readings=tuple(reading_from_json(r) for r in data["readings"]),
         )
-
-    @property
-    def declaring_labels(self) -> frozenset[Label]:
-        """Return the rule labels that make a match a declaration in a file declared by the declaring-file list, as
-        the producer's core config states them."""
-        return frozenset(self.producer.config.content["declaring_labels"])
 
     def sha256(self) -> str:
         """Return the SHA-256 digest of the evidence in canonical form."""
@@ -469,129 +458,153 @@ class Evidence:
 def consistency_problems(data: Mapping[str, Any]) -> list[str]:
     """Return the problems of a schema-valid evidence document that its schema cannot express."""
     found: list[str] = []
-    paths: set[str] = set()
+    paths: dict[str, Mapping[str, Any]] = {}
     for index, file in enumerate(data["files"]):
         if file["path"] in paths:
-            found.append(f"/files/{index}: duplicate path {file['path']!r}")
-        paths.add(file["path"])
-    tools: set[tuple[str, str]] = set()
-    for index, tool in enumerate(data["tools"]):
-        if tool["name"] == data["producer"]["name"]:
-            found.append(f"/tools/{index}: {tool['name']!r} is the producer of the evidence, not a scanning tool")
-        if any(name == tool["name"] for name, _ in tools):
-            found.append(f"/tools/{index}: a second entry for {tool['name']!r}")
-        tools.add((tool["name"], tool["version"]))
+            found.append(f"/files/{index}: a second file with the path {file['path']!r}")
+        paths[file["path"]] = file
+    providers: dict[str, Mapping[str, Any]] = {}
+    for index, provider in enumerate(data["providers"]):
+        if provider["name"] in providers:
+            found.append(f"/providers/{index}: a second entry for {provider['name']!r}")
+        providers[provider["name"]] = provider
+    tools = {(p["name"], p["version"]) for p in data["providers"]}
+    failed: set[tuple[str, str]] = set()
     for index, file in enumerate(data["files"]):
         for position, error in enumerate(file.get("errors", [])):
-            if (error["tool"]["name"], error["tool"]["version"]) not in tools:
-                found.append(
-                    f"/files/{index}/errors/{position}: tool {error['tool']['name']!r} at version "
-                    f"{error['tool']['version']!r} is not in tools"
-                )
-    tools_per_file: set[tuple[str, str]] = set()
+            failed.add((file["path"], error["provider"]["name"]))
+            found.extend(_provider_problems(f"/files/{index}/errors/{position}", error["provider"], tools))
+    answered: set[tuple[str, str]] = set()
     for index, finding in enumerate(data["findings"]):
-        key = (finding["path"], finding["tool"]["name"])
-        if (finding["tool"]["name"], finding["tool"]["version"]) not in tools:
-            found.append(f"/findings/{index}: tool {key[1]!r} at version {finding['tool']['version']!r} is not in tools")
+        where = f"/findings/{index}"
+        key = (finding["path"], finding["provider"]["name"])
+        found.extend(_provider_problems(where, finding["provider"], tools))
         if finding["path"] not in paths:
-            found.append(f"/findings/{index}: path {finding['path']!r} is not in files")
-        if key in tools_per_file:
-            found.append(f"/findings/{index}: a second finding of {key[1]!r} for {key[0]!r}")
-        tools_per_file.add(key)
+            found.append(f"{where}: the path {finding['path']!r} is not the path of a file")
+        if key in answered:
+            found.append(f"{where}: a second finding of {key[1]!r} for {key[0]!r}")
+        if key in failed:
+            found.append(f"{where}: {key[1]!r} has both a finding of {key[0]!r} and an error of that file")
+        answered.add(key)
+        provider = providers.get(finding["provider"]["name"])
+        rules: set[str] = set()
+        if provider is not None:
+            rules = {r["id"] for r in provider["config"]["content"]["rules_of_evidence"]}
         for position, detection in enumerate(finding["detections"]):
-            where = f"/findings/{index}/detections/{position}"
-            if detection["kind"] == "license":
-                found.extend(_expression_problems(where, detection["expression"]))
-            for number, match in enumerate(detection.get("matches", [])):
-                found.extend(_match_problems(f"{where}/matches/{number}", match))
-                if finding["path"] in match.get("names", []):
-                    found.append(f"{where}/matches/{number}: names the file it is in")
+            found.extend(_detection_problems(f"{where}/detections/{position}", detection, rules, paths))
     found.extend(_record_problems(data))
-    found.extend(_declaration_problems(data))
+    found.extend(_file_problems(data, paths))
+    found.extend(_reading_problems(data))
+    return found
+
+
+def _provider_problems(where: str, provider: Mapping[str, Any], tools: set[tuple[str, str]]) -> list[str]:
+    if (provider["name"], provider["version"]) in tools:
+        return []
+    return [f"{where}: the provider {provider['name']!r} at version {provider['version']!r} is not in providers"]
+
+
+def _detection_problems(
+    where: str, detection: Mapping[str, Any], rules: set[str], paths: Mapping[str, Any]
+) -> list[str]:
+    """Return the problems of a detection: an expression outside the grammar or with a reserved name, a rule of
+    evidence that its provider's config lacks, a contested verdict missing without a rule, and its matches' problems."""
+    found = _expression_problems(where, detection["expression"], reserved=True)
+    rule = detection.get("rule_of_evidence")
+    if rule is None and detection["verdict"] != "contested":
+        found.append(f"{where}: has no rule of evidence, so its verdict must be 'contested'")
+    if rule is not None and rule not in rules:
+        found.append(f"{where}/rule_of_evidence: {rule!r} is not the id of a rule of its provider's config")
+    for number, match in enumerate(detection["matches"]):
+        at = f"{where}/matches/{number}"
+        found.extend(_expression_problems(at, match["expression"], reserved=True))
+        if match["from_file"] not in paths:
+            found.append(f"{at}/from_file: {match['from_file']!r} is not the path of a file")
+        if "start_line" in match and match["end_line"] < match["start_line"]:
+            found.append(f"{at}: end_line is before start_line")
+    return found
+
+
+def _record_problems(data: Mapping[str, Any]) -> list[str]:
+    """Return the problems of the config records: a digest that is not that of the content, and an invalid config."""
+    records: list[tuple[str, configs.ScanConfigName, Mapping[str, Any]]] = [
+        ("/producer/config", "core", data["producer"]["config"])
+    ]
+    records.extend(
+        (f"/providers/{i}/config", _PROVIDER_CONFIGS[p["name"]], p["config"]) for i, p in enumerate(data["providers"])
+    )
+    found: list[str] = []
+    for where, name, record in records:
+        digest = canonical.sha256(record["content"])
+        if record["sha256"] != digest:
+            found.append(f"{where}/sha256: is not the digest of the content, which is {digest}")
+        found.extend(f"{where}/content{p}" for p in configs.content_problems(name, record["content"]))
+    for index, provider in enumerate(data["providers"]):
+        where = f"/providers/{index}"
+        unknown: list[str] = provider["unknown"]
+        if unknown != sorted(unknown):
+            found.append(f"{where}/unknown: is not in code-point order")
+        found.extend(f"{where}/unknown: {name!r} is a reserved name" for name in unknown if _reserved(name))
+        if "declared_expression" in provider:
+            found.extend(_expression_problems(f"{where}/declared_expression", provider["declared_expression"], True))
+    return found
+
+
+def _file_problems(data: Mapping[str, Any], paths: Mapping[str, Any]) -> list[str]:
+    """Return the problems of the files: a pattern that the core config's list for the file's kind lacks, and a
+    referring file that is not another file."""
+    core = data["producer"]["config"]["content"]
+    found: list[str] = []
+    for index, file in enumerate(data["files"]):
+        if "pattern" in file and file["pattern"] not in core[_PATTERN_LISTS[file["kind"]]]:
+            found.append(
+                f"/files/{index}/pattern: {file['pattern']!r} is not an element of the core config's "
+                f"{_PATTERN_LISTS[file['kind']]}"
+            )
+        for position, path in enumerate(file.get("referenced_by", [])):
+            if path == file["path"] or path not in paths:
+                found.append(f"/files/{index}/referenced_by/{position}: {path!r} is not the path of another file")
+    return found
+
+
+def _reading_problems(data: Mapping[str, Any]) -> list[str]:
+    """Return the problems of the readings: a reused id, a superseded id that is not of an earlier reading with a date
+    no later, and an invalid expression."""
+    found: list[str] = []
     earlier: dict[str, str] = {}
     for index, reading in enumerate(data["readings"]):
         where = f"/readings/{index}"
         if reading["id"] in earlier:
-            found.append(f"{where}: duplicate reading id {reading['id']!r}")
+            found.append(f"{where}: a second reading with the id {reading['id']!r}")
         for old in reading["supersedes"]:
             if old not in earlier:
                 found.append(f"{where}: supersedes {old!r}, which is not an earlier reading")
             elif earlier[old] > reading["date"]:
                 found.append(f"{where}: supersedes {old!r}, which has a later date")
         if reading["kind"] == "declared":
-            found.extend(_expression_problems(where, reading["expression"]))
+            found.extend(_expression_problems(where, reading["expression"], reserved=False))
+            found.extend(
+                f"{where}: {name!r} names no text digest"
+                for name in identifiers(reading["expression"])
+                if name.startswith("LicenseRef-sha256-") and not _TEXT_NAME.fullmatch(name)
+            )
         earlier[reading["id"]] = reading["date"]
     return found
 
 
-def _match_problems(where: str, match: Mapping[str, Any]) -> list[str]:
-    """Return the problems of a match: labels out of ScanCode's order, an expression outside the grammar, lines that
-    end before they start, and names out of order."""
-    found = _expression_problems(where, match["expression"])
-    if match["labels"] != [label for label in LABELS if label in match["labels"]]:
-        found.append(f"{where}: labels are not in ScanCode's order")
-    if match["end_line"] < match["start_line"]:
-        found.append(f"{where}: end_line is before start_line")
-    if match.get("names", []) != sorted(match.get("names", [])):
-        found.append(f"{where}: names are not in code-point order")
-    return found
+
+def _reserved(name: str) -> bool:
+    return name.lower().startswith(RESERVED_PREFIX)
 
 
-def _record_problems(data: Mapping[str, Any]) -> list[str]:
-    """Return the problems of the config records: a digest that is not that of the content, and an invalid core config
-    or roles file."""
-    records = [("/producer/config", data["producer"]["config"])]
-    if "roles_file" in data:
-        records.append(("/roles_file", data["roles_file"]))
-    records.extend((f"/tools/{i}/config", tool["config"]) for i, tool in enumerate(data["tools"]))
-    found: list[str] = []
-    for where, record in records:
-        digest = canonical.sha256(record["content"])
-        if record["sha256"] != digest:
-            found.append(f"{where}/sha256: is not the digest of the content, which is {digest}")
-    found.extend(f"/producer/config/content{p}" for p in patterns.core_problems(data["producer"]["config"]["content"]))
-    if "roles_file" in data:
-        found.extend(f"/roles_file/content{p}" for p in patterns.roles_problems(data["roles_file"]["content"]))
-    return found
-
-
-def _declaration_problems(data: Mapping[str, Any]) -> list[str]:
-    """Return the problems of the scan's kind and of the declarations: a roles file without a deep scan or a deep scan
-    without one, a file of a scan that is not deep without a declaration, a pattern that the core config lacks, a
-    reference by a file that declares nothing, and a declared expression outside the grammar."""
-    found: list[str] = []
-    if data["deep"] != ("roles_file" in data):
-        found.append("/roles_file: is missing, but the scan is deep" if data["deep"] else "/roles_file: is present, but the scan is not deep")
-    core = data["producer"]["config"]["content"]
-    declaring = {f["path"] for f in data["files"] if "declaration" in f}
-    for index, file in enumerate(data["files"]):
-        declaration = file.get("declaration")
-        if declaration is None:
-            if not data["deep"]:
-                found.append(f"/files/{index}: has no declaration, but only a deep scan records a discovered file")
-            continue
-        if declaration["by"] == "reference":
-            for position, path in enumerate(declaration["referenced_by"]):
-                if path == file["path"] or path not in declaring:
-                    found.append(
-                        f"/files/{index}/declaration/referenced_by/{position}: {path!r} is not another declaring file"
-                    )
-        elif declaration["pattern"] not in core[declaration["by"]]:
-            found.append(
-                f"/files/{index}/declaration/pattern: {declaration['pattern']!r} is not a pattern of the core "
-                f"config's {declaration['by']}"
-            )
-    for index, tool in enumerate(data["tools"]):
-        if "declared_expression" in tool:
-            found.extend(_expression_problems(f"/tools/{index}/declared_expression", tool["declared_expression"]))
-    return found
-
-
-def _expression_problems(where: str, expression: str) -> list[str]:
+def _expression_problems(where: str, expression: str, reserved: bool) -> list[str]:
+    """Return why an expression is outside the grammar, or, when reserved names are forbidden, names one."""
     try:
         spdx.licenses(expression)
     except spdx.ExpressionSyntaxError as error:
         return [f"{where}: {error}"]
+    if reserved:
+        return [f"{where}: {name!r} is a reserved name" for name in identifiers(expression) if _reserved(name)]
     return []
 
 
