@@ -133,6 +133,16 @@ def test_a_file_no_heard_provider_read_is_listed_with_no_errors_when_no_provider
     assert result["unread_files"] == [{"path": "COPYING", "errors": []}, {"path": "LICENSE", "errors": []}]
 
 
+def test_lists_only_the_providers_that_the_ruleset_hears() -> None:
+    ruleset_doc = ruleset()
+    ruleset_doc["providers"]["order"] = ["scancode-toolkit"]
+    result = review.review(ev.Evidence.from_json(sample()), rs.Ruleset.from_json(ruleset_doc), index()).to_json()
+    providers = {a["provider"] for f in result["declaring_files"] for a in f["answers"]}
+    assert providers == {"scancode-toolkit"}
+    assert result["unread_files"] == [{"path": "LICENSE.pdf", "errors": [{"provider": SCANCODE, "message": "timeout"}]}]
+    assert result["disagreements"] == []
+
+
 def test_a_file_an_active_reading_cites_no_longer_needs_a_reader() -> None:
     document = sample()
     document["readings"] = [

@@ -43,10 +43,11 @@ admitted detections give a file its licenses, just as an authority says which so
 | `order` | The providers heard, by the names that the evidence uses, `scancode-toolkit` and `licensee`, in order, at least one and none twice. |
 | `combining` | `all`, under which the admitted detections of every provider heard count, or `first-applicable`, under which the first provider in the order that admits or contests something in a file decides that file. |
 
-A provider that is not in the order is a witness that the ruleset does not hear: its findings stay in the evidence and
-`review` shows them, but they change no determination. Under `first-applicable`, a provider that could not read a file,
-did not examine it, or found nothing it admitted or contested in it is passed over, and the next provider is asked.
-These are the choices a ruleset can make:
+A provider that is not in the order is a witness that the ruleset does not hear: its findings stay in the evidence, but
+they change no determination, and `review` does not show them. To see what such a provider found, a reader reviews the
+evidence under a ruleset that hears it. Under `first-applicable`, a provider that could not read a file, did not examine
+it, or found nothing it admitted or contested in it is passed over, and the next provider is asked. These are the
+choices a ruleset can make:
 
 | `order` | `combining` | Effect |
 | --- | --- | --- |

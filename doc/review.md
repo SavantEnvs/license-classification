@@ -89,7 +89,7 @@ Open items of a project that declares no license: 0
 ```
 
 Each declaring file is listed with its kind and the pattern of the core config that made it one, and under it what each
-provider answered: each detection with its verdict and the rule of evidence that gave it, `nothing` when the provider
+provider that the ruleset hears answered: each detection with its verdict and the rule of evidence that gave it, `nothing` when the provider
 read the file and found nothing, and `could not read` when it failed. A provider that did not examine the file is left
 out, as licensee is for `README.md` here. A README whose detection merges a notice of Apache-2.0 with the words "Non
 Commercial" is listed as `scancode-toolkit: Apache-2.0 AND LicenseRef-scancode-proprietary-license, contested by S6`,
@@ -108,6 +108,11 @@ active reading cites, a note reading included, is left out of the lists of unrea
 files in which nothing was found, unknown texts, and files in which the providers disagree, because a reader has
 already looked at it. The declared readings that apply are listed whatever they cite, and the open items still show
 what the determination leaves open.
+
+`review` shows only the providers that the ruleset hears, the providers in the order of its `providers` member
+([ruleset.md](ruleset.md)). The answers of any other provider that ran stay in the evidence, but they are left out of
+every list: of a declaring file's answers, of the errors of an unread file, of the contested detections, of the unknown
+texts, and of the disagreements. To see them, a reader reviews the evidence under a ruleset that hears that provider.
 
 ## Reading the notice
 
@@ -242,19 +247,19 @@ text form:
 | --- | --- | --- |
 | `evidence` | the first line | The evidence reviewed: `sha256`, the digest of its canonical form, and its `snapshot`, with `repository`, `commit`, and `tree`. |
 | `declaring_files` | Files that declare the license | One object for each declaring file, sorted by path. |
-| `unread_files` | Files no heard provider read | The declaring files that no provider the ruleset hears read, and that no active reading cites, sorted by path: a provider may have failed on the file, not run, or not examined it, as licensee does not examine a file outside the root. Each has its `path` and its `errors`, the errors that the evidence records for the file, each with its `provider`, a `name` and a `version`, and its `message`; the list is empty when no provider failed on the file. |
-| `contested` | Contested detections | The contested detections of declaring files that no active reading cites, sorted by path, each with the `path`, the `provider` by name, the `expression`, the `rule_of_evidence`, and the `lines` that its own matches cover in the file, `[first, last]`, or null when it has none; a match copied from another file does not count. |
+| `unread_files` | Files no heard provider read | The declaring files that no provider the ruleset hears read, and that no active reading cites, sorted by path: a provider may have failed on the file, not run, or not examined it, as licensee does not examine a file outside the root. Each has its `path` and its `errors`, the errors that the evidence records for the file from the providers the ruleset hears, each with its `provider`, a `name` and a `version`, and its `message`; the list is empty when no provider failed on the file. |
+| `contested` | Contested detections | The contested detections that the providers the ruleset hears report in declaring files that no active reading cites, sorted by path, each with the `path`, the `provider` by name, the `expression`, the `rule_of_evidence`, and the `lines` that its own matches cover in the file, `[first, last]`, or null when it has none; a match copied from another file does not count. |
 | `silent_files` | License files in which nothing was found | The declaring files of the kind `license`, cited by no active reading, that some provider the ruleset hears read and in which none of those providers admitted or contested anything, sorted by path, each with its `path` and its `text_sha256`. |
-| `unknown_texts` | Texts that match no published license | The unknown texts of the admitted detections of declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
-| `disagreements` | Files in which the providers found different licenses | The declaring files, cited by no active reading, in which the providers that read them admitted different licenses or texts, sorted by path. Each has its `path` and, under `providers`, what each provider admitted: its `provider`, the `expressions` it admitted, and the digests of the unknown `texts`. |
+| `unknown_texts` | Texts that match no published license | The unknown texts of the admitted detections that the providers the ruleset hears report in declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
+| `disagreements` | Files in which the providers found different licenses | The declaring files, cited by no active reading, in which the providers that the ruleset hears and that read them admitted different licenses or texts, sorted by path. Each has its `path` and, under `providers`, what each provider admitted: its `provider`, the `expressions` it admitted, and the digests of the unknown `texts`. |
 | `applied_readings` | Declared readings that apply | For each declaring file to which a declared reading applies, the file's candidate ([evidence.md](evidence.md#the-readings)), sorted by path: the `path`, the `reading` by id, its `expression` as written, and `replaced`, the licenses that the reading replaced without naming them, sorted. Those are the licenses of the admitted and contested detections that the providers the ruleset hears report in the file, less those of the reading's expression, compared as exact strings, with each unknown license written as `LicenseRef-sha256-` followed by the digest of its text, as in `unknown_texts`. `replaced` is empty when the reading names everything the providers found, and for a file that they could not read or in which they found nothing. |
 | `determination` | Open items | The open items of the determination under the configured ruleset, split by who can settle them. |
 
 A declaring file has its `path`, its `kind`, its `pattern` or its `referenced_by` as the evidence records them, its
-`role` after role readings, and `answers`, one object for each provider that answered about the file, sorted by
-provider name. An answer has the `provider` by name and either `error`, true when the provider could not read the file,
-or `detections`, a list of objects with the `expression`, the `verdict`, and the `rule_of_evidence`, which is null when
-no rule applied. Declared readings change none of these.
+`role` after role readings, and `answers`, one object for each provider that the ruleset hears and that answered about
+the file, sorted by provider name. An answer has the `provider` by name and either `error`, true when the provider could
+not read the file, or `detections`, a list of objects with the `expression`, the `verdict`, and the `rule_of_evidence`,
+which is null when no rule applied. Declared readings change none of these.
 
 `determination` names its `ruleset` by `name`, `version`, and `sha256`, and has three lists of open items, each item
 with the members it has in the determination (`kind`, `subject`, `topic`, `paths`, and `question`):

@@ -722,7 +722,7 @@ it, raises a role item (section 6.5), which only another role reading settles.
 
 The ruleset says which providers it hears, and in which order, as it says which sources answer a question. A provider
 that ran but is not in `R.providers` is a witness that the ruleset does not hear: its detections stay in the evidence,
-and `review` shows them, but they take no part in a determination.
+but they take no part in a determination, and `review` does not show them.
 
 A provider **testifies** about a declaring file `f` when its answer is a sequence that holds an admitted or a contested
 detection. The **detections heard** in `f` are

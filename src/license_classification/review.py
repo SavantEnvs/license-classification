@@ -368,12 +368,12 @@ def _view(court: dm.Court, provider: str, detections: Sequence[ev.Detection]) ->
 
 
 def review(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> Review:
-    """Return what in the declaring files of the evidence needs a reader, and the open items of its determination
-    under a ruleset, split by who can settle them."""
+    """Return what in the declaring files of the evidence needs a reader, as the providers that a ruleset hears
+    answered, and the open items of its determination under the ruleset, split by who can settle them."""
     court = dm.Court(evidence, ruleset)
     states = court.files()
     cited = {path for _, reading in ev.active(evidence.readings) for path in reading.files}
-    names = sorted(p.name for p in evidence.providers)
+    names = sorted(p.name for p in evidence.providers if p.name in ruleset.providers.order)
     declaring: list[DeclaringFile] = []
     unread: list[Unread] = []
     contested: list[Contested] = []
@@ -388,7 +388,10 @@ def review(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> Re
         if path in cited:
             continue
         if not state.read:
-            errors = sorted(file.errors, key=lambda e: (e.provider.name, e.provider.version, e.message))
+            errors = sorted(
+                (e for e in file.errors if e.provider.name in names),
+                key=lambda e: (e.provider.name, e.provider.version, e.message),
+            )
             unread.append(Unread(path, tuple(errors)))
         if state.silent:
             silent.append(file)
