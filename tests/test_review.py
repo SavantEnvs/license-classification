@@ -105,6 +105,7 @@ def test_lists_what_needs_a_reader() -> None:
     ]
     assert result["silent_files"] == [{"path": "NOTICE", "text_sha256": text_of("NOTICE")}]
     assert result["unknown_texts"] == [{"text_sha256": text_of("LICENSE.codec"), "paths": ["LICENSE.codec"]}]
+    assert result["applied_readings"] == []
     assert result["disagreements"] == [
         {
             "path": "COPYING",
@@ -180,6 +181,28 @@ def test_lists_the_no_license_item_apart() -> None:
     assert "    counted files: README.md\n" in text
 
 
+def test_shows_what_a_declared_reading_replaced_in_a_contested_readme() -> None:
+    result = reviewed(libvips([declared("r1", ["README.md"], "LGPL-2.1-or-later")]), index(LIBVIPS_ENTRIES))
+    assert result.to_json()["applied_readings"] == [
+        {"path": "README.md", "reading": "r1", "expression": "LGPL-2.1-or-later", "replaced": ["LGPL-2.0-or-later"]}
+    ]
+    assert "Declared readings that apply: 1\n  README.md: reading r1, LGPL-2.1-or-later, replaces LGPL-2.0-or-later\n" in (
+        result.render()
+    )
+
+
+def test_shows_a_replaced_unknown_text_by_its_digest_and_nothing_for_an_unread_file() -> None:
+    document = evidence(
+        {"LICENSE.codec": [f"MIT AND {UNKNOWN_REFERENCE}"], "LICENSE.pdf": None, "COPYING": ["MIT"]},
+        [declared("r1", ["LICENSE.codec", "LICENSE.pdf"], "MIT"), declared("r2", ["COPYING"], "MIT AND Apache-2.0")],
+    )
+    assert [(a["path"], a["replaced"]) for a in reviewed(document).to_json()["applied_readings"]] == [
+        ("COPYING", []),
+        ("LICENSE.codec", [f"LicenseRef-sha256-{text_of('LICENSE.codec')}"]),
+        ("LICENSE.pdf", []),
+    ]
+
+
 def test_the_first_review_of_the_walk_through() -> None:
     document = evidence(
         {"LICENSE": ["MIT"], "NOTICE": [], "README.md": []},
@@ -211,6 +234,7 @@ def test_the_first_review_of_the_walk_through() -> None:
         f"  NOTICE: text {notice}\n"
         "Texts that match no published license: 0\n"
         "Files in which the providers found different licenses: 0\n"
+        "Declared readings that apply: 0\n"
         "\n"
         "Open items under the ruleset test 1.0.0 that a reading can settle: 1\n"
         "  What license does NOTICE carry, since no provider that the ruleset hears found one in it?\n"

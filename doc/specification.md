@@ -232,13 +232,13 @@ the evidence gives, and section 4.3 which set a ruleset gives.
 compares by the lookup key of section 4.2, which ignores case and runs of whitespace: looking a license up in a source
 (section 4.5), the coverage rule (section 5.5), and deciding whether an identifier is an exception identifier or an
 unknown identifier of a ruleset (section 4.3). Everything else compares exact strings, after `parse` has respelled
-`WITH`: subjects with each other, a declared reading's licenses with the detected ones (section 6.4), the licenses that
-the rules of evidence compare (section 10.5), membership in the evidence's unknown identifiers (section 3.3), and a
-default's subject with a subject (section 6.8). A default's subject is never parsed; section 3.4 fixes its form, which
-already spells `WITH` in capitals. For example, the detection `mit with Classpath-exception-2.0` gives the subject `mit
-WITH Classpath-exception-2.0`. A default on `{"license": "mit WITH Classpath-exception-2.0"}` matches it, a default on
-`MIT WITH Classpath-exception-2.0` does not, and every source looks both strings up under the same key, `mit with
-classpath-exception-2.0`.
+`WITH`: subjects with each other, a declared reading's licenses with the detected ones that `review` shows it replaced
+(section 6.4), the licenses that the rules of evidence compare (section 10.5), membership in the evidence's unknown
+identifiers (section 3.3), and a default's subject with a subject (section 6.8). A default's subject is never parsed;
+section 3.4 fixes its form, which already spells `WITH` in capitals. For example, the detection `mit with
+Classpath-exception-2.0` gives the subject `mit WITH Classpath-exception-2.0`. A default on `{"license": "mit WITH
+Classpath-exception-2.0"}` matches it, a default on `MIT WITH Classpath-exception-2.0` does not, and every source looks
+both strings up under the same key, `mit with classpath-exception-2.0`.
 
 ### 3.3 Evidence
 
@@ -1707,7 +1707,8 @@ the reading is its candidate, and it applies: it replaces the text with `MIT` (s
 `(permissive, MIT)`.
 
 The reading replaces everything that the providers found in the file: had ScanCode also admitted `Apache-2.0` in
-`README.md`, the reading would replace the text and `Apache-2.0` alike. The reading has no effect on a file it does not
+`README.md`, the reading would replace the text and `Apache-2.0` alike, and `review` would show that it replaced
+`Apache-2.0` and `LicenseRef-sha256-` · `t`. The reading has no effect on a file it does not
 cite, such as `LICENSE` here.
 
 ### 9.7 Dropped exceptions, an unread file, and a declared reading
@@ -1788,7 +1789,8 @@ detection item, and the determination is undetermined:
 The reader reads the README and finds that "Non Commercial" names the edition of another product that the README
 advertises, and that the README declares nothing beyond what `LICENSE` states. Either of two readings records that. A
 declared reading of `README.md` with the expression `Apache-2.0` applies as written: it replaces both detections of the
-file, so the file has the license `Apache-2.0` alone and raises no detection item. A role reading that gives
+file, so the file has the license `Apache-2.0` alone and raises no detection item, and `review` shows that the reading
+replaced `LicenseRef-scancode-proprietary-license`. A role reading that gives
 `README.md` the role `docs` sets the file aside instead: the reference ruleset ignores `docs`, so the file is no longer
 counted and raises no detection item. Either way the determination is determined with the concluded license
 `(permissive, Apache-2.0)`. Had the reader found that the README does restrict the project's use, the declared reading

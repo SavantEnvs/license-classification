@@ -175,6 +175,30 @@ class Disagreement:
 
 
 @dataclass(frozen=True)
+class AppliedReading:
+    """A declared reading that applies to a file, with the detected licenses and texts of the file that it replaces
+    and does not name."""
+
+    path: str
+    reading: ev.DeclaredReading
+    replaced: tuple[str, ...]
+
+    def to_json(self) -> dict[str, Any]:
+        """Return the JSON form."""
+        return {
+            "path": self.path,
+            "reading": self.reading.id,
+            "expression": self.reading.expression,
+            "replaced": list(self.replaced),
+        }
+
+    def render(self) -> str:
+        """Return the line of the text form."""
+        replaced = ", ".join(self.replaced) or "nothing"
+        return f"  {self.path}: reading {self.reading.id}, {self.reading.expression}, replaces {replaced}"
+
+
+@dataclass(frozen=True)
 class ReaderItem:
     """An open item of a determination that a reading can settle, and the kind of reading that would."""
 
@@ -229,6 +253,7 @@ class Review:
     silent_files: tuple[ev.File, ...]
     unknown_texts: tuple[UnknownText, ...]
     disagreements: tuple[Disagreement, ...]
+    applied_readings: tuple[AppliedReading, ...]
     open: Open
 
     def to_json(self) -> dict[str, Any]:
@@ -241,6 +266,7 @@ class Review:
             "silent_files": [{"path": f.path, "text_sha256": f.text_sha256} for f in self.silent_files],
             "unknown_texts": [u.to_json() for u in self.unknown_texts],
             "disagreements": [d.to_json() for d in self.disagreements],
+            "applied_readings": [a.to_json() for a in self.applied_readings],
             "determination": self.open.to_json(),
         }
 
@@ -266,6 +292,8 @@ class Review:
             for view in disagreement.views:
                 found = [*view.expressions, *(f"unknown text {t}" for t in view.texts)]
                 lines.append(f"    {view.provider}: {'; '.join(found) or 'nothing'}")
+        lines.append(f"Declared readings that apply: {len(self.applied_readings)}")
+        lines.extend(a.render() for a in self.applied_readings)
         ruleset = f"{self.open.ruleset.name} {self.open.ruleset.version}"
         lines.append("")
         lines.append(f"Open items under the ruleset {ruleset} that a reading can settle: {len(self.open.for_readers)}")
@@ -322,6 +350,17 @@ def _lines(path: str, detection: ev.Detection) -> tuple[int, int] | None:
     return min(s[0] for s in spans), max(s[1] for s in spans)
 
 
+def _names(node: spdx.Node) -> set[str]:
+    """Return the licenses of a tree and its texts, each named LicenseRef-sha256- with its digest."""
+    return set(spdx.leaves(node)) | {spdx.TEXT_PREFIX + t for t in spdx.texts(node)}
+
+
+def _applied(court: dm.Court, state: dm.FileState, reading: ev.DeclaredReading) -> AppliedReading:
+    detected = {name for d in state.heard if d.verdict != "excluded" for name in _names(court.tree(d))}
+    named = _names(court.reading_tree(reading.expression))
+    return AppliedReading(state.file.path, reading, tuple(sorted(detected - named)))
+
+
 def _view(court: dm.Court, provider: str, detections: Sequence[ev.Detection]) -> ProviderView:
     admitted = [d for d in detections if d.verdict == "admitted"]
     texts = {t for d in admitted for t in spdx.texts(court.tree(d))}
@@ -365,6 +404,8 @@ def review(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> Re
         if len({v.licenses() for v in views}) > 1:
             disagreements.append(Disagreement(path, tuple(views)))
     contested.sort(key=lambda c: (c.path, c.provider, c.detection.expression, c.lines or (0, 0)))
+    readings = {r.id: r for r in evidence.readings if isinstance(r, ev.DeclaredReading)}
+    applied = [_applied(court, s, readings[s.declared]) for s in states.values() if s.declared is not None]
     return Review(
         evidence=dt.EvidenceRef(evidence.sha256(), evidence.snapshot),
         declaring_files=tuple(declaring),
@@ -373,6 +414,7 @@ def review(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> Re
         silent_files=tuple(silent),
         unknown_texts=tuple(UnknownText(t, tuple(sorted(texts[t]))) for t in sorted(texts)),
         disagreements=tuple(disagreements),
+        applied_readings=tuple(applied),
         open=_split(dm.determine(evidence, ruleset, index)),
     )
 

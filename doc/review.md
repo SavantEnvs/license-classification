@@ -93,14 +93,21 @@ provider answered: each detection with its verdict and the rule of evidence that
 read the file and found nothing, and `could not read` when it failed. A provider that did not examine the file is left
 out, as licensee is for `README.md` here. A README whose detection merges a notice of Apache-2.0 with the words "Non
 Commercial" is listed as `scancode-toolkit: Apache-2.0 AND LicenseRef-scancode-proprietary-license, contested by S6`,
-and it appears again under the contested detections, with the lines it covers, so that a reader can find it. `review
---json` writes the same lists as JSON, for a program that assigns the items to readers; [the JSON form](#the-json-form)
-at the end of this page describes its members.
+and it appears again under the contested detections, with the lines it covers, so that a reader can find it. Each
+declared reading that applies to a file is listed under the declared readings that apply, with the file, the reading's
+id and expression, and the licenses that it **replaces**: those that the providers the ruleset hears admitted or
+contested in the file and that the reading's expression does not name. A reading of a README in which ScanCode joined
+the license it states with a misreading, as `LGPL-2.0-or-later AND LGPL-2.1-or-later`, with the expression
+`LGPL-2.1-or-later`, is listed as `README.md: reading r1, LGPL-2.1-or-later, replaces LGPL-2.0-or-later`. A reading is
+taken as its reader signs it, so it applies whatever it replaces; this list is how anyone checks what a reader set
+aside. `review --json` writes the same lists as JSON, for a program that assigns the items to readers; [the JSON
+form](#the-json-form) at the end of this page describes its members.
 
 A reading **cites** the files in its `files`, and it is **active** when no other reading supersedes it. A file that an
 active reading cites, a note reading included, is left out of the lists of unread files, contested detections, license
 files in which nothing was found, unknown texts, and files in which the providers disagree, because a reader has
-already looked at it. The open items still show what the determination leaves open, whatever the readings cite.
+already looked at it. The declared readings that apply are listed whatever they cite, and the open items still show
+what the determination leaves open.
 
 ## Reading the notice
 
@@ -240,6 +247,7 @@ text form:
 | `silent_files` | License files in which nothing was found | The declaring files of the kind `license`, cited by no active reading, that some provider the ruleset hears read and in which none of those providers admitted or contested anything, sorted by path, each with its `path` and its `text_sha256`. |
 | `unknown_texts` | Texts that match no published license | The unknown texts of the admitted detections of declaring files that no active reading cites, sorted by digest, each with its `text_sha256` and the `paths` it was found in. |
 | `disagreements` | Files in which the providers found different licenses | The declaring files, cited by no active reading, in which the providers that read them admitted different licenses or texts, sorted by path. Each has its `path` and, under `providers`, what each provider admitted: its `provider`, the `expressions` it admitted, and the digests of the unknown `texts`. |
+| `applied_readings` | Declared readings that apply | For each declaring file to which a declared reading applies, the file's candidate ([evidence.md](evidence.md#the-readings)), sorted by path: the `path`, the `reading` by id, its `expression` as written, and `replaced`, the licenses that the reading replaced without naming them, sorted. Those are the licenses of the admitted and contested detections that the providers the ruleset hears report in the file, less those of the reading's expression, compared as exact strings, with each unknown license written as `LicenseRef-sha256-` followed by the digest of its text, as in `unknown_texts`. `replaced` is empty when the reading names everything the providers found, and for a file that they could not read or in which they found nothing. |
 | `determination` | Open items | The open items of the determination under the configured ruleset, split by who can settle them. |
 
 A declaring file has its `path`, its `kind`, its `pattern` or its `referenced_by` as the evidence records them, its
