@@ -168,13 +168,6 @@ def test_exceptions_of_the_spdx_license_list_and_scancode_licensedb() -> None:
     assert sourceformats.read_marks("osadl-copyleft", [b"{}"]) == sourceformats.Marks()
 
 
-def test_the_spdx_license_list_marks_its_deprecated_identifiers() -> None:
-    deprecated = {**SPDX_LANTERN, "licenseId": "GPL-3.0", "isDeprecatedLicenseId": True}
-    files = [json.dumps({"licenses": [SPDX_LANTERN, deprecated]}).encode(), SPDX_EXCEPTIONS]
-    assert sourceformats.read_marks("spdx-license-list", files).deprecated == {"gpl-3.0"}
-    assert sourceformats.read("spdx-license-list", files)["gpl-3.0"] == "osi-approved"
-
-
 def test_scancode_per_license_files_mark_unknown_identifiers_and_add_no_entries() -> None:
     index = _scancode_files()
     unknown = json.dumps({"key": "unknown-license-reference", "is_unknown": True, "category": "Unstated License"}).encode()
@@ -288,11 +281,8 @@ def test_fetch_downloads_once_and_then_reads_the_cache(tmp_path: Path, server: _
     assert index.lookup("spdx", "LicenseRef-scancode-unknown") is None
     assert index.is_exception("additionref-harbor-exception-1.0")
     assert not index.is_exception("LicenseRef-Lantern-1.0")
-    assert index.is_spdx("licenseref-lantern-1.0")
-    assert not index.is_spdx("LicenseRef-scancode-lantern")
     assert index.is_listed("LicenseRef-scancode-lantern")
     assert not index.is_listed("LicenseRef-scancode-custom")
-    assert not index.is_deprecated("LicenseRef-Lantern-1.0")
 
 
 def test_fetch_refuses_data_that_does_not_match_its_digest(tmp_path: Path, server: _Server) -> None:
@@ -454,19 +444,6 @@ def _scancode_files(**fields: object) -> list[bytes]:
 MISTYPED_FIELDS: dict[str, tuple[rs.SourceFormat, list[bytes], str]] = {
     "spdx isOsiApproved missing": ("spdx-license-list", _spdx_files({}), "has no 'isOsiApproved'"),
     "spdx isOsiApproved a string": ("spdx-license-list", _spdx_files({"isOsiApproved": "false"}), "not true or false"),
-    "spdx isDeprecatedLicenseId missing": (
-        "spdx-license-list",
-        [json.dumps({"licenses": [{"licenseId": "LicenseRef-Lantern-1.0", "isOsiApproved": True}]}).encode(), b'{"exceptions": []}'],
-        "has no 'isDeprecatedLicenseId'",
-    ),
-    "spdx isDeprecatedLicenseId of an exception a string": (
-        "spdx-license-list",
-        [
-            _spdx_files({"isOsiApproved": True})[0],
-            json.dumps({"exceptions": [{"licenseExceptionId": "X-exception", "isDeprecatedLicenseId": "no"}]}).encode(),
-        ],
-        "not true or false",
-    ),
     "scancode is_unknown a string": (
         "scancode-licensedb",
         [*_scancode_files(), json.dumps({"key": "lantern", "is_unknown": "true"}).encode()],
@@ -758,7 +735,6 @@ def test_reference_ruleset_data_downloads_and_answers(tmp_path: Path) -> None:
         "unknown-license-reference",
         "unknown-spdx",
     ]
-    assert index.is_deprecated("GPL-3.0") and not index.is_deprecated("GPL-3.0-only")
     assert index.is_exception("Classpath-exception-2.0") and index.is_exception("LicenseRef-scancode-classpath-exception-2.0")
     assert index.is_listed("LicenseRef-scancode-warranty-disclaimer") and not index.is_listed("LicenseRef-Harbor-1.0")
 

@@ -11,7 +11,6 @@ from license_classification import determine as dm
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
 from tests.test_determine import (
-    ENTRIES,
     LICENSEE,
     SCANCODE,
     UNKNOWN_REFERENCE,
@@ -114,7 +113,6 @@ def test_lists_what_needs_a_reader() -> None:
             ],
         }
     ]
-    assert result["unapplied_readings"] == []
 
 
 def test_the_lines_of_a_contested_detection_span_only_its_matches_in_its_own_file() -> None:
@@ -181,49 +179,6 @@ def test_lists_the_no_license_item_apart() -> None:
     assert "    counted files: README.md\n" in text
 
 
-def test_lists_a_declared_reading_that_does_not_apply_with_what_it_omits_and_may_not_write() -> None:
-    document = sample()
-    document["readings"] = [
-        declared("older", ["COPYING"], "MIT AND CC-BY-3.0", "2026-12-01"),
-        declared("newer", ["COPYING", "LICENSE"], "MIT AND GPL-3.0 AND LicenseRef-Harbor", "2026-12-02"),
-        declared("text", ["NOTICE"], f"LicenseRef-sha256-{'9' * 64}", "2026-12-02"),
-        declared("readme", ["README.md"], "Apache-2.0", "2026-12-02"),
-    ]
-    entries = {**ENTRIES, ("spdx", "GPL-3.0"): "osi-approved"}
-    result = reviewed(document, index(entries, deprecated={"GPL-3.0"}))
-    not_nameable = [
-        {"identifier": "GPL-3.0", "reason": "deprecated"},
-        {"identifier": "LicenseRef-Harbor", "reason": "unlisted"},
-    ]
-    assert result.to_json()["unapplied_readings"] == [
-        {"reading": "newer", "path": "COPYING", "omitted": ["CC-BY-3.0"], "not_nameable": not_nameable},
-        {"reading": "newer", "path": "LICENSE", "omitted": [], "not_nameable": not_nameable},
-        {
-            "reading": "text",
-            "path": "NOTICE",
-            "omitted": [],
-            "not_nameable": [{"identifier": f"LicenseRef-sha256-{'9' * 64}", "reason": "unrecorded-text"}],
-        },
-        {
-            "reading": "readme",
-            "path": "README.md",
-            "omitted": ["LicenseRef-scancode-proprietary-license"],
-            "not_nameable": [],
-        },
-    ]
-    assert (
-        "  reading newer on COPYING omits CC-BY-3.0, which a provider detected there, and writes GPL-3.0 (deprecated), "
-        "LicenseRef-Harbor (unlisted), which a reading may not write\n"
-    ) in result.render()
-
-
-def test_a_reading_of_a_file_with_nothing_to_restate_is_not_listed() -> None:
-    document = evidence(
-        {"README.md": [Det("MIT", "excluded")]}, [declared("r1", ["README.md"], "LicenseRef-Harbor")], {"README.md": "readme"}
-    )
-    assert reviewed(document).to_json()["unapplied_readings"] == []
-
-
 def test_the_first_review_of_the_walk_through() -> None:
     document = evidence(
         {"LICENSE": ["MIT"], "NOTICE": [], "README.md": []},
@@ -255,7 +210,6 @@ def test_the_first_review_of_the_walk_through() -> None:
         f"  NOTICE: text {notice}\n"
         "Texts that match no published license: 0\n"
         "Files in which the providers found different licenses: 0\n"
-        "Declared readings that do not apply: 0\n"
         "\n"
         "Open items under the ruleset test 1.0.0 that a reading can settle: 1\n"
         "  What license does NOTICE carry, since no provider that the ruleset hears found one in it?\n"
@@ -275,10 +229,8 @@ def test_the_review_does_not_depend_on_the_order_of_the_evidence() -> None:
 # Recording readings.
 
 
-def _problems(document: dict[str, Any], data: dict[str, Any], source: FakeIndex | None = None) -> list[str]:
-    evidence_model = ev.Evidence.from_json(document)
-    court = dm.Court(evidence_model, rs.Ruleset.from_json(ruleset()), source or index())
-    return review.reading_problems(evidence_model, data, court)
+def _problems(document: dict[str, Any], data: dict[str, Any]) -> list[str]:
+    return review.reading_problems(ev.Evidence.from_json(document), data)
 
 
 def test_a_reading_citing_a_file_not_in_the_evidence_is_refused() -> None:
@@ -299,20 +251,6 @@ def test_a_reading_that_supersedes_a_superseded_reading_is_refused() -> None:
     ]
     [problem] = _problems(document, reading("r3", "note", "2026-12-03", ["LICENSE"], supersedes=["r1"]))
     assert problem == "supersedes 'r1', which another reading already supersedes"
-
-
-def test_a_declared_reading_that_writes_a_name_it_may_not_write_is_refused() -> None:
-    data = declared("r1", ["NOTICE"], f"GPL-3.0 OR LicenseRef-Harbor OR LicenseRef-sha256-{'9' * 64} OR MIT")
-    assert _problems(sample(), data, index(deprecated={"GPL-3.0"})) == [
-        "writes 'GPL-3.0', which a reading may not write under the ruleset (deprecated)",
-        "writes 'LicenseRef-Harbor', which a reading may not write under the ruleset (unlisted)",
-        f"writes 'LicenseRef-sha256-{'9' * 64}', which a reading may not write under the ruleset (unrecorded-text)",
-    ]
-
-
-def test_a_declared_reading_may_write_a_recorded_text_and_a_detected_name() -> None:
-    data = declared("r1", ["NOTICE"], f"LicenseRef-sha256-{text_of('NOTICE')} AND CC-BY-3.0")
-    assert _problems(sample(), data) == []
 
 
 def _reading_file(tmp_path: Path, data: dict[str, Any], name: str = "reading.json") -> Path:
@@ -360,29 +298,6 @@ def test_cli_adds_a_reading_to_another_file_or_from_standard_input(
     assert f"{output}: added reading r2" in capsys.readouterr().out
 
 
-def test_cli_refuses_a_reading_that_writes_a_name_it_may_not_write(
-    tmp_path: Path, unclear_evidence: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(sourcedata, "open_index", opener(index(deprecated={"GPL-3.0"})))
-    original = unclear_evidence.read_bytes()
-    path = _reading_file(tmp_path, declared("r1", ["LICENSE"], "GPL-3.0 AND MIT"))
-    assert cli.main(["review", str(unclear_evidence), "--add-reading", str(path)]) == cli.EXIT_INVALID
-    assert unclear_evidence.read_bytes() == original
-    assert "writes 'GPL-3.0', which a reading may not write under the ruleset (deprecated)" in capsys.readouterr().err
-
-
-def test_cli_refuses_a_reading_that_writes_an_unknown_identifier(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(sourcedata, "open_index", opener(index()))
-    evidence_path = tmp_path / "evidence.json"
-    canonical.write(evidence_path, evidence({"LICENSE": [UNKNOWN_REFERENCE]}))
-    path = _reading_file(tmp_path, declared("r1", ["LICENSE"], UNKNOWN_REFERENCE))
-    assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_INVALID
-    message = f"writes {UNKNOWN_REFERENCE!r}, which a reading may not write under the ruleset (unknown)"
-    assert message in capsys.readouterr().err
-
-
 def _two_match_readme() -> dict[str, Any]:
     """Return evidence whose README has an unknown identifier that two matches carry, so its text is their dig."""
     detection = Det(
@@ -397,8 +312,8 @@ def test_a_declared_reading_may_name_an_unknown_text_that_several_matches_carry(
     [unknown] = reviewed(document).unknown_texts
     assert unknown.text_sha256 == ev.dig(["1" * 64, "2" * 64])
     document["readings"] = [declared("r1", ["README.md"], f"LicenseRef-sha256-{unknown.text_sha256}")]
-    states = dm.Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), index()).files()
-    assert states["README.md"].declared == "r1" and states["README.md"].unapplied is None
+    states = dm.Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset())).files()
+    assert states["README.md"].declared == "r1"
 
 
 def test_cli_adds_a_reading_that_names_an_unknown_text_that_several_matches_carry(

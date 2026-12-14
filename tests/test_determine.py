@@ -13,7 +13,7 @@ from license_classification import canonical, cli, schema, sourcedata, spdx
 from license_classification import determination as dt
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
-from license_classification.determine import Court, Unapplied, determine, version_skew
+from license_classification.determine import Court, determine, version_skew
 from tests import helpers
 
 REPOSITORY = "https://github.com/example/project"
@@ -32,12 +32,10 @@ class FakeIndex:
         entries: Mapping[tuple[str, str], str],
         exceptions: Collection[str] = (),
         unknown: Collection[str] = (),
-        deprecated: Collection[str] = (),
     ) -> None:
         self.entries = dict(entries)
         self.exceptions = set(exceptions)
         self.unknown = set(unknown)
-        self.deprecated = set(deprecated)
 
     def lookup(self, source: str, license_id: str) -> str | None:
         return self.entries.get((source, license_id))
@@ -45,17 +43,11 @@ class FakeIndex:
     def is_listed(self, name: str) -> bool:
         return any(license_id == name for _, license_id in self.entries)
 
-    def is_spdx(self, identifier: str) -> bool:
-        return ("spdx", identifier) in self.entries
-
     def is_exception(self, identifier: str) -> bool:
         return identifier in self.exceptions
 
     def is_unknown(self, identifier: str) -> bool:
         return identifier in self.unknown
-
-    def is_deprecated(self, identifier: str) -> bool:
-        return identifier in self.deprecated
 
 
 def opener(index: sourcedata.SourceIndex) -> Callable[[rs.Ruleset, Path | None], sourcedata.SourceIndex]:
@@ -288,11 +280,9 @@ def role(id: str, path: str, role_name: str, date: str = "2026-12-01") -> dict[s
     return reading(id, "role", date, [path], path=path, role=role_name)
 
 
-def index(
-    entries: Mapping[tuple[str, str], str] = ENTRIES, exceptions: Collection[str] = (), deprecated: Collection[str] = ()
-) -> FakeIndex:
+def index(entries: Mapping[tuple[str, str], str] = ENTRIES, exceptions: Collection[str] = ()) -> FakeIndex:
     """Return an index over source entries whose unknown identifier is ScanCode's unknown license reference."""
-    return FakeIndex(entries, exceptions, {UNKNOWN_REFERENCE}, deprecated)
+    return FakeIndex(entries, exceptions, {UNKNOWN_REFERENCE})
 
 
 def run(evidence_doc: dict[str, Any], ruleset_doc: dict[str, Any], source: FakeIndex | None = None) -> dict[str, Any]:
@@ -573,16 +563,16 @@ CASES: dict[str, Case] = {
         readings=[declared("r1", ["LICENSE-MIT", "LICENSE-GPL"], "MIT OR GPL-2.0-only", scope="LICENSE-MIT")],
         concluded=("strong", "GPL-2.0-only AND (GPL-2.0-only OR MIT)"),
     ),
-    "a declared reading does not drop a license it does not name": Case(
+    "a declared reading replaces a license it does not name": Case(
         files={"LICENSE": ["MIT AND GPL-2.0-only"]},
         readings=[declared("r1", ["LICENSE"], "MIT")],
-        concluded=("strong", "GPL-2.0-only AND MIT"),
+        concluded=("permissive", "MIT"),
     ),
     "the newest declared reading is the only candidate": Case(
         files={"LICENSE": ["MIT AND GPL-2.0-only"]},
-        readings=[declared("r1", ["LICENSE"], "MIT AND GPL-2.0-only AND Apache-2.0", "2026-12-01"),
-                  declared("r2", ["LICENSE"], "MIT", "2026-12-02")],
-        concluded=("strong", "GPL-2.0-only AND MIT"),
+        readings=[declared("r1", ["LICENSE"], "MIT", "2026-12-02"),
+                  declared("r2", ["LICENSE"], "MIT AND GPL-2.0-only AND Apache-2.0", "2026-12-01")],
+        concluded=("permissive", "MIT"),
     ),
     "a declared reading replaces an unknown text it need not name": Case(
         files={"COPYING": [f"MIT AND {UNKNOWN_REFERENCE}"]},
@@ -732,11 +722,11 @@ def test_a_contested_detection_raises_a_detection_item_and_the_admitted_ones_sti
     assert [e["subject"]["license"] for e in result["licenses"]] == ["MIT"]
 
 
-def test_a_declared_reading_settles_a_contested_detection_only_when_it_names_its_licenses() -> None:
+def test_a_declared_reading_settles_a_contested_detection_as_written() -> None:
     contested = Det("Apache-2.0 AND LicenseRef-scancode-proprietary-license", "contested")
     files: dict[str, Sequence[Found] | None] = {"README.md": [contested]}
     omitting = run(evidence(files, [declared("r1", ["README.md"], "Apache-2.0")], {"README.md": "readme"}), ruleset())
-    assert items(omitting) == [("detection", "README.md", "license"), ("license", "NONE", "license")]
+    assert (omitting["status"], concluded(omitting)) == ("determined", ("permissive", "Apache-2.0"))
     naming = "Apache-2.0 AND LicenseRef-scancode-proprietary-license"
     entries = {**ENTRIES, ("scancode", "LicenseRef-scancode-proprietary-license"): "Proprietary Free"}
     result = run(
@@ -868,71 +858,61 @@ def test_a_choice_with_an_open_text_is_decided_and_the_text_is_not_listed() -> N
     assert subject(result, text)["answers"]["open-source"] == {"answer": None, "decided_by": None}
 
 
-# Nameability.
+# Readings taken as written.
+
+LIBVIPS_ENTRIES: dict[tuple[str, str], str] = {
+    **ENTRIES,
+    ("spdx", "LGPL-2.0-or-later"): "osi-approved",
+    ("scancode", "LGPL-2.0-or-later"): "Copyleft Limited",
+    ("spdx", "LGPL-2.1-or-later"): "osi-approved",
+    ("scancode", "LGPL-2.1-or-later"): "Copyleft Limited",
+}
+
+
+def libvips(readings: Sequence[dict[str, Any]] = ()) -> dict[str, Any]:
+    """Return evidence of a README in which ScanCode contested a detection that joins the license the README states
+    with one it misread."""
+    contested = Det("LGPL-2.0-or-later AND LGPL-2.1-or-later", "contested")
+    return evidence({"README.md": [contested]}, readings, {"README.md": "readme"})
+
+
+def test_a_reading_restates_a_contested_readme_without_its_misread_license() -> None:
+    before = run(libvips(), ruleset(), index(LIBVIPS_ENTRIES))
+    assert items(before) == [("detection", "README.md", "license"), ("license", "NONE", "license")]
+    after = run(libvips([declared("r1", ["README.md"], "LGPL-2.1-or-later")]), ruleset(), index(LIBVIPS_ENTRIES))
+    assert (after["status"], concluded(after)) == ("determined", ("weak", "LGPL-2.1-or-later"))
 
 
 @pytest.mark.parametrize(
-    ("expression", "deprecated", "not_nameable"),
+    ("expression", "subject_kind"),
     [
-        ("MIT", (), False),
-        ("GPL-3.0", ("GPL-3.0",), True),
-        ("LicenseRef-scancode-commercial-license", (), False),
-        ("LicenseRef-Harbor", (), True),
-        ("Unlisted-1.0", (), True),
-        (f"LicenseRef-sha256-{'9' * 64}", (), True),
-        (f"LicenseRef-sha256-{text_of('LICENSE')}", (), False),
-        ("LicenseRef-scancode-only-detected", (), False),
+        ("GPL-3.0", "license"),
+        ("LicenseRef-Harbor", "license"),
+        (UNKNOWN_REFERENCE, "license"),
+        (f"LicenseRef-sha256-{'9' * 64}", "text_sha256"),
     ],
 )
-def test_a_reading_that_writes_a_name_it_may_not_write_does_not_apply(
-    expression: str, deprecated: tuple[str, ...], not_nameable: bool
-) -> None:
+def test_a_declared_reading_applies_whatever_names_it_writes(expression: str, subject_kind: str) -> None:
+    document = evidence({"LICENSE": None}, [declared("r1", ["LICENSE"], expression)])
+    result = run(document, ruleset())
+    assert ("file", "LICENSE", "license") not in items(result)
+    [entry] = result["licenses"]
+    assert entry["subject"][subject_kind] == expression.removeprefix("LicenseRef-sha256-")
+
+
+def test_a_reading_with_a_deprecated_identifier_applies() -> None:
     entries = {**ENTRIES, ("spdx", "GPL-3.0"): "osi-approved", ("scancode", "GPL-3.0"): "Copyleft"}
-    files: dict[str, Sequence[Found] | None] = {"LICENSE": None, "NOTICE": ["LicenseRef-scancode-only-detected"]}
-    ruleset_doc = ruleset()
-    ruleset_doc["combination"]["roles"]["docs"] = "ignore"
-    readings = [declared("r1", ["LICENSE"], expression), role("r2", "NOTICE", "docs")]
-    result = run(evidence(files, readings), ruleset_doc, index(entries, deprecated=deprecated))
-    assert (("file", "LICENSE", "license") in items(result)) == not_nameable
-
-
-@pytest.mark.parametrize(
-    ("name", "marked_by_evidence", "reason"),
-    [
-        (UNKNOWN_REFERENCE, True, "unknown"),
-        (UNKNOWN_REFERENCE, False, None),
-        ("LicenseRef-scancode-only-detected", True, "unknown"),
-        ("LicenseRef-scancode-only-detected", False, None),
-    ],
-)
-def test_an_unknown_identifier_is_not_nameable_even_where_a_provider_reported_it(
-    name: str, marked_by_evidence: bool, reason: str | None
-) -> None:
-    document = evidence({"LICENSE": [name]}, unknown=(name,) if marked_by_evidence else ())
-    court = Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), index())
-    assert court.why_not_nameable(name) == reason
-
-
-def test_a_reading_that_writes_an_unknown_identifier_does_not_apply() -> None:
-    document = evidence({"LICENSE": [UNKNOWN_REFERENCE]}, [declared("r1", ["LICENSE"], UNKNOWN_REFERENCE)])
-    court = Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()), index())
+    document = evidence({"LICENSE": [UNKNOWN_REFERENCE]}, [declared("r1", ["LICENSE"], "GPL-3.0")])
+    court = Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset()))
     [state] = court.files().values()
-    assert state.declared is None and state.unapplied == Unapplied("r1", (), ((UNKNOWN_REFERENCE, "unknown"),))
-    assert state.licenses == {spdx.Text(text_of("LICENSE"))}
+    assert state.declared == "r1" and state.licenses == {spdx.License("GPL-3.0")}
+    assert concluded(run(document, ruleset(), index(entries))) == ("strong", "GPL-3.0")
 
 
 def test_a_deprecated_identifier_that_a_provider_reported_is_classified_like_any_other() -> None:
     entries = {**ENTRIES, ("spdx", "GPL-3.0"): "osi-approved", ("scancode", "GPL-3.0"): "Copyleft"}
     document = evidence({"LICENSE": []}, licensee={"LICENSE": ["GPL-3.0"]})
-    assert concluded(run(document, ruleset(), index(entries, deprecated={"GPL-3.0"}))) == ("strong", "GPL-3.0")
-
-
-def test_without_an_spdx_source_a_reading_writes_only_the_spdx_identifiers_detected() -> None:
-    entries = {k: v for k, v in ENTRIES.items() if k[0] != "spdx"}
-    document = evidence({"LICENSE": None, "COPYING": ["Apache-2.0"]}, [declared("r1", ["LICENSE"], "MIT")])
-    assert ("file", "LICENSE", "license") in items(run(document, ruleset(), index(entries)))
-    document = evidence({"LICENSE": None, "COPYING": ["Apache-2.0"]}, [declared("r1", ["LICENSE"], "Apache-2.0")])
-    assert ("file", "LICENSE", "license") not in items(run(document, ruleset(), index(entries)))
+    assert concluded(run(document, ruleset(), index(entries))) == ("strong", "GPL-3.0")
 
 
 # Exceptions and walks.
@@ -1002,10 +982,10 @@ def test_a_bare_exception_alone_leaves_no_license() -> None:
     assert items(result) == [("license", "NONE", "license")]
 
 
-def test_a_declared_reading_names_a_bare_exception_which_is_dropped_after_it() -> None:
+def test_a_declared_reading_may_name_a_bare_exception_which_is_dropped_after_it() -> None:
     files: dict[str, Sequence[Found] | None] = {"LICENSE": [CLASSPATH]}
     omitting = run(evidence(files, [declared("r1", ["LICENSE"], "MIT")]), ruleset(), index(exceptions={CLASSPATH}))
-    assert concluded(omitting) == (None, None)
+    assert concluded(omitting) == ("permissive", "MIT")
     naming = evidence(files, [declared("r1", ["LICENSE"], f"{CLASSPATH} AND MIT")])
     assert concluded(run(naming, ruleset(), index(exceptions={CLASSPATH}))) == ("permissive", "MIT")
 

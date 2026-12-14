@@ -374,9 +374,8 @@ Nothing else about readings is a condition of validity. Evidence is valid when a
 has, when a reading's path or scope covers no file, or when two readings supersede the same reading. `review
 --add-reading` refuses to record such a reading ([evidence.md](evidence.md)), but that refusal is a check of the
 command, and section 6 gives such readings a meaning: a cited path without a file and a location that covers no file
-affect nothing, and a reading superseded twice is inactive. Which license names a declared reading may write depends on
-the ruleset, so it is not a condition of validity either: a declared reading that writes a name it may not write does
-not apply, and `review --add-reading` refuses to record one (section 6.4).
+affect nothing, and a reading superseded twice is inactive. Which names a declared reading writes is not a condition
+of validity either: section 6.4 applies a declared reading as written.
 
 ### 3.4 Ruleset
 
@@ -430,8 +429,8 @@ The reference ruleset counts `project`, `vendored`, and `assets`, ignores `test`
 each has the role `project` unless a role reading gives it another, so under the reference ruleset every declaration
 counts until a reader records another role. A role reading is the one way to set a whole declaring file aside: a license
 file that covers only the project's fonts, for example, is recorded as `assets` or `docs`, as its reader judges. A
-declared reading cannot do this by stating the file's license, because it applies only when it names every license of
-the file's admitted and contested detections (section 6.4).
+declared reading cannot do this, because it states the file's license, and the file still counts with the license that
+the reading gives it (section 6.4).
 
 The `license` string has an exact form, which the ruleset schema checks: one name over `A–Z a–z 0–9 . + -`, optionally
 followed by ` WITH ` and a second such name, where `WITH` is in capitals with exactly one space on each side. Neither
@@ -496,7 +495,7 @@ that is not a record key may repeat: in `fsf-api` several members may name the s
 
 | Format | Files | Entries |
 | --- | --- | --- |
-| `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). A file with both members or with neither, and two files with the same member, are not of this layout. | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is `true`, and `listed` when it is `false`. Any other `isOsiApproved`, such as the string `"true"`, is not of this layout. For each element of `exceptions`, its `licenseExceptionId` with `exception`. Every element of either list MUST have `isDeprecatedLicenseId`, `true` or `false`, which adds no entry and decides which identifiers are deprecated (section 6.4). |
+| `spdx-license-list` | Two JSON files, in either order: one with a `licenses` member (licenses.json) and one with an `exceptions` member (exceptions.json). A file with both members or with neither, and two files with the same member, are not of this layout. | For each element of `licenses`, its `licenseId` with `osi-approved` when its `isOsiApproved` is `true`, and `listed` when it is `false`. Any other `isOsiApproved`, such as the string `"true"`, is not of this layout. For each element of `exceptions`, its `licenseExceptionId` with `exception`. |
 | `fsf-api` | One JSON file, licenses-full.json. | For each member of `licenses`, taken in code-point order of their names: when its `tags` contain both `libre` and `non-free`, an error; when they contain `libre`, the value is `libre`; when they contain `non-free`, it is `non-free`; otherwise the member adds nothing. Each string of the member's `identifiers.spdx` gets that value. A member without `tags` has no tags, and a member without `identifiers` or `identifiers.spdx` names no identifier; neither is an error. When present, `tags` and `identifiers.spdx` MUST be lists of strings and `identifiers` an object, in every member, including one that adds nothing; any other shape is not of this layout. |
 | `fedora-license-data` | One gzipped tar archive. | For each regular file named `<dir>/data/<name>.toml` whose `license.expression` contains neither ` AND ` nor ` OR `, that expression with the file's statuses `license.status`, joined by `, `. The details follow the table. |
 | `blue-oak-copyleft` | One JSON file, copyleft.json. | For each member `kind` of `families`, each family in it, and each element of the family's `versions`, the element's `id` with `kind`. |
@@ -798,8 +797,7 @@ LicenseRef-scancode-unknown-license-reference`. Its tree is `op(OR, ⟨lic(GPL-2
 digest of the whole file, and it renders as `GPL-2.0-only OR LicenseRef-sha256-` · `t` (example 9.10).
 
 Identifiers are compared with `Unk` as exact strings. Only the identifiers that the evidence marks are unknown: a
-ruleset's unknown identifiers (section 4.3) type its defaults, and do not decide what is unknown here or which names a
-declared reading may write (section 6.4).
+ruleset's unknown identifiers (section 4.3) type its defaults, and do not decide what is unknown here.
 
 After an upgrade of ScanCode in the scan and not in the ruleset, or the reverse, the two sets can differ, so that an
 identifier is a text in a determination and a license to `validate`. `determine` therefore writes a warning to standard
@@ -810,9 +808,9 @@ no `scancode-toolkit` provider or the ruleset has no `scancode-licensedb` source
 
 ### 6.4 Licenses after declared readings
 
-The licenses of a declaring file are the trees of its admitted detections, with a declared reading applied where the
-reading's conditions hold. The contested detections give no licenses: a contested detection mixes a declaration with
-other statements, and only a reader can say what it declares.
+The licenses of a declaring file are the trees of its admitted detections, or the tree of a declared reading's
+expression where a declared reading applies to the file. The contested detections give no licenses: a contested
+detection mixes a declaration with other statements, and only a reader can say what it declares.
 
 ```
 Lic₀(f)  =  { tree(f, x) | x ∈ A(f) }
@@ -820,7 +818,7 @@ Lic₀(f)  =  { tree(f, x) | x ∈ A(f) }
 
 The order of detections and of matches has no effect, since `Lic₀(f)` is a set and `tree` sorts what it builds.
 
-The declared readings that apply to a file are the active ones that cite it and whose scope covers it:
+The declared readings of a file are the active ones that cite it and whose scope covers it:
 
 ```
 DR(f)  =  { r ∈ active | r is a declared reading, f.path ∈ r.files, covers(r.scope, f.path) }
@@ -841,21 +839,22 @@ how specific its scope is: a newer reading with scope `.` wins over an older one
 detections are all excluded, such as one that only says "see LICENSE", has no candidate, so a declared reading cannot
 make it declare.
 
-The candidate **applies** when its expression names every license that the file's admitted and contested detections
-name, other than the unknown ones, and every identifier of its expression is nameable, a term defined below:
+The candidate **applies**, so `applies(f)` holds exactly when `f` has a candidate. A reading is taken as written: every
+declared reading of valid evidence has an expression in the grammar of section 3.2 (condition 5 of section 3.3) and a
+reader who signs it, and nothing more is asked of it. Section 6 does not judge which names a reading writes, nor
+whether it names what the providers found. The reading replaces everything that the file's detections hold, so it can
+leave out a license that a provider detected: a reader of a README in which ScanCode joined the license that the README
+states, `LGPL-2.1-or-later`, with a misreading, `LGPL-2.0-or-later`, in one contested detection records a reading with
+the expression `LGPL-2.1-or-later`, and the file then has that license alone. A reading can also write a license that
+no provider found, a deprecated SPDX identifier such as `GPL-3.0`, or a name that no source of the ruleset lists. Every
+name that it writes is a license subject, classified like any other (section 6.7), so a name that no source answers
+for raises an open item, as it would in a detection. That includes an identifier that a provider marks unknown, such
+as `LicenseRef-scancode-unknown-license-reference`: in a reading it is a license and not a text, since only a
+`LicenseRef-sha256-` name makes a text of a reading.
 
-```
-Req(f)       =  { ℓ ∈ leaves(parse(e(x))) | x ∈ A(f) ∪ C(f), ℓ is not unknown }
-applies(f)  ⟺  Req(f)  ⊆  leaves(rd(f))  and  ids(dr(f).expression)  ⊆  Nm
-    where rd(f) = rtree(dr(f).expression)
-```
-
-When there is no candidate, `applies(f)` is false. Licenses are compared as exact strings, and a pair is one license:
-a reading with the expression `GPL-2.0-only` does not name the detected pair `GPL-2.0-only WITH
-Classpath-exception-2.0`. So a reader never sets aside a contested detection without stating what it means, and a
-reading that restates a file can complete what the providers found but cannot remove a license they found. An unknown
-license need not be named, since a reader who identifies the text names the license it turns out to be, and the
-reading then replaces the text.
+A reading that replaces what the providers found is visible rather than refused: `review` shows, for each declared
+reading that applies, the detected licenses that it replaced ([review.md](review.md)). What `review --add-reading`
+refuses is a new reading that makes the determination worse or changes nothing (section 6.15).
 
 The tree of a reading's expression, `rtree(e)`, is `parse(e)` with every leaf `lic(LicenseRef-sha256-t)` replaced by
 `txt(t)` and the result put in normal form, as `tree` does. A reading may thus name a text by its digest, which is how a
@@ -864,59 +863,16 @@ evidence records the digest `f.text` of the whole text of every declaring file (
 expression `LicenseRef-sha256-t`, with `t` that digest, makes the file's text a subject, which a default on
 `{"text_sha256": t}` then answers.
 
-**The names a reading may write.** A reader states precisely what a file declares and does not invent a name for it.
-An identifier `n` is **deprecated** under `R` when a `spdx-license-list` source of `R` lists it, compared by key
-(section 4.2), as the `licenseId` or the `licenseExceptionId` of an element whose `isDeprecatedLicenseId` is `true`.
-An identifier `n` is **nameable** under `E` and `R`, written `n ∈ Nm`, when it is neither deprecated nor in `Unk`
-(section 3.3), compared as an exact string, and one of these holds:
-
-1. `n` is `LicenseRef-sha256-` followed by the digest of a text: either a digest that the evidence records, the
-   `text_sha256` of a file, which is the digest of the whole file, of a detection, or of a match, or the digest
-   `text(x, ℓ)` (section 6.3) of an unknown license `ℓ` of a detection `x` that a provider of `E` admitted, which is
-   the `dig` of the digests of the matches that carry `ℓ` when several do;
-2. `n` is an identifier of the expression of a detection or of a match of `E`, compared as an exact string, such as
-   `LicenseRef-scancode-proprietary-license` where ScanCode reported it;
-3. `n` does not begin with `LicenseRef-`, and it is an SPDX identifier: a `spdx-license-list` source of `R` lists it
-   as the `licenseId` of a license or the `licenseExceptionId` of an exception, compared by key (section 4.2);
-4. `n` begins with `LicenseRef-` and not with `LicenseRef-sha256-`, and it is a name of one of the ruleset's pinned
-   sources: some source of `R` has an entry for it, compared by key, as the `scancode` source of the reference ruleset
-   has for `LicenseRef-scancode-commercial-license`.
-
-By the first rule, a reading can name the whole text of a declaring file, and also a text that a provider reported
-within a file, as a reader who restates a README keeps the unknown text of one of its detections by the digest of that
-detection or of its match. So every digest that `review` lists under `unknown_texts` is one that a reading may write,
-also when several matches carry the unknown identifier and the digest is their `dig`. By the exclusion of deprecated
-identifiers, a reading under the reference ruleset cannot write `GPL-3.0`, which the SPDX license list keeps as a
-deprecated identifier that does not say whether it means `GPL-3.0-only` or `GPL-3.0-or-later`, even in evidence where
-licensee reported it. The reader writes the identifier that the file states instead. The evidence keeps a provider's
-deprecated identifier verbatim (section 3.2), and an admitted detection of it gives the file that license, which is
-classified like any other.
-
-By the exclusion of the identifiers in `Unk`, a reading cannot write `LicenseRef-scancode-unknown-license-reference`
-where ScanCode reported it and marked it unknown. An unknown identifier names no license: it stands for a text (section
-6.3), and a reading that restates a file replaces it with the license that the text turns out to be, or keeps the text
-by its digest under the first rule. A reading that wrote it would turn the text into a license subject, which no default
-can answer, since a default on an unknown identifier is not valid (section 5.3).
-
-A candidate that writes an identifier that is not nameable does not apply, whatever else it names, and `review` lists
-it with each identifier it may not write and the reason, as [review.md](review.md#the-json-form) describes. Such a
-reading is no error: `determine` computes the determination as for any other candidate that does not apply. `review
---add-reading` checks a new declared reading under the ruleset it resolves (section 11.2) and refuses it when an
-identifier of its expression is not nameable. Nameability is not a condition of validity of the evidence, because it
-depends on the ruleset: the evidence is valid or not whatever ruleset determines it (section 8.3), while the names that
-the sources list differ from one ruleset to another. So a reading recorded under one ruleset can fail to apply under
-another, as a reading that writes `MIT` does under a ruleset without a `spdx-license-list` source, in evidence in which
-no provider reported `MIT`. A reader corrects a name by recording a reading that supersedes the one that wrote it.
-
 When the candidate applies, it replaces the licenses of the file:
 
 ```
 Lic(f), decl(f)  =  { rd(f) }, dr(f).id     if applies(f)
                     Lic₀(f), ⊥              otherwise
+    where rd(f) = rtree(dr(f).expression)
 ```
 
-When the candidate does not apply, no older declared reading is tried in its place, and the file keeps its licenses and
-its open items. A declared reading has no effect on a file that has no candidate.
+No older declared reading is ever tried in place of the candidate, and a declared reading has no effect on a file that
+has no candidate.
 
 ### 6.5 Counted files and the open items about files
 
@@ -977,8 +933,8 @@ Lic′(f)  =  { drop(n) | n ∈ Lic(f), drop(n) ≠ ⊥ }
 
 For example, `MIT AND Classpath-exception-2.0` and `MIT OR Classpath-exception-2.0` both become `MIT`, and a file whose
 only detection is `Classpath-exception-2.0` has no licenses. Dropping comes after the declared readings of section
-6.4, so a declared reading applies to a file only when it names every license detected there, bare exceptions
-included. Each subject comes with the set of counted paths it was found in:
+6.4, so a bare exception that a declared reading writes is dropped too. Each subject comes with the set of counted
+paths it was found in:
 
 ```
 paths(ℓ)  =  { f.path | f ∈ Cnt, ℓ ∈ leaves(n) for some n ∈ Lic′(f) }
@@ -1179,8 +1135,8 @@ Every declaration is thus joined with `AND`, the most conservative reading of a 
 files. A project that offers a choice between two licenses in two files, such as `LICENSE-GPL` with `GPL-3.0-only` and
 `LICENSE-MIT` with `MIT`, concludes `GPL-3.0-only AND MIT`, and under the reference ruleset its class is the stricter
 of the two, `strong`. A reader who finds the choice stated, in the README for instance, records a declared reading
-with the expression `GPL-3.0-only OR MIT` that cites both files; it names every license admitted in them, so it
-applies to both (section 6.4), and the concluded license becomes `GPL-3.0-only OR MIT`, which is `permissive`.
+with the expression `GPL-3.0-only OR MIT` that cites both files; it applies to both (section 6.4), and the concluded
+license becomes `GPL-3.0-only OR MIT`, which is `permissive`.
 
 ```
 N     =  ⋃ { Lic′(f) | f ∈ Cnt }
@@ -1213,8 +1169,7 @@ treatment is `count` to a declaring file that has such a license or text. A decl
 and whose only licenses are bare exceptions needs both kinds of reading. In the first example above, a declared reading
 with the expression `MIT` that cites the unread file applies, so it settles both the file item and the no-license item,
 and a reading that cites the silent `LICENSE` settles the silent-file item and the no-license item the same way. In the
-last, a declared reading that cites the file with the expression `Classpath-exception-2.0 AND MIT` applies, since it
-names the detected exception, and the project concludes `MIT`.
+last, a declared reading that cites the file with the expression `MIT` applies, and the project concludes `MIT`.
 
 When no declaring file has a candidate, as when every declaring file is a README whose detections are all excluded, no
 declared reading applies and no role reading adds a license, so only a new scan settles the item: a scan of a snapshot
@@ -1438,15 +1393,15 @@ no determination of evidence already written, since section 6 reads the verdicts
 
 ### 8.3 Reinterpretation
 
-The evidence holds nothing derived from a ruleset: its schema has no member that names a ruleset, a source, a
-question, or a class. So `E` can be determined under any number of rulesets `R₁, R₂, …` without scanning again, and
-the determinations `Det(E, Rᵢ)` share their `evidence` member. Which names a declared reading may write depends on the
-ruleset, so a reading of `E` can apply under one ruleset and not under another (section 6.4), but every valid `E` has a
-determination under every valid `R` whose source data is available. Two rulesets can hear different providers in the
-same evidence, as one that hears ScanCode alone and one that hears licensee alone. The core config and the rules of
-evidence, in contrast, are applied by the scan, so taking other files as declaring files, or judging detections by other
-rules, takes a new scan with another configuration. Example 9.2 determines one evidence document under two rulesets
-that differ only in the order of one authority.
+The evidence holds nothing derived from a ruleset: its schema has no member that names a ruleset, a source, a question,
+or a class. So `E` can be determined under any number of rulesets `R₁, R₂, …` without scanning again, and the
+determinations `Det(E, Rᵢ)` share their `evidence` member. Which files a declared reading applies to depends on the
+providers that the ruleset hears, since a file has a candidate only when it has something to restate (section 6.4), but
+every valid `E` has a determination under every valid `R` whose source data is available. Two rulesets can hear
+different providers in the same evidence, as one that hears ScanCode alone and one that hears licensee alone. The core
+config and the rules of evidence, in contrast, are applied by the scan, so taking other files as declaring files, or
+judging detections by other rules, takes a new scan with another configuration. Example 9.2 determines one evidence
+document under two rulesets that differ only in the order of one authority.
 
 ### 8.4 Defaults never contradict an authority on their own subject
 
@@ -1707,15 +1662,13 @@ open item:
 
 A reader finds that the Harbor terms are the MIT license, which the project's `LICENSE` states, and adds a declared
 reading with scope `.`, the expression `MIT`, and `README.md` among its files. The file has an admitted detection, so
-the reading is its candidate. The only license of the detection is unknown, so `Req(README.md)` is empty and is
-contained in `{MIT}`: the reading applies, and it replaces the text with `MIT` (section 6.4). The only subject is now
+the reading is its candidate, and it applies: it replaces the text with `MIT` (section 6.4). The only subject is now
 `MIT`, found in `LICENSE` and `README.md`, and the determination is determined with the concluded license
 `(permissive, MIT)`.
 
-The condition of section 6.4 sets aside only unknown licenses, so the reading stops applying as soon as a provider
-admits a license it does not name: had ScanCode also admitted `Apache-2.0` in `README.md`, the reading would not apply,
-the file would keep the text and `Apache-2.0`, and the open item above would remain. The reading has no effect on a
-file it does not cite, such as `LICENSE` here.
+The reading replaces everything that the providers found in the file: had ScanCode also admitted `Apache-2.0` in
+`README.md`, the reading would replace the text and `Apache-2.0` alike. The reading has no effect on a file it does not
+cite, such as `LICENSE` here.
 
 ### 9.7 Dropped exceptions, an unread file, and a declared reading
 
@@ -1735,15 +1688,13 @@ Classpath-exception-2.0⟩), MIT⟩)`, writing a leaf by its license. Dropping r
 …)` then flattens that operand into its own, so the file contributes the single tree `Apache-2.0 AND EPL-1.0 AND MIT`,
 not `(Apache-2.0 AND EPL-1.0) AND MIT`.
 
-**A reading that does not apply.** A reader records a declared reading `r1` with scope `.`, `COPYING` as its only
-file, and the expression `GPL-2.0-only WITH Classpath-exception-2.0`. It is the candidate for `COPYING`, but it does
-not apply: the admitted license `Classpath-exception-2.0` is not among its leaves, because the pair is one license. So
-`COPYING` keeps its detection, and dropping removes its only license, so it contributes no subject. A reading with the
-expression `GPL-2.0 WITH Classpath-exception-2.0` would fail for a second reason, since the SPDX license list marks
-`GPL-2.0` deprecated: `review --add-reading` refuses to record it under the reference ruleset, and in evidence that
-holds it anyway, `review` lists it with both the license it omits and the identifier it may not write. `NOTICE` is
-unread and no reading cites it, so it raises a file item. The subjects are `Apache-2.0`, `EPL-1.0`, and `MIT`, and the
-determination is undetermined with one open item:
+**A reading of one file.** Without a reading, dropping removes the only license of `COPYING`, so it contributes no
+subject. A reader records a declared reading `r1` with scope `.`, `COPYING` as its only file, and the expression
+`GPL-2.0-only WITH Classpath-exception-2.0`. It is the candidate for `COPYING`, and it applies: the licenses of
+`COPYING` become the pair, which dropping keeps, since a pair is one license (section 6.6). The pair is weak under the
+reference ruleset, as example 9.4 shows. `NOTICE` is unread and no reading cites it, so it raises a file item. The
+subjects are `Apache-2.0`, `EPL-1.0`, `GPL-2.0-only WITH Classpath-exception-2.0`, and `MIT`, and the determination is
+undetermined with one open item:
 
 ```json
 {
@@ -1755,10 +1706,9 @@ determination is undetermined with one open item:
 }
 ```
 
-**A reading that applies.** The reader then reads `NOTICE`, finds the GPL 2.0 with the Classpath exception stated as
+**A reading of both files.** The reader then reads `NOTICE`, finds the GPL 2.0 with the Classpath exception stated as
 two separate texts in both files, and records a newer reading `r2` that supersedes `r1`, with the same scope, the files
-`COPYING` and `NOTICE`, and the expression `GPL-2.0-only AND Classpath-exception-2.0`. For `COPYING` it names the
-admitted license, and for `NOTICE`, which has no detections, there is nothing it must name, so it applies to both: the
+`COPYING` and `NOTICE`, and the expression `GPL-2.0-only AND Classpath-exception-2.0`. It applies to both: the
 licenses of each file become that tree, and the file item is no longer raised. Dropping comes after the reading and
 removes the exception, so each file contributes `GPL-2.0-only`, whose class is strong. The concluded class is
 `most-restrictive` over permissive, weak, strong, and permissive, and the determination is determined:
@@ -1795,16 +1745,13 @@ detection item, and the determination is undetermined:
 }
 ```
 
-A reader who records a declared reading of `README.md` with the expression `Apache-2.0` finds that it does not apply:
-`Req(README.md)` is `{Apache-2.0, LicenseRef-scancode-proprietary-license}`, since it holds the licenses of the
-contested detection too, and the reading leaves one out. `review` lists the reading with the license it omits. A
-reading cannot set a contested statement aside without saying what it means.
-
 The reader reads the README and finds that "Non Commercial" names the edition of another product that the README
-advertises, and that the README declares nothing beyond what `LICENSE` states. The reader records a role reading that
-gives `README.md` the role `docs`. The reference ruleset ignores `docs`, so the file is no longer counted, it raises no
-detection item, and the determination is determined with the concluded license `(permissive, Apache-2.0)`, found in
-`LICENSE` alone. Had the reader found that the README does restrict the project's use, the declared reading
+advertises, and that the README declares nothing beyond what `LICENSE` states. Either of two readings records that. A
+declared reading of `README.md` with the expression `Apache-2.0` applies as written: it replaces both detections of the
+file, so the file has the license `Apache-2.0` alone and raises no detection item. A role reading that gives
+`README.md` the role `docs` sets the file aside instead: the reference ruleset ignores `docs`, so the file is no longer
+counted and raises no detection item. Either way the determination is determined with the concluded license
+`(permissive, Apache-2.0)`. Had the reader found that the README does restrict the project's use, the declared reading
 `Apache-2.0 AND LicenseRef-scancode-proprietary-license` would have applied, and since ScanCode LicenseDB files that
 license under `Commercial`, which the `open-source` order maps to `no`, the project would have concluded the class
 `non-open-source`.
@@ -1836,8 +1783,8 @@ in this order:
 ]
 ```
 
-A reader records a declared reading of `LICENSE` with the expression `MIT`. A silent license file has a candidate, and
-it has no admitted or contested detection, so `Req(LICENSE)` is empty and the reading applies. It settles both items,
+A reader records a declared reading of `LICENSE` with the expression `MIT`. A silent license file has a candidate, so
+the reading applies. It settles both items,
 and the determination is determined with the concluded license `(permissive, MIT)`.
 
 Had licensee run and reported `MIT` for `LICENSE` with its `dice` matcher, L1 would have admitted the detection.
@@ -2512,8 +2459,8 @@ A command resolves only the files it reads (section 11.1). `validate` reads the 
 is given none, all four files as resolved here. `scan` resolves and validates `core.json`, `scancode.json`, and
 `licensee.json` before it runs any provider, including `licensee.json` when licensee is not on the `PATH`. `review`
 resolves the ruleset whenever it lists items, so it always lists the open items of the determination under the resolved
-ruleset; `review --add-reading` resolves the ruleset and reads its source data to check the names of a declared reading
-(section 6.4), and it reads no other configuration file.
+ruleset; `review --add-reading` resolves the ruleset and reads its source data, and it reads no other configuration
+file.
 
 ### 11.3 Where the source data is found
 

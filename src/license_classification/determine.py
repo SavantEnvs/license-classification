@@ -20,7 +20,6 @@ OpenKey = tuple[dt.OpenItemKind, str, str]
 Answer = tuple[ev.Detection, ...] | Literal["fail"] | None
 """A provider's answer about a file: its detections, 'fail' when it could not read the file, or None when it did not
 run or did not examine the file."""
-Reason = Literal["deprecated", "unknown", "unrecorded-text", "unlisted"]
 
 
 @dataclass(frozen=True)
@@ -66,19 +65,9 @@ def answer(file: ev.File, findings: Mapping[tuple[str, str], ev.Finding], provid
 
 
 @dataclass(frozen=True)
-class Unapplied:
-    """A file's candidate declared reading that does not apply: the licenses it omits and the identifiers it may not
-    write, each with the reason."""
-
-    reading: str
-    omitted: tuple[str, ...]
-    not_nameable: tuple[tuple[str, Reason], ...]
-
-
-@dataclass(frozen=True)
 class FileState:
     """What a ruleset makes of one declaring file: its role, the detections it hears, whether a provider it hears read
-    the file, its licenses after declared readings, and the candidate reading that does not apply, if any."""
+    the file, and its licenses after the declared reading that applies to it, if any."""
 
     file: ev.File
     role: ev.Role
@@ -87,7 +76,6 @@ class FileState:
     read: bool
     licenses: frozenset[spdx.Node]
     declared: str | None
-    unapplied: Unapplied | None
 
     @property
     def admitted(self) -> tuple[ev.Detection, ...]:
@@ -108,22 +96,11 @@ class FileState:
 class Court:
     """The facts of one evidence document as a ruleset hears them."""
 
-    def __init__(self, evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> None:
+    def __init__(self, evidence: ev.Evidence, ruleset: rs.Ruleset) -> None:
         self.evidence = evidence
         self.ruleset = ruleset
-        self.index = index
         self.unknown = frozenset(name for provider in evidence.providers for name in provider.unknown)
         self.findings = {(f.path, f.provider.name): f for f in evidence.findings}
-        detections = [d for finding in evidence.findings for d in finding.detections]
-        matches = [m for d in detections for m in d.matches]
-        self.texts = frozenset(
-            [f.text_sha256 for f in evidence.files]
-            + [d.text_sha256 for d in detections]
-            + [m.text_sha256 for m in matches]
-        )
-        self.texts |= {t for d in detections if d.verdict == "admitted" for t in spdx.texts(self.tree(d))}
-        expressions = [d.expression for d in detections] + [m.expression for m in matches]
-        self.detected = frozenset(name for expression in expressions for name in spdx.ids(expression))
 
     def is_unknown(self, license_id: str) -> bool:
         """Return whether a license is unknown: an identifier, or a part of a pair, that a provider marked unknown."""
@@ -145,19 +122,6 @@ class Court:
             return spdx.Text(self._text(detection, license.id)) if self.is_unknown(license.id) else license
 
         return spdx.substitute(spdx.parse(detection.expression), leaf)
-
-    def why_not_nameable(self, name: str) -> Reason | None:
-        """Return why a declared reading may not write an identifier, or None when it may."""
-        if self.index.is_deprecated(name):
-            return "deprecated"
-        if name in self.unknown:
-            return "unknown"
-        if name.startswith(spdx.TEXT_PREFIX):
-            return None if name[len(spdx.TEXT_PREFIX) :] in self.texts else "unrecorded-text"
-        if name in self.detected:
-            return None
-        listed = self.index.is_listed(name) if name.startswith(spdx.LICENSEREF) else self.index.is_spdx(name)
-        return None if listed else "unlisted"
 
     @staticmethod
     def reading_tree(expression: str) -> spdx.Node:
@@ -203,25 +167,11 @@ class Court:
             for position, r in ev.active(self.evidence.readings)
             if isinstance(r, ev.DeclaredReading) and file.path in r.files and ev.covers(r.scope, file.path)
         ]
-        unapplied: Unapplied | None = None
         applied: str | None = None
         if declared and (stated or not read or file.kind == "license"):
             candidate = max(declared, key=lambda entry: (entry[0], entry[1]))[2]
-            restated = self.reading_tree(candidate.expression)
-            required = {
-                leaf for d in stated for leaf in spdx.leaves(spdx.parse(d.expression)) if not self.is_unknown(leaf)
-            }
-            omitted = tuple(sorted(required - set(spdx.leaves(restated))))
-            not_nameable: list[tuple[str, Reason]] = []
-            for name in sorted(spdx.ids(candidate.expression)):
-                reason = self.why_not_nameable(name)
-                if reason is not None:
-                    not_nameable.append((name, reason))
-            if omitted or not_nameable:
-                unapplied = Unapplied(candidate.id, omitted, tuple(not_nameable))
-            else:
-                licenses, applied = frozenset({restated}), candidate.id
-        return FileState(file, role, settlement, heard, read, licenses, applied, unapplied)
+            licenses, applied = frozenset({self.reading_tree(candidate.expression)}), candidate.id
+        return FileState(file, role, settlement, heard, read, licenses, applied)
 
     def files(self) -> dict[str, FileState]:
         """Return what the ruleset makes of every declaring file, by path."""
@@ -462,7 +412,7 @@ def determine(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) ->
     """Apply a ruleset to license evidence, with the ruleset's source data read through an index."""
     combination = ruleset.combination
     items = _Items()
-    states = Court(evidence, ruleset, index).files()
+    states = Court(evidence, ruleset).files()
     blockers: set[OpenKey] = set()
     counted: list[str] = []
     for path, state in states.items():

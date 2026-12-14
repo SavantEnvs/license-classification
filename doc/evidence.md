@@ -512,43 +512,28 @@ How readings take effect:
 - For each declaring file, the active role reading with the most specific location covering it gives its role. Among
   equally specific ones, the reading with the latest `date` wins, and among those with the same date, the one recorded
   last. The role reading replaces the role `project` that the file has without one, and so decides whether the file
-  counts.
-- An active declared reading is considered for each declaring file it cites that lies within its scope and that has
-  something to restate: an admitted or a contested detection, no provider the ruleset hears that read it, or, for a
-  file of the kind `license`, nothing that those providers admitted or contested. Among the readings considered for a
-  file, the one with the latest `date`, or the last recorded among those with the same date, is the file's
-  **candidate**, and no other is tried. The candidate **applies** when its expression names every license of the
-  file's admitted and contested detections, other than the unknown ones, and writes only names that a reading may
-  write, as described below. Its expression then replaces the licenses and unknown texts of the file. So a reading can
-  restate or complete what the providers found, and say what a contested statement means, but cannot remove a license
-  they found. When the candidate does not apply, no older reading is tried in its place, the file keeps its licenses
-  and its open items, and `review` lists the reading with the licenses it omits and the names it may not write. A file
-  with nothing to restate, such as a README whose only detection was excluded, has no candidate, so a declared reading
-  that cites it changes nothing there. A reading that cites several declaring files can state a choice that the files
-  make together: cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the `AND` that
-  the two files would otherwise give.
+  counts. - An active declared reading is considered for each declaring file it cites that lies within its scope and
+  that has something to restate: an admitted or a contested detection, no provider the ruleset hears that read it, or,
+  for a file of the kind `license`, nothing that those providers admitted or contested. Among the readings considered
+  for a file, the one with the latest `date`, or the last recorded among those with the same date, is the file's
+  **candidate**, and no other is tried. The candidate **applies** as written: its expression replaces the licenses and
+  unknown texts of the file, whatever names it writes and whatever the providers found. So a reading can restate,
+  complete, or correct what the providers found, and say what a contested statement means. A file with nothing to
+  restate, such as a README whose only detection was excluded, has no candidate, so a declared reading that cites it
+  changes nothing there. A reading that cites several declaring files can state a choice that the files make together:
+  cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the `AND` that the two files
+  would otherwise give.
 - A declared reading may name a text as `LicenseRef-sha256-` followed by its digest, the `text_sha256` that the
   evidence records for a file, a detection, or a match. For example, it names the whole text of a license file in which
   no provider found anything because its terms were written for the project alone, or an unknown text that a provider
   reported in a README. The text is then a subject of the determination, which a default of the ruleset answers.
 - A note reading has no effect on a determination.
 
-A declared reading names only licenses that someone has already named, so a reader cannot invent one. Each identifier of
-its expression is a name that occurs in the evidence's own detections, an SPDX identifier that a `spdx-license-list`
-source of the ruleset lists, a `LicenseRef-` name that one of the ruleset's sources lists, such as
-`LicenseRef-scancode-commercial-license`, or `LicenseRef-sha256-` followed by the digest of a text that the evidence
-records or that an admitted detection marks unknown. So a ruleset without a `spdx-license-list` source lets a reading
-write only the SPDX identifiers that the detections name. A reading also states precisely what a file declares, so it
-never writes an identifier that the ruleset's SPDX license list marks deprecated, such as `GPL-3.0`, which does not say
-whether it means `GPL-3.0-only` or `GPL-3.0-or-later`, even where a provider reported it. The evidence keeps a
-provider's deprecated identifier verbatim, and the ruleset classifies it there like any other license. Nor does a
-reading write an identifier that a provider marked unknown, such as `LicenseRef-scancode-unknown-license-reference`,
-which names no license but stands for a text: the reader names the license that the text turns out to be, or the text by
-its digest. Which names a reading may write depends on the ruleset, so this is not a rule of the evidence: `review
---add-reading` refuses a new declared reading that writes another name under the ruleset it reads, and in evidence that
-holds one anyway, the reading does not apply. `determine` still writes a determination, and `review` says which names
-the reading may not write and why. [specification.md](specification.md#64-licenses-after-declared-readings) gives the
-exact rule.
+A declared reading is taken as written because its reader signs it. Every name that it writes is classified like a
+license that a provider reported: a deprecated SPDX identifier such as `GPL-3.0`, a `LicenseRef-` name that no source
+lists, and an identifier that a provider marks unknown, such as `LicenseRef-scancode-unknown-license-reference`, which
+in a reading is a license and not a text. A name that no source of the ruleset answers for leaves an open item, as it
+would in a detection. [specification.md](specification.md#64-licenses-after-declared-readings) gives the exact rule.
 
 `review --add-reading` refuses a reading that would make the evidence invalid, and three more. The evidence is invalid
 when a reading fails the schema, reuses an id, supersedes an id that no earlier reading with a date no later than its

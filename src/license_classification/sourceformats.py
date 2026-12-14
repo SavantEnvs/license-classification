@@ -116,11 +116,10 @@ def _add(entries: Entries, license_id: object, value: object, what: str) -> None
 
 @dataclasses.dataclass(frozen=True)
 class Marks:
-    """The keys of the identifiers that a source marks as license exceptions, as unknown, and as deprecated."""
+    """The keys of the identifiers that a source marks as license exceptions and as unknown."""
 
     exceptions: frozenset[str] = frozenset()
     unknown: frozenset[str] = frozenset()
-    deprecated: frozenset[str] = frozenset()
 
 
 def _spdx_license_list(files: Sequence[bytes]) -> tuple[Entries, Marks]:
@@ -150,7 +149,6 @@ def _spdx_license_list(files: Sequence[bytes]) -> tuple[Entries, Marks]:
         raise SourceFormatError("the SPDX License List needs both licenses.json and exceptions.json, one of each")
     entries: Entries = {}
     marked: set[str] = set()
-    deprecated: set[str] = set()
     lists = (
         (licenses, "licenseId", "license", "a license"),
         (exceptions, "licenseExceptionId", "exception", "an exception"),
@@ -161,15 +159,13 @@ def _spdx_license_list(files: Sequence[bytes]) -> tuple[Entries, Marks]:
             item = _object(element, f"{element_name} of {what}")
             name = _record(seen, _field(item, id_field, f"{element_name} of {what}"), f"the {id_field} of {what}")
             where = f"{what}'s {name!r}"
-            if _boolean(_field(item, "isDeprecatedLicenseId", where), f"isDeprecatedLicenseId of {where}"):
-                deprecated.add(key(name))
             if kind == "exception":
                 marked.add(key(name))
                 _add(entries, name, SPDX_EXCEPTION, what)
             else:
                 approved = _boolean(_field(item, "isOsiApproved", where), f"{what}'s isOsiApproved")
                 _add(entries, name, "osi-approved" if approved else "listed", what)
-    return entries, Marks(exceptions=frozenset(marked), deprecated=frozenset(deprecated))
+    return entries, Marks(exceptions=frozenset(marked))
 
 
 def spdx_license_list(files: Sequence[bytes]) -> Entries:
@@ -384,9 +380,8 @@ def read(format: SourceFormat, files: Sequence[bytes]) -> Entries:
 
 
 def read_marks(format: SourceFormat, files: Sequence[bytes]) -> Marks:
-    """Return the keys of the identifiers a source marks: the exceptions and the deprecated identifiers of the SPDX
-    License List, and the LicenseRef-scancode- names that ScanCode LicenseDB marks as exceptions or as unknown; other
-    formats mark none."""
+    """Return the keys of the identifiers a source marks: the exceptions of the SPDX License List, and the
+    LicenseRef-scancode- names that ScanCode LicenseDB marks as exceptions or as unknown; other formats mark none."""
     reader = MARK_READERS.get(format)
     if reader is None:
         return Marks()

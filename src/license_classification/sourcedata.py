@@ -35,21 +35,12 @@ class SourceIndex(Protocol):
         """Return whether some source of the ruleset has an entry for a name."""
         ...
 
-    def is_spdx(self, identifier: str) -> bool:
-        """Return whether an SPDX License List source of the ruleset lists an identifier, as a license or an
-        exception."""
-        ...
-
     def is_exception(self, identifier: str) -> bool:
         """Return whether some source of the ruleset names an identifier as a license exception."""
         ...
 
     def is_unknown(self, identifier: str) -> bool:
         """Return whether some source of the ruleset marks an identifier as unknown."""
-        ...
-
-    def is_deprecated(self, identifier: str) -> bool:
-        """Return whether an SPDX License List source of the ruleset marks an identifier as deprecated."""
         ...
 
 
@@ -202,14 +193,11 @@ class PinnedIndex:
         self,
         entries: Mapping[str, sourceformats.Entries],
         marks: Mapping[str, sourceformats.Marks] | None = None,
-        spdx_sources: frozenset[str] = frozenset(),
     ) -> None:
         self._entries = dict(entries)
         marked = list((marks or {}).values())
         self._exceptions = frozenset(k for m in marked for k in m.exceptions)
         self._unknown = frozenset(k for m in marked for k in m.unknown)
-        self._deprecated = frozenset(k for m in marked for k in m.deprecated)
-        self._spdx_sources = spdx_sources
 
     def lookup(self, source: str, license_id: str) -> str | None:
         """Return the source's value for a license, or None when the source has no entry for it and is
@@ -220,10 +208,6 @@ class PinnedIndex:
         """Return whether some source of the ruleset has an entry for a name."""
         return any(sourceformats.key(name) in entries for entries in self._entries.values())
 
-    def is_spdx(self, identifier: str) -> bool:
-        """Return whether an SPDX License List source of the ruleset lists an identifier."""
-        return any(sourceformats.key(identifier) in self._entries[name] for name in self._spdx_sources)
-
     def is_exception(self, identifier: str) -> bool:
         """Return whether some source of the ruleset names an identifier as a license exception."""
         return sourceformats.key(identifier) in self._exceptions
@@ -231,10 +215,6 @@ class PinnedIndex:
     def is_unknown(self, identifier: str) -> bool:
         """Return whether some source of the ruleset marks an identifier as unknown."""
         return sourceformats.key(identifier) in self._unknown
-
-    def is_deprecated(self, identifier: str) -> bool:
-        """Return whether an SPDX License List source of the ruleset marks an identifier as deprecated."""
-        return sourceformats.key(identifier) in self._deprecated
 
     def entries(self, source: str) -> Mapping[str, str]:
         """Return every entry of a source, keyed by the license in lowercase."""
@@ -273,8 +253,4 @@ def open_index(ruleset: Ruleset, root: Path | None = None) -> PinnedIndex:
     and checked against its pinned digest, and each source checked against its declared vocabulary."""
     searched = roots(root)
     data = {name: _source_data(name, source, searched) for name, source in ruleset.sources.items()}
-    return PinnedIndex(
-        {n: d[0] for n, d in data.items()},
-        {n: d[1] for n, d in data.items()},
-        frozenset(n for n, source in ruleset.sources.items() if source.format == "spdx-license-list"),
-    )
+    return PinnedIndex({n: d[0] for n, d in data.items()}, {n: d[1] for n, d in data.items()})

@@ -224,13 +224,11 @@ The items arise in these ways:
 - A license or text whose answers match no class rule, with the topic `class`.
 - A counted declaring file with a contested detection, with the kind `detection`: a statement that the rules of
   evidence could neither admit nor exclude, such as a README notice of Apache-2.0 merged with the words "Non
-  Commercial". A declared reading of the file settles it when its expression names every license of the file's
-  admitted and contested detections and writes only names that a reading may write
-  ([evidence.md](evidence.md#the-readings)), so a reader says what the contested statement means; a role reading that
-  sets the file aside settles it too.
+  Commercial". A declared reading of the file settles it, since its expression replaces what the file's detections
+  hold ([evidence.md](evidence.md#the-readings)), so a reader says what the contested statement means; a role reading
+  that sets the file aside settles it too.
 - A counted declaring file that no provider the ruleset hears could read, with the kind `file`, which the newest
-  declared reading that cites the file, with a scope that covers it, settles when it writes only names that a reading
-  may write.
+  declared reading that cites the file, with a scope that covers it, settles.
 - A counted license file in which no provider the ruleset hears admitted or contested anything, also with the kind
   `file`, and settled the same way, by a declared reading of the file.
 - A declaring file whose role has the treatment `undetermined`, such as `unclear` under the reference ruleset, with
