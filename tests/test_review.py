@@ -222,6 +222,17 @@ def test_shows_a_replaced_unknown_text_by_its_digest_and_nothing_for_an_unread_f
     ]
 
 
+def test_a_declared_reading_replaces_what_every_heard_provider_found() -> None:
+    document = evidence(
+        {"LICENSE": ["BSD-3-Clause"]},
+        [declared("r1", ["LICENSE"], "BSD-3-Clause")],
+        licensee={"LICENSE": ["BSD-3-Clause-Clear"]},
+    )
+    assert [(a["path"], a["replaced"]) for a in reviewed(document).to_json()["applied_readings"]] == [
+        ("LICENSE", ["BSD-3-Clause-Clear"])
+    ]
+
+
 def test_the_first_review_of_the_walk_through() -> None:
     document = evidence(
         {"LICENSE": ["MIT"], "NOTICE": [], "README.md": []},

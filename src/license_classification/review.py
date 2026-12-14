@@ -360,8 +360,11 @@ def _names(node: spdx.Node) -> set[str]:
     return set(spdx.leaves(node)) | {spdx.TEXT_PREFIX + t for t in spdx.texts(node)}
 
 
-def _applied(court: dm.Court, state: dm.FileState, reading: ev.DeclaredReading) -> AppliedReading:
-    detected = {name for d in state.heard if d.verdict != "excluded" for name in _names(court.tree(d))}
+def _applied(
+    court: dm.Court, state: dm.FileState, reading: ev.DeclaredReading, providers: Sequence[str]
+) -> AppliedReading:
+    detections = [d for a in court.answers(state.file, providers).values() if isinstance(a, tuple) for d in a]
+    detected = {name for d in detections if d.verdict != "excluded" for name in _names(court.tree(d))}
     named = _names(court.reading_tree(reading.expression))
     return AppliedReading(state.file.path, reading, tuple(sorted(detected - named)))
 
@@ -413,7 +416,7 @@ def review(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> Re
             disagreements.append(Disagreement(path, tuple(views)))
     contested.sort(key=lambda c: (c.path, c.provider, c.detection.expression, c.lines or (0, 0)))
     readings = {r.id: r for r in evidence.readings if isinstance(r, ev.DeclaredReading)}
-    applied = [_applied(court, s, readings[s.declared]) for s in states.values() if s.declared is not None]
+    applied = [_applied(court, s, readings[s.declared], names) for s in states.values() if s.declared is not None]
     return Review(
         evidence=dt.EvidenceRef(evidence.sha256(), evidence.snapshot),
         declaring_files=tuple(declaring),
