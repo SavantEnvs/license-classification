@@ -223,7 +223,7 @@ inputs, none of them required:
 | `core` | the image's reference `core.json` | The path of the core config for the scan, relative to the workspace. |
 | `scancode` | the image's reference `scancode.json` | The path of ScanCode Toolkit's config, relative to the workspace. |
 | `licensee` | the image's reference `licensee.json` | The path of licensee's config, relative to the workspace. |
-| `readings-from` | none | The path of earlier evidence of the project, relative to the workspace, whose readings `review --carry-readings` carries into the new evidence before `determine` runs. |
+| `readings-from` | none | The path of earlier evidence of the project, relative to the workspace, whose readings `review --carry-readings` carries into the new evidence before `determine` runs. It must name another file than `evidence`, since the scan overwrites that file, and the action fails before scanning when the two resolve to the same file. |
 | `evidence` | `license-evidence.json` | Where to write the evidence, relative to the workspace. |
 | `determination` | `license-determination.json` | Where to write the determination, relative to the workspace. |
 | `image` | `ghcr.io/savantenvs/license-classification:0.1.0` | The image to run. |

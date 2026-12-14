@@ -32,6 +32,8 @@ if [ -n "$INPUT_READINGS_FROM" ]; then
     record=$(inside_workspace "$INPUT_READINGS_FROM") \
         || fail "the readings-from input leaves the workspace: $INPUT_READINGS_FROM"
     [ -f "$record" ] || fail "the readings-from input does not name a file: $INPUT_READINGS_FROM"
+    [ "$record" != "$evidence" ] \
+        || fail "the readings-from input names the file that the scan writes the evidence to: $INPUT_READINGS_FROM"
 fi
 
 # Appends --NAME=PATH to the named array for a config input that is set, after checking that it names a file in the
