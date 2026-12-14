@@ -105,12 +105,14 @@ position in the array, such as `/1: a second reading with the id 'r1'`.
 `review --carry-readings=RECORD` takes the readings of RECORD, earlier evidence of the same project, usually of an
 earlier commit, to the evidence of another snapshot. An active reading carries, together with the readings it
 supersedes, when every file that they cite is a declaring file of both at the same path, with the same text digest or
-the same set of detection digests, which are the digests of what the providers detected, of every provider and every
-verdict. So a reading of a README carries when only lines outside its license statements changed, and a reading of a
-file that was renamed, removed, or reworded does not. The carried readings are copied as written, their readers
-included, and judged together by the check of `--add-reading`, so they are recorded all together or not at all, and
-when they are refused the command exits with status 1 and writes nothing. The command does not check that RECORD is
-of the same repository. It prints one line for each reading of RECORD:
+the same nonempty set of detection digests, which are the digests of what the providers detected, of every provider and
+every verdict. So a reading of a README carries when only lines outside its license statements changed, unless licensee
+reported a license in the README: licensee gives its detection the digest of the whole file, as every provider does in a
+license file, so such a file carries only when its text is unchanged. A reading of a file that was renamed, removed, or
+reworded does not carry. The carried readings are copied as written, their readers included, and judged together by the
+check of `--add-reading`, so they are recorded all together or not at all, and when they are refused the command exits
+with status 1 and writes nothing. The command does not check that RECORD is of the same repository. It prints one line
+for each reading of RECORD:
 
 ```text
 Readings carried from the stored evidence: 1 of 3

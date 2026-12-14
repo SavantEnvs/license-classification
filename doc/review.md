@@ -305,9 +305,11 @@ tiny-2.evidence.json: carried readings r1
 The new scan writes evidence without readings, and the command appends `r1` to it, unchanged, with its reader and its
 date, because the only file it cites, `NOTICE`, has the same text at the new commit. A cited file also says the same
 when its text changed but the digests of everything the providers detected in it did not, so a reading of a README
-survives an edit to the README's other lines. The carried readings are judged together by the same check as
-`review --add-reading`, and they are recorded all together or not at all. Here `r1` turns the open item about `NOTICE`
-into the question about its text, as it did at the first commit, so it is recorded.
+survives an edit to the README's other lines. The exception is a file that licensee reports a license in, since licensee
+gives its detection the digest of the whole file, as every provider does in a license file: such a file says the same
+only when its text is unchanged. The carried readings are judged together by the same check as `review --add-reading`,
+and they are recorded all together or not at all. Here `r1` turns the open item about `NOTICE` into the question about
+its text, as it did at the first commit, so it is recorded.
 
 When a cited file changes what it says, the reading stays behind. If a later commit respells the license's name in
 `NOTICE` as "The Quiet Harbour License", the text has another digest, and no provider detected anything in it whose
