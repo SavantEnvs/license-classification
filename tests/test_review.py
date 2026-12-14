@@ -182,6 +182,15 @@ def test_splits_open_items_by_who_can_settle_them() -> None:
     assert split["no_license"] == []
 
 
+def test_an_unknown_identifier_that_a_reading_writes_is_for_a_reader() -> None:
+    document = evidence({"LICENSE": ["MIT"]}, [declared("r1", ["LICENSE"], UNKNOWN_REFERENCE)])
+    split = reviewed(document).to_json()["determination"]
+    assert {(i["kind"], i["subject"], i["reading"]) for i in split["for_readers"]} == {
+        ("license", UNKNOWN_REFERENCE, "declared")
+    }
+    assert split["for_ruleset_owner"] == []
+
+
 def test_lists_the_no_license_item_apart() -> None:
     document = evidence({"README.md": [Det("MIT", "excluded")]}, kinds={"README.md": "readme"})
     result = reviewed(document)

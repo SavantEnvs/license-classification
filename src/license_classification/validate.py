@@ -15,7 +15,7 @@ def _typing_problems(where: str, license_id: str, index: SourceIndex) -> list[st
     names = license_id.split(" WITH ")
     found = [
         f"{where}: {name!r} is an unknown identifier of the ruleset's sources, which stands for a text the provider "
-        "could not identify, so it is never a license subject; give the default for the text's digest instead"
+        "could not identify, so a default cannot answer for it; give the default for the text's digest instead"
         for name in names
         if index.is_unknown(name)
     ]

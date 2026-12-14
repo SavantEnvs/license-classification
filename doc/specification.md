@@ -554,9 +554,9 @@ the category of every key that ScanCode 33.0.0 marks as unknown, and seven of th
 `LicenseRef-scancode-warranty-disclaimer`, whose per-license file does not mark it, is not.
 
 The unknown identifiers of a ruleset serve only the typing of its defaults (section 5.3), which is a check of the
-ruleset's validity. What a determination treats as unknown is what the evidence records, the identifiers that the
-providers marked (section 3.3), because those are the identifiers that the providers could not identify in the texts
-they read. The two sets agree when
+ruleset's validity, and so also tell `review` which open items no default can settle ([review.md](review.md)). What a
+determination treats as unknown is what the evidence records, the identifiers that the providers marked (section 3.3),
+because those are the identifiers that the providers could not identify in the texts they read. The two sets agree when
 the evidence was scanned with the version of ScanCode whose data the ruleset pins; section 6.3 says what `determine`
 does when the versions differ.
 
@@ -617,15 +617,16 @@ some walk asks about.
 
    | Subject type | Well typed when |
    | --- | --- |
-   | `license X` | `X` is neither an exception identifier nor an unknown identifier (section 4.3). An exception identifier on its own is dropped before classification (section 6.6), an unknown identifier is never a license subject, since its subject is its text (section 6.3), and any other plain license can occur on its own in the evidence. |
-   | `pair X WITH Y` | `pair ∈ walks`, and neither `X` nor `Y` is an unknown identifier. Without a `pair` walk, no walk asks about the pair, and a pair with an unknown identifier is a text. |
+   | `license X` | `X` is neither an exception identifier nor an unknown identifier (section 4.3). An exception identifier on its own is dropped before classification (section 6.6). An unknown identifier in a detection stands for its text (section 6.3), so it is a license subject only when a declared reading writes it (section 6.4), and the items it then raises are settled by a reading, not by a default. Any other plain license can occur on its own in the evidence. |
+   | `pair X WITH Y` | `pair ∈ walks`, and neither `X` nor `Y` is an unknown identifier. Without a `pair` walk, no walk asks about the pair, and a pair with an unknown identifier is a text in a detection and, in a reading, a license subject that no default may answer, as for `license X`. |
    | `text t` | always |
 
    Typing looks only at walks and at the ruleset's source data. A well-typed default may still never take effect: its
    gate may always rule its question out, or its subject may never occur in any evidence. Such defaults are valid. For
    example, a default on `{"license": "LicenseRef-scancode-unknown-license-reference"}` makes the reference ruleset
    invalid, and an owner who wants to answer for the text behind such a reference writes a default on its digest,
-   `{"text_sha256": t}`.
+   `{"text_sha256": t}`. A reading that writes that identifier makes it a license subject, and a later reading settles
+   its items by naming the license or the text that it stands for.
 5. **Names.** In a default whose `applies_to` is `{"license": s}`, every name in `s` is an identifier in the sense of
    section 3.2, so none equals `AND`, `OR`, or `WITH` regardless of case. A default on `{"license": "AND"}` or on
    `{"license": "Foo WITH or"}` makes the ruleset invalid, although the schema accepts both.
@@ -854,7 +855,8 @@ no provider found, a deprecated SPDX identifier such as `GPL-3.0`, or a name tha
 name that it writes is a license subject, classified like any other (section 6.7), so a name that no source answers
 for raises an open item, as it would in a detection. That includes an identifier that a provider marks unknown, such
 as `LicenseRef-scancode-unknown-license-reference`: in a reading it is a license and not a text, since only a
-`LicenseRef-sha256-` name makes a text of a reading.
+`LicenseRef-sha256-` name makes a text of a reading. No default may answer for such an identifier (section 5.3), so its
+items are settled only by a declared reading of the file that names a license or a text in its place.
 
 A reading that replaces what the providers found is visible rather than refused: `review` shows, for each declared
 reading that applies, the detected licenses that it replaced ([review.md](review.md)). What `review --add-reading`
@@ -1182,8 +1184,9 @@ that declares a license, or one under a core config that makes the file that doe
 
 ### 6.13 Open items
 
-An open item is a question that a reading or a default can answer. A role item is answered only by a role reading,
-and a no-license item only by a reading or by a new scan (section 6.12). Its **key** is the triple (kind, subject,
+An open item is a question that a reading or a default can answer. A role item is answered only by a role reading, a
+no-license item only by a reading or by a new scan (section 6.12), and a question item or class item of a license that
+names an unknown identifier only by a declared reading (sections 5.3 and 6.4). Its **key** is the triple (kind, subject,
 topic), and it carries a set of paths and a question in words. These are the seven kinds of item:
 
 | Item | Kind | Subject | Topic | Paths | Question |

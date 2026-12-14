@@ -535,7 +535,8 @@ A declared reading is taken as written because its reader signs it. Every name t
 license that a provider reported: a deprecated SPDX identifier such as `GPL-3.0`, a `LicenseRef-` name that no source
 lists, and an identifier that a provider marks unknown, such as `LicenseRef-scancode-unknown-license-reference`, which
 in a reading is a license and not a text. A name that no source of the ruleset answers for leaves an open item, as it
-would in a detection. [specification.md](specification.md#64-licenses-after-declared-readings) gives the exact rule.
+would in a detection. No default may answer for an unknown identifier, so only another reading settles its items.
+[specification.md](specification.md#64-licenses-after-declared-readings) gives the exact rule.
 
 `review --add-reading` refuses a reading that would make the evidence invalid, and three more. The evidence is invalid
 when a reading fails the schema, reuses an id, supersedes an id that no earlier reading with a date no later than its

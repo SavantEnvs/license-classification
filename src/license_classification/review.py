@@ -220,6 +220,8 @@ class ReaderItem:
             )
         if self.item.kind == "detection":
             return "a declared reading citing this file that says what its contested statements declare"
+        if self.item.kind == "license":
+            return "a declared reading of these files that names the license or the text that the identifier stands for"
         return "a declared reading citing this file"
 
 
@@ -322,7 +324,7 @@ def _order(item: dt.OpenItem) -> tuple[str, str, str, str]:
     return (item.kind, item.subject, item.topic, item.question)
 
 
-def _split(determination: dt.Determination) -> Open:
+def _split(determination: dt.Determination, index: SourceIndex) -> Open:
     readers: list[ReaderItem] = []
     owner: list[dt.OpenItem] = []
     none: list[dt.OpenItem] = []
@@ -330,6 +332,8 @@ def _split(determination: dt.Determination) -> Open:
         reading = READING_FOR.get(item.kind)
         if (item.kind, item.subject, item.topic) == ("license", dm.NO_LICENSE, dm.TOPIC_LICENSE):
             none.append(item)
+        elif item.kind == "license" and any(index.is_unknown(n) for n in item.subject.split(" WITH ")):
+            readers.append(ReaderItem(item, "declared"))
         elif reading is None:
             owner.append(item)
         else:
@@ -418,7 +422,7 @@ def review(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> Re
         unknown_texts=tuple(UnknownText(t, tuple(sorted(texts[t]))) for t in sorted(texts)),
         disagreements=tuple(disagreements),
         applied_readings=tuple(applied),
-        open=_split(dm.determine(evidence, ruleset, index)),
+        open=_split(dm.determine(evidence, ruleset, index), index),
     )
 
 

@@ -358,10 +358,12 @@ which is null when no rule applied. Declared readings change none of these.
 `determination` names its `ruleset` by `name`, `version`, and `sha256`, and has three lists of open items, each item
 with the members it has in the determination (`kind`, `subject`, `topic`, `paths`, and `question`):
 
-- `for_readers` holds the role items, the detection items, the file items, and the items about unknown texts. Each
-  item has one more member, `reading`, the kind of reading that would settle it: `role` for a role item, and
-  `declared` for the others. The ruleset's owner can also settle an item about an unknown text, with a default on its
-  digest, as the walk-through above does.
+- `for_readers` holds the role items, the detection items, the file items, the items about unknown texts, and the
+  items about a license that names an unknown identifier of the ruleset, such as
+  `LicenseRef-scancode-unknown-license-reference`, which only a declared reading writes and which no default may
+  answer ([specification.md](specification.md#53-defaults)). Each item has one more member, `reading`, the kind of
+  reading that would settle it: `role` for a role item, and `declared` for the others. The ruleset's owner can also
+  settle an item about an unknown text, with a default on its digest, as the walk-through above does.
 - `for_ruleset_owner` holds the items about licenses, which the ruleset's owner settles with a default.
 - `no_license` holds the item of a project that declares no license, whose subject is `NONE`, which a reading or a new
   scan settles. A declared reading settles it when it applies to a counted file and gives that file a license, and a
