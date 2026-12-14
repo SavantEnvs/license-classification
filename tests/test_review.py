@@ -6,11 +6,11 @@ from typing import Any
 
 import pytest
 
-from license_classification import canonical, cli, review, sourcedata
-from license_classification import determine as dm
+from license_classification import canonical, cli, review, schema, sourcedata
 from license_classification import evidence as ev
 from license_classification import ruleset as rs
 from tests.test_determine import (
+    LIBVIPS_ENTRIES,
     LICENSEE,
     SCANCODE,
     UNKNOWN_REFERENCE,
@@ -19,6 +19,7 @@ from tests.test_determine import (
     declared,
     evidence,
     index,
+    libvips,
     match,
     opener,
     reading,
@@ -298,34 +299,73 @@ def test_cli_adds_a_reading_to_another_file_or_from_standard_input(
     assert f"{output}: added reading r2" in capsys.readouterr().out
 
 
-def _two_match_readme() -> dict[str, Any]:
-    """Return evidence whose README has an unknown identifier that two matches carry, so its text is their dig."""
-    detection = Det(
-        UNKNOWN_REFERENCE,
-        matches=[match(UNKNOWN_REFERENCE, "README.md", "1" * 64, (2, 2)), match(UNKNOWN_REFERENCE, "README.md", "2" * 64, (9, 9))],
-    )
-    return evidence({"README.md": [detection]}, kinds={"README.md": "readme"})
+# The determination with and without a new reading.
 
 
-def test_a_declared_reading_may_name_an_unknown_text_that_several_matches_carry() -> None:
-    document = _two_match_readme()
-    [unknown] = reviewed(document).unknown_texts
-    assert unknown.text_sha256 == ev.dig(["1" * 64, "2" * 64])
-    document["readings"] = [declared("r1", ["README.md"], f"LicenseRef-sha256-{unknown.text_sha256}")]
-    states = dm.Court(ev.Evidence.from_json(document), rs.Ruleset.from_json(ruleset())).files()
-    assert states["README.md"].declared == "r1"
+def _refusals(document: dict[str, Any], data: dict[str, Any], source: FakeIndex | None = None) -> list[str]:
+    """Return why review --add-reading refuses a reading under the test ruleset, or nothing when it accepts it."""
+    evidence_model = ev.Evidence.from_json(document)
+    try:
+        review.add_reading(evidence_model, data, "reading.json", rs.Ruleset.from_json(ruleset()), source or index())
+    except schema.DocumentError as error:
+        return list(error.problems)
+    return []
 
 
-def test_cli_adds_a_reading_that_names_an_unknown_text_that_several_matches_carry(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+def test_a_reading_that_settles_a_contested_readme_is_accepted() -> None:
+    reading_data = declared("r1", ["README.md"], "LGPL-2.1-or-later")
+    assert _refusals(libvips(), reading_data, index(LIBVIPS_ENTRIES)) == []
+
+
+def test_a_reading_that_makes_the_class_stricter_is_accepted() -> None:
+    document = evidence({"LICENSE": ["MIT"]})
+    assert _refusals(document, declared("r1", ["LICENSE"], "MIT AND GPL-2.0-only")) == []
+
+
+def test_a_reading_that_makes_a_determined_project_undetermined_is_refused() -> None:
+    document = evidence({"LICENSE": ["MIT"]})
+    assert _refusals(document, declared("r1", ["LICENSE"], "LicenseRef-Harbor AND MIT")) == [
+        "leaves the project undetermined, while without it the project is determined",
+        "raises an open item that is not open without it: Is LicenseRef-Harbor an open-source license?",
+    ]
+
+
+def test_a_reading_that_only_adds_a_name_no_source_classifies_is_refused() -> None:
+    document = evidence({"LICENSE": ["MIT"], "third_party/LICENSE": ["MIT"]}, [role("r0", "third_party", "unclear")])
+    assert _refusals(document, declared("r1", ["LICENSE"], "LicenseRef-Harbor AND MIT")) == [
+        "raises an open item that is not open without it: Is LicenseRef-Harbor an open-source license?"
+    ]
+
+
+def test_a_reading_that_changes_nothing_is_refused() -> None:
+    nothing = ["changes nothing: it settles no open item and leaves the concluded license as it is"]
+    document = evidence({"LICENSE": ["MIT"], "vendor/LICENSE": ["MIT"]})
+    assert _refusals(document, declared("r1", ["LICENSE"], "MIT")) == nothing
+    assert _refusals(document, role("r1", "vendor/LICENSE", "vendored")) == nothing
+    assert _refusals(document, reading("r1", "note", "2026-12-01", ["LICENSE"])) == []
+
+
+def test_a_reading_that_withdraws_the_reading_a_determination_rests_on_is_refused() -> None:
+    document = evidence({"LICENSE": ["MIT"], "LICENSE.pdf": None}, [declared("r1", ["LICENSE.pdf"], "MIT")])
+    note = reading("r2", "note", "2026-12-02", ["LICENSE.pdf"], supersedes=["r1"])
+    assert _refusals(document, note) == [
+        "leaves the project undetermined, while without it the project is determined",
+        "raises an open item that is not open without it: What license does LICENSE.pdf carry, since no provider "
+        "that the ruleset hears could read it?",
+    ]
+
+
+def test_cli_refuses_a_reading_that_changes_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setattr(sourcedata, "open_index", opener(index()))
     evidence_path = tmp_path / "evidence.json"
-    canonical.write(evidence_path, _two_match_readme())
-    text = ev.dig(["1" * 64, "2" * 64])
-    path = _reading_file(tmp_path, declared("r1", ["README.md"], f"LicenseRef-sha256-{text}"))
-    assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_OK
-    assert ev.read(evidence_path).readings[-1].id == "r1"
+    canonical.write(evidence_path, evidence({"LICENSE": ["MIT"]}))
+    original = evidence_path.read_bytes()
+    path = _reading_file(tmp_path, declared("r1", ["LICENSE"], "MIT"))
+    assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_INVALID
+    assert evidence_path.read_bytes() == original
+    assert f"{path}: changes nothing: it settles no open item" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("extra", [["--add-reading", "r.json", "--json"], ["-o", "out.json"]])

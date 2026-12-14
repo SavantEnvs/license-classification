@@ -49,7 +49,7 @@ This document specifies five things:
   is recorded (section 11).
 
 It does not specify how the providers are run, beyond the options that their configuration files fix, how `review` shows
-what needs a reader and records readings, beyond the readings that `review --add-reading` must refuse (sections 6.4 and
+what needs a reader and records readings, beyond the readings that `review --add-reading` must refuse (sections 6.15 and
 11.2), how source data is downloaded (`fetch`), the wording of error messages, or the command line beyond the options
 and the `config` command of section 11. Section 1.3 says which observable behavior of the command line conforms.
 
@@ -672,6 +672,8 @@ This section defines `Det(E, R)`. The computation runs in this order:
 7. for each subject, the answer to each question (6.7, 6.8), gated by `ask_when` (6.9), and its class (6.10);
 8. the class of each expression (6.11), the concluded license (6.12), the open items (6.13), and the status (6.14).
 
+Section 6.15 then says which new readings `review --add-reading` records, by comparing two determinations.
+
 Throughout, `E` is a valid evidence document, `R` a valid ruleset, and `Lₛ` the lookup function of source `s` of `R`.
 
 ### 6.1 Active readings
@@ -1232,6 +1234,42 @@ When the status is determined, `N ≠ ∅` and `concl = val(k)`, and the conclud
 undetermined, the concluded class and expression are both null. An undetermined determination is a result, not an
 error.
 
+### 6.15 Adding a reading
+
+`review --add-reading` records a new reading only when it improves the determination or changes it without making it
+worse, under the ruleset that the command resolves (section 11.2). The test compares two determinations: `D = Det(E,
+R)`, of the evidence as it is, and `D′ = Det(E′, R)`, of the evidence `E′` with the new reading `r` appended. Write
+`keys(D)` for the set of the keys of the open items of `D` (section 6.13), and `concl(D)` for its concluded class and
+expression, both null when `D` is undetermined. The command refuses `r` when one or more of these hold:
+
+1. `D` is determined and `D′` is undetermined: the reading makes a determined project undetermined.
+2. `keys(D′) ⊄ keys(D)`: the reading raises an open item that is not open without it.
+3. `r` is a role reading or a declared reading, `keys(D′) = keys(D)`, and `concl(D′) = concl(D)`: the reading settles
+   no open item, raises none, and leaves the concluded license as it is.
+
+It records the reading in every other case. The first condition implies the second, since a determined determination
+has no open items, and the command reports each condition that holds, the second with the question of every item that
+the reading raises. For example, in evidence whose only declaring file is `LICENSE` with the admitted detection `MIT`,
+which is determined, a declared reading of `LICENSE` with the expression `LicenseRef-Harbor AND MIT` is refused under
+the reference ruleset by the first two conditions, since no source answers whether `LicenseRef-Harbor` is open source.
+A declared reading `MIT` is refused by the third, since it changes nothing, and a declared reading `GPL-2.0-only AND
+MIT` is recorded, since it changes the concluded license. A reading that makes the class stricter is recorded like any
+other change, because a reader may know of a license that the providers missed.
+
+A reading that settles one item and raises another is refused by the second condition. So a declared reading that names
+the text of a silent license file by its digest (section 6.4), which settles the silent-file item and raises the
+question items of the text, is recorded only under a ruleset whose defaults answer the text's questions. Open items
+are compared by key alone, so a reading that changes only the paths or the question of an item that stays open does
+not count as a change under the third condition.
+
+A note reading changes no licenses and no roles, so the third condition does not apply to it, and a note that
+supersedes no reading is always recorded. The first two do apply: a note that supersedes the declared reading on which
+a determination rests, and so makes the project undetermined again, is refused.
+
+The test is a check of the command, like the checks of a reading's paths and supersessions ([evidence.md](evidence.md)),
+and not a condition of validity. `determine` applies every reading of valid evidence as section 6.4 says, without
+judging it again, including a reading that the command would refuse under another ruleset.
+
 ## 7. Output
 
 This section turns the results of section 6 into a JSON document and fixes its bytes and the digests of the inputs.
@@ -1446,7 +1484,9 @@ The refinement does not hold in these cases:
   is an open option of a decided choice can make the class of the choice less restrictive, as example 9.10 shows.
 
 Readings are not monotone either. A role reading or a declared reading can change any part of a determination, by
-design: a reading corrects the evidence.
+design: a reading corrects the evidence. `review --add-reading` refuses a new reading that makes a determination worse
+or changes nothing in it (section 6.15), but that is a check of the command, made under one ruleset, and section 6
+applies every reading as written.
 
 ### 8.6 The concluded class is the class of the concluded expression
 
@@ -2459,8 +2499,8 @@ A command resolves only the files it reads (section 11.1). `validate` reads the 
 is given none, all four files as resolved here. `scan` resolves and validates `core.json`, `scancode.json`, and
 `licensee.json` before it runs any provider, including `licensee.json` when licensee is not on the `PATH`. `review`
 resolves the ruleset whenever it lists items, so it always lists the open items of the determination under the resolved
-ruleset; `review --add-reading` resolves the ruleset and reads its source data, and it reads no other configuration
-file.
+ruleset; `review --add-reading` resolves the ruleset and reads its source data, to determine the evidence with and
+without the new reading (section 6.15), and it reads no other configuration file.
 
 ### 11.3 Where the source data is found
 

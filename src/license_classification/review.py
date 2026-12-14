@@ -395,9 +395,36 @@ def reading_problems(evidence: ev.Evidence, data: Mapping[str, Any]) -> list[str
     return found
 
 
+def _keys(determination: dt.Determination) -> set[tuple[str, str, str]]:
+    return {(i.kind, i.subject, i.topic) for i in determination.open_items}
+
+
+def worsening(before: dt.Determination, after: dt.Determination, kind: str) -> list[str]:
+    """Return why a reading of a kind, which turns one determination into another, is refused: it makes a determined
+    project undetermined, it raises an open item that was not open, or, unless it is a note, it changes nothing that
+    the determination concludes."""
+    found: list[str] = []
+    if before.status == "determined" and after.status == "undetermined":
+        found.append("leaves the project undetermined, while without it the project is determined")
+    raised = _keys(after) - _keys(before)
+    found.extend(
+        f"raises an open item that is not open without it: {i.question}"
+        for i in sorted(after.open_items, key=_order)
+        if (i.kind, i.subject, i.topic) in raised
+    )
+    unchanged = (
+        _keys(after) == _keys(before)
+        and after.concluded_class == before.concluded_class
+        and after.concluded_expression == before.concluded_expression
+    )
+    if kind != "note" and unchanged:
+        found.append("changes nothing: it settles no open item and leaves the concluded license as it is")
+    return found
+
+
 def add_reading(evidence: ev.Evidence, data: Any, source: str, ruleset: rs.Ruleset, index: SourceIndex) -> ev.Evidence:
-    """Return the evidence with a reading appended, raising DocumentError if the reading is not valid for it or is
-    unfit to add under the ruleset."""
+    """Return the evidence with a reading appended, raising DocumentError if the reading is not valid for it, is unfit
+    to add, or makes the determination under the ruleset worse or changes nothing in it."""
     document = evidence.to_json()
     document["readings"].append(data)
     where = f"/readings/{len(evidence.readings)}"
@@ -412,4 +439,8 @@ def add_reading(evidence: ev.Evidence, data: Any, source: str, ruleset: rs.Rules
     found += reading_problems(evidence, data)
     if found:
         raise schema.DocumentError(source, found)
-    return ev.Evidence.from_json(document)
+    updated = ev.Evidence.from_json(document)
+    found = worsening(dm.determine(evidence, ruleset, index), dm.determine(updated, ruleset, index), data["kind"])
+    if found:
+        raise schema.DocumentError(source, found)
+    return updated
