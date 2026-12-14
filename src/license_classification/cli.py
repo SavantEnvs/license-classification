@@ -10,6 +10,7 @@ from pathlib import Path
 from license_classification import (
     __version__,
     canonical,
+    carry,
     configs,
     determine,
     review,
@@ -178,13 +179,18 @@ def _determine(args: argparse.Namespace) -> int:
 
 
 def _review(args: argparse.Namespace) -> int:
+    if args.add_reading is not None and args.carry_readings is not None:
+        print("license-classification review: --add-reading does not take --carry-readings", file=sys.stderr)
+        return EXIT_USAGE
     if args.add_reading is not None:
         if args.json:
             print("license-classification review: --add-reading does not take --json", file=sys.stderr)
             return EXIT_USAGE
         return _add_reading(args)
+    if args.carry_readings is not None:
+        return _carry_readings(args)
     if args.output is not None:
-        print("license-classification review: -o is only for --add-reading", file=sys.stderr)
+        print("license-classification review: -o is only for --add-reading and --carry-readings", file=sys.stderr)
         return EXIT_USAGE
     try:
         evidence = ev.read(args.evidence)
@@ -225,6 +231,40 @@ def _add_reading(args: argparse.Namespace) -> int:
         return _write_failed(output, error)
     added = ", ".join(r.id for r in updated.readings[len(evidence.readings) :])
     print(f"{output}: added {'reading' if isinstance(data, dict) else 'readings'} {added}")
+    return EXIT_OK
+
+
+def _carry_readings(args: argparse.Namespace) -> int:
+    source: Path = args.carry_readings
+    try:
+        evidence = ev.read(args.evidence)
+        record = ev.read(source)
+    except (OSError, schema.DocumentError) as error:
+        return _report(error)
+    court = _court(args.ruleset, args.cache_dir)
+    if isinstance(court, int):
+        return court
+    carried = carry.carry(record, evidence)
+    if args.json:
+        sys.stdout.buffer.write(canonical.dumps(carried.to_json()))
+    else:
+        sys.stdout.write(carried.render())
+    sys.stdout.flush()
+    updated = evidence
+    if carried.readings:
+        try:
+            updated = carry.add_carried(evidence, carried, str(source), *court)
+        except schema.DocumentError as error:
+            return _report(error)
+    output: Path = args.evidence if args.output is None else args.output
+    if carried.readings or args.output is not None:
+        try:
+            updated.write(output)
+        except OSError as error:
+            return _write_failed(output, error)
+    if not args.json:
+        ids = ", ".join(r.id for r in carried.readings)
+        print(f"{output}: carried readings {ids}" if ids else f"{output}: carried no reading")
     return EXIT_OK
 
 
@@ -329,11 +369,19 @@ def parser() -> argparse.ArgumentParser:
         help="a JSON file holding a reading or a list of readings to append to the evidence, or '-' for standard input",
     )
     reviewer.add_argument(
+        "--carry-readings",
+        type=Path,
+        default=None,
+        metavar="RECORD",
+        help="earlier evidence of the project whose readings to append to the evidence, each when the files it cites "
+        "say the same in both",
+    )
+    reviewer.add_argument(
         "-o",
         "--output",
         type=Path,
         default=None,
-        help="where to write the evidence with the reading added (default: the evidence file, in place)",
+        help="where to write the evidence with the readings added (default: the evidence file, in place)",
     )
     reviewer.set_defaults(handler=_review)
 

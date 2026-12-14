@@ -49,9 +49,10 @@ This document specifies five things:
   is recorded (section 11).
 
 It does not specify how the providers are run, beyond the options that their configuration files fix, how `review` shows
-what needs a reader and records readings, beyond the readings that `review --add-reading` must refuse (sections 6.15 and
-11.2), how source data is downloaded (`fetch`), the wording of error messages, or the command line beyond the options
-and the `config` command of section 11. Section 1.3 says which observable behavior of the command line conforms.
+what needs a reader and records readings, beyond the readings that `review --add-reading` must refuse and the readings
+that `review --carry-readings` carries (sections 6.15, 6.16, and 11.2), how source data is downloaded (`fetch`), the
+wording of error messages, or the command line beyond the options and the `config` command of section 11. Section 1.3
+says which observable behavior of the command line conforms.
 
 ### 1.2 Normative language
 
@@ -672,7 +673,8 @@ This section defines `Det(E, R)`. The computation runs in this order:
 7. for each subject, the answer to each question (6.7, 6.8), gated by `ask_when` (6.9), and its class (6.10);
 8. the class of each expression (6.11), the concluded license (6.12), the open items (6.13), and the status (6.14).
 
-Section 6.15 then says which new readings `review --add-reading` records, by comparing two determinations.
+Section 6.15 then says which new readings `review --add-reading` records, by comparing two determinations, and section
+6.16 says which readings of earlier evidence `review --carry-readings` copies into the evidence of another snapshot.
 
 Throughout, `E` is a valid evidence document, `R` a valid ruleset, and `Lₛ` the lookup function of source `s` of `R`.
 
@@ -1289,6 +1291,71 @@ determination rests, and so makes the project undetermined again, is refused.
 The test is a check of the command, like the checks of a reading's paths and supersessions ([evidence.md](evidence.md)),
 and not a condition of validity. `determine` applies every reading of valid evidence as section 6.4 says, without
 judging it again, including a reading that the command would refuse under another ruleset.
+
+### 6.16 Carrying readings to another snapshot
+
+`review --carry-readings` copies readings from earlier evidence of a project, the **record** `S`, into the evidence `E`
+of another snapshot, usually a later commit, so that a reading made once applies to every later commit whose files say
+the same. A reading carries when every file it cites says the same in `E` as in `S`, and the carried readings are then
+judged together by section 6.15. The command does not compare the repositories or the commits of the two snapshots:
+choosing the record is the caller's task.
+
+A cited path `p` **says the same** in `E` as in `S` when both have a declaring file at `p`, `f_S` in `S` and `f_E` in
+`E`, and the two files have the same text digest or the same nonempty set of detection digests:
+
+```
+dig(X, p)   =  { h(x) | x is a detection of a finding of X for the path p }
+same(p)     =  f_S and f_E exist  and  ( f_S.text = f_E.text  or  dig(S, p) = dig(E, p) ≠ ∅ )
+```
+
+The set `dig(X, p)` holds the text digests of the detections of every provider and of every verdict, excluded ones
+included, and no other property of a detection. The first comparison holds when the whole text is unchanged. The second
+holds when the statements that the providers found are unchanged, so a reading of a README still carries when the
+README changed only outside its license statements, and it stops carrying when a statement is added, removed, or
+reworded. A file in which no provider found anything has only its text to compare. A license file, and every file that
+licensee reports a license in, has a detection whose digest is that of the whole file (section 10.4), so for such a file
+the second comparison holds only when the first does. A file that moved to another path does not say the same, even
+with the same text.
+
+The **closure** `cl(r)` of a reading `r` of `S` is `r` together with every reading of `S` that it supersedes, directly
+or through the readings that it supersedes. An active reading `a` of `S` (section 6.1) **carries** when every path that
+a reading of its closure cites says the same:
+
+```
+carries(a)  =  same(p)  for every r ∈ cl(a) and every p ∈ r.files
+C           =  ⋃ { cl(a) | a ∈ active(S), carries(a) }
+```
+
+The carried readings `C` are copied into `E` as written, with their ids, dates, readers, statements, and
+`supersedes`, in their order in `S`, and appended after the readings that `E` already has. No reading is added to say
+where they came from: each keeps its reader, whose reference says where it was signed. A reading of `S` outside `C` is
+not copied. A superseded reading is copied with an active reading that supersedes it, so that every `supersedes` of a
+copied reading names a reading of `E`; and since the files that a superseded reading cites must say the same too, every
+file that a copy cites is a file of `E`. Every kind of reading carries by this rule, since every kind cites files. A role reading's `path` and a declared
+reading's `scope` are not compared: section 6.15 checks that each covers a file of `E`.
+
+The command then judges `C` as one list by section 6.15, against the evidence `E`. It records all of `C` or none of it,
+and it refuses `C` under the same conditions as a list of new readings, so a list of carried readings that changes
+nothing in the determination of `E`, as after a change of the ruleset, is refused, and so is one that reuses the id of
+a reading that `E` already has. When `C` is empty, nothing is appended and nothing is judged.
+
+For each reading of `S`, the command reports whether it carried. For an active reading that did not, it reports each
+cited path that does not say the same, with the reading of the closure that cites it and the condition that fails: the
+path is not a declaring file of `S`, it is not a declaring file of `E`, or the file has neither the same text nor the
+same nonempty set of detection digests. For a superseded reading, it reports an active reading whose closure holds it,
+one that carried when there is one.
+
+For example, a record `S` has the declaring files `LICENSE`, with the admitted detection `MIT`, and `README.md`, with
+one contested detection whose digest is `d`, and the reading `r1`, a declared reading of `README.md` with the
+expression `Apache-2.0`, signed by a person. In the evidence `E` of a later commit, the README has gained a line about
+how to build the project, so its text digest differs, but its only detection still has the digest `d`. `README.md`
+says the same, `r1` carries, and `E` is determined as `Apache-2.0 AND MIT` with `r1` copied unchanged. Had the later
+commit reworded the license statement of the README, its detection would have another digest and `r1` would not carry,
+reported as a `README.md` that has neither the same text nor the same detections; and had it renamed `README.md` to
+`README.rst`, `r1` would not carry either, reported as a `README.md` that is not a declaring file of `E`.
+
+Like section 6.15, this is a check of the command and not a condition of validity: `determine` applies the readings of
+`E`, whether they were carried or added, without comparing them with any other evidence.
 
 ## 7. Output
 
@@ -2538,7 +2605,8 @@ is given none, all four files as resolved here. `scan` resolves and validates `c
 `licensee.json` before it runs any provider, including `licensee.json` when licensee is not on the `PATH`. `review`
 resolves the ruleset whenever it lists items, so it always lists the open items of the determination under the resolved
 ruleset; `review --add-reading` resolves the ruleset and reads its source data, to determine the evidence with and
-without the new readings (section 6.15), and it reads no other configuration file.
+without the new readings (section 6.15), and so does `review --carry-readings`, to judge the carried readings (section
+6.16); neither reads another configuration file.
 
 ### 11.3 Where the source data is found
 
