@@ -14,7 +14,8 @@ provider's **rules of evidence**, which mark every detection as admitted, exclud
 in the evidence ([Rules of evidence](#rules-of-evidence)). Everything that interprets the evidence beyond that is in
 the ruleset, which `determine` applies.
 
-`scan` writes the evidence. `review --add-reading` appends readings to it. Nothing else changes it, and every command
+`scan` writes the evidence. `review --add-reading` appends readings to it, and `review --carry-readings` appends
+readings copied from earlier evidence of the project. Nothing else changes it, and every command
 that reads it checks it against the schema and for consistency first. The evidence is written in canonical form, as
 UTF-8 JSON with sorted keys, two-space indentation, no floating-point numbers, and a trailing newline, so its SHA-256
 digest identifies it. Determinations cite that digest.
@@ -54,8 +55,8 @@ index. Two scans of the same content therefore record the same tree, whatever th
 applied their rules of evidence. `scan` records itself as `license-classification` with the version of its package. A
 change to the scan, such as a different reading of ScanCode's output, can change the evidence of a snapshot even when
 the providers and the configs stay the same, so the producer's version shows which evidence was written before the
-change and needs a new scan. `review --add-reading` adds readings but leaves the producer as it is, because it does not
-change what the scan recorded.
+change and needs a new scan. `review --add-reading` and `review --carry-readings` add readings but leave the producer as
+it is, because they do not change what the scan recorded.
 
 The producer also carries its `config`, the core config that decided which files declare the project's license and of
 which kind, described under [The configs](#the-configs).
@@ -554,5 +555,9 @@ command and not a rule of the evidence: `determine` applies every reading as wri
 [specification.md](specification.md#615-adding-a-reading) gives the exact rule. The walk-through in
 [review.md](review.md) records readings against a fixture project.
 
-A new scan writes evidence without readings. Readings rest on the files of one snapshot, so the readings for a new
-snapshot are recorded against its evidence.
+A new scan writes evidence without readings. Readings rest on the files they cite, so `review --carry-readings` copies
+the readings of earlier evidence of the project into the evidence of a new snapshot when every file they cite is
+there at the same path and says the same: it has the same text, or the providers detected statements with the same
+digests in it. Each reading is copied as written, with the readings it supersedes, and the copies are judged together
+as `review --add-reading` judges a list. A reading whose files changed is recorded again against the new evidence.
+[specification.md](specification.md#616-carrying-readings-to-another-snapshot) gives the exact rule.

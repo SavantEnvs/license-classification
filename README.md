@@ -295,7 +295,8 @@ fixture project from its first scan to a determined license, under two rulesets.
 - `scan TREE --commit=SHA` writes the evidence of a clean git checkout, from the files that declare its license.
 - `determine EVIDENCE` applies the ruleset to evidence and writes the determination.
 - `validate` checks that the configs are well formed, and that the ruleset is consistent with its sources' data.
-- `review EVIDENCE` lists what needs a reader; with `--add-reading=FILE`, it appends a reading or a list of readings.
+- `review EVIDENCE` lists what needs a reader; with `--add-reading=FILE`, it appends a reading or a list of readings,
+  and with `--carry-readings=RECORD`, it carries the readings of earlier evidence whose files say the same.
 - `config` prints where each config file and the source data are found.
 
 Only `fetch` uses the network. [doc/cli.md](doc/cli.md) gives every option, the cache location, and exit statuses.
@@ -342,7 +343,9 @@ container image; [doc/cli.md](doc/cli.md#the-github-action) describes it.
 - **Detection is not exact.** A match can be a few words, and a license in a form neither scanner recognizes is
   missed. The tool adds no detection of its own.
 - **Readings are trusted as recorded.** The tool checks neither a reading's statement nor its reader.
-- **One snapshot at a time.** A new commit needs a new scan, and its readings must be recorded again.
+- **One snapshot at a time.** A new commit needs a new scan. `review --carry-readings` brings over the readings of an
+  earlier commit whose cited files say the same at the same paths, but a reading of a file that was renamed or whose
+  license statements changed must be recorded again.
 
 ## Why a new tool?
 

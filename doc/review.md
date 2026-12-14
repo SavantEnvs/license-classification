@@ -282,6 +282,55 @@ A role reading is the other kind of reading that changes a determination. It giv
 decides whether the file counts: a root license file that covers only the project's fonts, for example, is recorded as
 `assets` or `docs`, and the ruleset then counts or ignores it by the treatment of that role.
 
+## A later commit
+
+A reading rests on the files it cites, so it still holds at a later commit whose cited files say the same.
+`review --carry-readings` copies such readings from the evidence of an earlier commit, the stored record, into the
+evidence of a new one, so that a project is reviewed once and not at every commit. Suppose the project's next commit
+adds a line to `README.md` about how to build it:
+
+```console
+$ printf '\nBuild it with `make`.\n' >> tiny/README.md
+$ git -C tiny add README.md
+$ GIT_AUTHOR_DATE=2026-12-15T00:00:00Z GIT_COMMITTER_DATE=2026-12-15T00:00:00Z \
+    git -C tiny -c user.name=Example -c user.email=example@example.com commit --quiet --message='documents the build'
+$ license-classification scan --commit="$(git -C tiny rev-parse HEAD)" --output=tiny-2.evidence.json tiny
+tiny-2.evidence.json: 3 files, 4 findings
+$ license-classification review tiny-2.evidence.json --carry-readings=tiny.evidence.json
+Readings carried from the stored evidence: 1 of 1
+  r1: carried
+tiny-2.evidence.json: carried readings r1
+```
+
+The new scan writes evidence without readings, and the command appends `r1` to it, unchanged, with its reader and its
+date, because the only file it cites, `NOTICE`, has the same text at the new commit. A cited file also says the same
+when its text changed but the digests of everything the providers detected in it did not, so a reading of a README
+survives an edit to the README's other lines. The carried readings are judged together by the same check as
+`review --add-reading`, and they are recorded all together or not at all. Here `r1` turns the open item about `NOTICE`
+into the question about its text, as it did at the first commit, so it is recorded.
+
+When a cited file changes what it says, the reading stays behind. If a later commit respells the license's name in
+`NOTICE` as "The Quiet Harbour License", the text has another digest, and no provider detected anything in it whose
+digest could stay the same:
+
+```console
+$ sed -i 's/Quiet Harbor License/Quiet Harbour License/' tiny/NOTICE
+$ git -C tiny add NOTICE
+$ GIT_AUTHOR_DATE=2026-12-22T00:00:00Z GIT_COMMITTER_DATE=2026-12-22T00:00:00Z \
+    git -C tiny -c user.name=Example -c user.email=example@example.com commit --quiet --message='respells the harbor'
+$ license-classification scan --commit="$(git -C tiny rev-parse HEAD)" --output=tiny-3.evidence.json tiny
+tiny-3.evidence.json: 3 files, 4 findings
+$ license-classification review tiny-3.evidence.json --carry-readings=tiny-2.evidence.json
+Readings carried from the stored evidence: 0 of 1
+  r1: not carried: NOTICE has neither the text nor the detections that it has in the stored evidence
+tiny-3.evidence.json: carried no reading
+```
+
+The evidence is left as the scan wrote it, and a reader reads `NOTICE` again and records a new reading against
+`tiny-3.evidence.json`. A cited file that was renamed or removed keeps a reading behind in the same way, reported as a
+file that is not a declaring file of the evidence.
+[specification.md](specification.md#616-carrying-readings-to-another-snapshot) gives the exact rule.
+
 ## The JSON form
 
 `review --json` writes the review as one JSON object, in the canonical form in which `determine` writes a

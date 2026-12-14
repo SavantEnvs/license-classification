@@ -11,6 +11,7 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 | `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
 | `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader, such as contested detections and license files in which nothing was found, and the open items of the determination under the ruleset in three lists: the items a reading settles, the items the ruleset's owner settles with a default, and the item of a project that declares no license. |
 | `review EVIDENCE --add-reading=FILE [--ruleset=FILE] [-o FILE]` | Appends a reading, or a JSON array of readings, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given, and refuses readings that together make a determined project undetermined or change nothing in the determination. |
+| `review EVIDENCE --carry-readings=RECORD [--ruleset=FILE] [--json] [-o FILE]` | Appends to the evidence, in place unless `-o` is given, the readings of RECORD, earlier evidence of the project, whose cited files say the same in both, judges them together as `--add-reading` does, and reports for each reading of RECORD whether it carried and, if not, why. |
 | `validate [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
 | `fetch [--ruleset=FILE]` | Downloads the data of the ruleset's sources that no local copy holds, checking each file against its pinned SHA-256 digest. |
 | `config [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Prints where each config file and the source data are found. |
@@ -100,8 +101,39 @@ Every other change is recorded, also one that settles an open item and raises an
 still checked on its own against the schema and the rules of the evidence, and a problem in it is reported under its
 position in the array, such as `/1: a second reading with the id 'r1'`.
 [specification.md](specification.md#615-adding-a-reading) gives the exact rule.
-Both forms of `review` take the ruleset given with `--ruleset`, and without that option they find it at the locations
-above, as the other commands do. `review` reads no other config.
+
+`review --carry-readings=RECORD` takes the readings of RECORD, earlier evidence of the same project, usually of an
+earlier commit, to the evidence of another snapshot. An active reading carries, together with the readings it
+supersedes, when every file that they cite is a declaring file of both at the same path, with the same text digest or
+the same set of detection digests, which are the digests of what the providers detected, of every provider and every
+verdict. So a reading of a README carries when only lines outside its license statements changed, and a reading of a
+file that was renamed, removed, or reworded does not. The carried readings are copied as written, their readers
+included, and judged together by the check of `--add-reading`, so they are recorded all together or not at all, and
+when they are refused the command exits with status 1 and writes nothing. The command does not check that RECORD is
+of the same repository. It prints one line for each reading of RECORD:
+
+```text
+Readings carried from the stored evidence: 1 of 3
+  r1: not carried with r2, which supersedes it
+  r2: not carried: README.md has neither the text nor the detections that it has in the stored evidence
+  r3: carried
+license-evidence.json: carried readings r3
+```
+
+A reason names the cited file and the condition that fails: the file is not a declaring file of the stored evidence,
+it is not a declaring file of the evidence, or it has neither the text nor the detections that it has in the stored
+evidence. When no reading carries, the evidence is left as it is, or copied unchanged to the file that `-o` names, and
+the command exits with status 0, since a reading that stays behind is a result for a reader to act on, not an error.
+With `--json`, the command writes the same report as one canonical JSON object and leaves out the last line:
+`record` holds the `sha256` and the `snapshot` of RECORD, and `readings` holds one object for each of its readings, in
+recorded order, with the reading's `id` and `carried`, true or false. An active reading also has `stale`, the cited
+paths that kept it from carrying, each with the `reading` that cites it, the `path`, and the `condition`, which is
+`unrecorded`, `missing`, or `changed`, in the order of the three reasons above; a superseded reading has instead
+`superseded_by`, the active reading that it carries with or stays behind with.
+[specification.md](specification.md#616-carrying-readings-to-another-snapshot) gives the exact rule.
+
+All three forms of `review` take the ruleset given with `--ruleset`, and without that option they find it at the
+locations above, as the other commands do. `review` reads no other config.
 
 Every command writes its documents in canonical form: UTF-8 JSON with sorted keys, two-space indentation, no
 floating-point numbers, and a trailing newline. The same inputs therefore always give the same bytes, and the SHA-256
@@ -114,12 +146,12 @@ All commands share these exit statuses:
 | Status | Meaning |
 | --- | --- |
 | 0 | The command succeeded. For `determine`, this includes an `undetermined` result. |
-| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, a reading that `review --add-reading` refuses, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
+| 1 | An input is invalid: a document that is not strict JSON or fails its schema or its consistency checks, an input file that cannot be read, a config file that is invalid or that an option names but does not exist, a ruleset that fails validation, a reading that `review --add-reading` refuses, carried readings that `review --carry-readings` refuses, a tree that is not the snapshot it is claimed to be, a directory inside a git working tree other than its top level, or a tree in which a file that the evidence would record has a name that is not UTF-8. |
 | 2 | Something the command needs is unavailable: git or ScanCode Toolkit is not installed, ScanCode Toolkit failed other than on single files, licensee failed or reported a file that is not a declaring file, a provider gave an answer in a form that the scan does not read, no local copy of a source's data file matches its pinned digest, or a download, a write to the cache, or the write of the command's output failed. |
 | 3 | An internal error, which is a defect of the tool: the evidence that `scan` produced fails its own schema or consistency checks, or would record ScanCode Toolkit's answer about one file under the path of another, or holds a declaring file whose name contains a backslash, which ScanCode Toolkit reads as a separator, or a command failed in a way that the tool does not expect, in which case it prints the Python traceback. `scan` then writes no evidence. |
 
 A usage error on the command line also exits with status 2, as is usual for Python's argument parser. So do options
-that do not go together, such as `review --add-reading` with `--json`.
+that do not go together, such as `review --add-reading` with `--json` or with `--carry-readings`.
 
 ## The image
 
