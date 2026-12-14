@@ -856,7 +856,7 @@ as `LicenseRef-scancode-unknown-license-reference`: in a reading it is a license
 
 A reading that replaces what the providers found is visible rather than refused: `review` shows, for each declared
 reading that applies, the detected licenses that it replaced ([review.md](review.md)). What `review --add-reading`
-refuses is a new reading that makes the determination worse or changes nothing (section 6.15).
+refuses is a new reading that makes a determined project undetermined or changes nothing (section 6.15).
 
 The tree of a reading's expression, `rtree(e)`, is `parse(e)` with every leaf `lic(LicenseRef-sha256-t)` replaced by
 `txt(t)` and the result put in normal form, as `tree` does. A reading may thus name a text by its digest, which is how a
@@ -1236,35 +1236,43 @@ error.
 
 ### 6.15 Adding a reading
 
-`review --add-reading` records a new reading only when it improves the determination or changes it without making it
-worse, under the ruleset that the command resolves (section 11.2). The test compares two determinations: `D = Det(E,
-R)`, of the evidence as it is, and `D′ = Det(E′, R)`, of the evidence `E′` with the new reading `r` appended. Write
-`keys(D)` for the set of the keys of the open items of `D` (section 6.13), and `concl(D)` for its concluded class and
-expression, both null when `D` is undetermined. The command refuses `r` when one or more of these hold:
+`review --add-reading` records a new reading unless it makes a determined project undetermined or changes nothing in
+the determination, under the ruleset that the command resolves (section 11.2). The test compares two determinations:
+`D = Det(E, R)`, of the evidence as it is, and `D′ = Det(E′, R)`, of the evidence `E′` with the new reading `r`
+appended.
+
+The **outcome** of a determination is everything it concludes, without the bookkeeping of which readings were applied:
+the determination as section 7.1 writes it, less its `evidence` member and with the settlement of each path under
+`roles` left out, so that each role keeps its treatment and the set of its paths; together with `Lic(f)`, the licenses
+after declared readings (section 6.4), of every counted file `f`. So the outcome includes the subjects with their
+paths, answers, and classes, the role of every declaring file, the open items with their kinds, subjects, topics,
+paths, and questions, the status, the concluded license, and how each counted file combines its licenses. The command
+refuses `r` when either of these holds:
 
 1. `D` is determined and `D′` is undetermined: the reading makes a determined project undetermined.
-2. `keys(D′) ⊄ keys(D)`: the reading raises an open item that is not open without it.
-3. `r` is a role reading or a declared reading, `keys(D′) = keys(D)`, and `concl(D′) = concl(D)`: the reading settles
-   no open item, raises none, and leaves the concluded license as it is.
+2. `r` is a role reading or a declared reading, and the outcomes of `D` and `D′` are equal: the reading changes nothing
+   in the determination.
 
-It records the reading in every other case. The first condition implies the second, since a determined determination
-has no open items, and the command reports each condition that holds, the second with the question of every item that
-the reading raises. For example, in evidence whose only declaring file is `LICENSE` with the admitted detection `MIT`,
-which is determined, a declared reading of `LICENSE` with the expression `LicenseRef-Harbor AND MIT` is refused under
-the reference ruleset by the first two conditions, since no source answers whether `LicenseRef-Harbor` is open source.
-A declared reading `MIT` is refused by the third, since it changes nothing, and a declared reading `GPL-2.0-only AND
-MIT` is recorded, since it changes the concluded license. A reading that makes the class stricter is recorded like any
-other change, because a reader may know of a license that the providers missed.
+It records the reading in every other case, and when it refuses one, it reports each condition that holds. For
+example, in evidence whose only declaring file is `LICENSE` with the admitted detection `MIT`, which is determined
+under the reference ruleset, a declared reading of `LICENSE` with the expression `LicenseRef-Harbor AND MIT` is
+refused by the first condition, since no source answers whether `LicenseRef-Harbor` is open source. A declared reading
+`MIT` is refused by the second, since it changes nothing, and a declared reading `GPL-2.0-only AND MIT` is recorded,
+since it changes the concluded license. A reading that makes the class stricter is recorded like any other change,
+because a reader may know of a license that the providers missed.
 
-A reading that settles one item and raises another is refused by the second condition. So a declared reading that names
-the text of a silent license file by its digest (section 6.4), which settles the silent-file item and raises the
-question items of the text, is recorded only under a ruleset whose defaults answer the text's questions. Open items
-are compared by key alone, so a reading that changes only the paths or the question of an item that stays open does
-not count as a change under the third condition.
+Every other change is recorded, also when it leaves the project undetermined. A reading that settles one open item and
+raises another is recorded: a declared reading that names the text of a silent license file by its digest (section
+6.4) settles the silent-file item and raises the question items of the text, which moves the question from the reader
+to the ruleset's owner. In an undetermined project, a reading that replaces `MIT` with `Apache-2.0` in one file, or that
+turns the `AND` of a file's licenses into an `OR`, is recorded because it changes the subjects or the licenses of a
+counted file, even when the open items stay the same. A reading that only repeats what another reading already
+settled, such as a role reading that gives a file the role it already has, changes only the bookkeeping and is
+refused by the second condition.
 
-A note reading changes no licenses and no roles, so the third condition does not apply to it, and a note that
-supersedes no reading is always recorded. The first two do apply: a note that supersedes the declared reading on which
-a determination rests, and so makes the project undetermined again, is refused.
+A note reading changes no licenses and no roles, so the second condition does not apply to it, and a note that
+supersedes no reading is always recorded. The first does apply: a note that supersedes the declared reading on which a
+determination rests, and so makes the project undetermined again, is refused.
 
 The test is a check of the command, like the checks of a reading's paths and supersessions ([evidence.md](evidence.md)),
 and not a condition of validity. `determine` applies every reading of valid evidence as section 6.4 says, without
@@ -1484,9 +1492,9 @@ The refinement does not hold in these cases:
   is an open option of a decided choice can make the class of the choice less restrictive, as example 9.10 shows.
 
 Readings are not monotone either. A role reading or a declared reading can change any part of a determination, by
-design: a reading corrects the evidence. `review --add-reading` refuses a new reading that makes a determination worse
-or changes nothing in it (section 6.15), but that is a check of the command, made under one ruleset, and section 6
-applies every reading as written.
+design: a reading corrects the evidence. `review --add-reading` refuses a new reading that makes a determined project
+undetermined or changes nothing in it (section 6.15), but that is a check of the command, made under one ruleset, and
+section 6 applies every reading as written.
 
 ### 8.6 The concluded class is the class of the concluded expression
 

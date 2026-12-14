@@ -543,13 +543,14 @@ evidence does not list, one that covers no file of the evidence, and one that su
 superseded. These are checks that `review` makes to catch a reader's mistake, and evidence that holds such a reading
 is still valid.
 
-`review --add-reading` also determines the evidence under the ruleset with and without the new reading, and refuses a
-reading that makes the determination worse or changes nothing in it: one that makes a determined project
-undetermined, one that raises an open item that is not open without it, such as a declared reading that writes a name
-that no source of the ruleset classifies, and a role or declared reading that settles no open item and leaves the
-concluded license as it is. A reading that makes the concluded class stricter is recorded, since a reader may know of
-a license that the providers missed. This too is a check of the command and not a rule of the evidence: `determine`
-applies every reading as written. [specification.md](specification.md#615-adding-a-reading) gives the exact rule. The walk-through in [review.md](review.md) records readings against a fixture project.
+`review --add-reading` also determines the evidence under the ruleset with and without the new reading. It refuses
+a reading that makes a determined project undetermined, and a role or declared reading that changes nothing in the
+determination. Every other reading is recorded: one that makes the concluded class stricter, since a reader may know of
+a license that the providers missed, and one that settles an open item and raises another, such as a reading that names
+a license text by its digest and leaves the question of its terms to the ruleset's owner. This too is a check of the
+command and not a rule of the evidence: `determine` applies every reading as written.
+[specification.md](specification.md#615-adding-a-reading) gives the exact rule. The walk-through in
+[review.md](review.md) records readings against a fixture project.
 
 A new scan writes evidence without readings. Readings rest on the files of one snapshot, so the readings for a new
 snapshot are recorded against its evidence.

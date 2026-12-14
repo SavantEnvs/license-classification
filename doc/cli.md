@@ -10,7 +10,7 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 | `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree's declaring files, by default to `license-evidence.json`. |
 | `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
 | `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader, such as contested detections and license files in which nothing was found, and the open items of the determination under the ruleset in three lists: the items a reading settles, the items the ruleset's owner settles with a default, and the item of a project that declares no license. |
-| `review EVIDENCE --add-reading=FILE [--ruleset=FILE] [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given, and refuses one that makes the determination worse or changes nothing in it. |
+| `review EVIDENCE --add-reading=FILE [--ruleset=FILE] [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given, and refuses one that makes a determined project undetermined or changes nothing in the determination. |
 | `validate [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
 | `fetch [--ruleset=FILE]` | Downloads the data of the ruleset's sources that no local copy holds, checking each file against its pinned SHA-256 digest. |
 | `config [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Prints where each config file and the source data are found. |
@@ -91,9 +91,10 @@ status.
 
 `review` lists the open items of the determination under the configured ruleset, so it needs the ruleset's source
 data, as `determine` does. `review --add-reading` reads the ruleset and its source data too, because it determines
-the evidence with and without the new reading and refuses a reading that makes the determination worse or changes
-nothing in it: one that makes a determined project undetermined, one that raises an open item that is not open without
-it, and a role or declared reading that settles no open item and leaves the concluded license as it is.
+the evidence with and without the new reading. It refuses a reading that makes a determined project undetermined, and
+a role or declared reading that changes nothing in the determination: not its subjects, roles, open items, or
+concluded license, nor the licenses of any counted file. Every other reading is recorded, also one that settles an open
+item and raises another.
 [specification.md](specification.md#615-adding-a-reading) gives the exact rule.
 Both forms of `review` take the ruleset given with `--ruleset`, and without that option they find it at the locations
 above, as the other commands do. `review` reads no other config.

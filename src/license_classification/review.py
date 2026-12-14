@@ -440,36 +440,34 @@ def reading_problems(evidence: ev.Evidence, data: Mapping[str, Any]) -> list[str
     return found
 
 
-def _keys(determination: dt.Determination) -> set[tuple[str, str, str]]:
-    return {(i.kind, i.subject, i.topic) for i in determination.open_items}
+def outcome(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> dict[str, Any]:
+    """Return what a determination of the evidence concludes: its JSON form without the evidence it cites and without
+    the readings that settled each role, with the licenses of every counted file."""
+    document = dm.determine(evidence, ruleset, index).to_json()
+    del document["evidence"]
+    for role in document["roles"].values():
+        role["settled_by"] = sorted(role["settled_by"])
+    document["files"] = {
+        path: sorted(spdx.render(n) for n in state.licenses)
+        for path, state in dm.Court(evidence, ruleset).files().items()
+        if ruleset.combination.roles[state.role] == "count"
+    }
+    return document
 
 
-def worsening(before: dt.Determination, after: dt.Determination, kind: str) -> list[str]:
-    """Return why a reading of a kind, which turns one determination into another, is refused: it makes a determined
-    project undetermined, it raises an open item that was not open, or, unless it is a note, it changes nothing that
-    the determination concludes."""
-    found: list[str] = []
-    if before.status == "determined" and after.status == "undetermined":
-        found.append("leaves the project undetermined, while without it the project is determined")
-    raised = _keys(after) - _keys(before)
-    found.extend(
-        f"raises an open item that is not open without it: {i.question}"
-        for i in sorted(after.open_items, key=_order)
-        if (i.kind, i.subject, i.topic) in raised
-    )
-    unchanged = (
-        _keys(after) == _keys(before)
-        and after.concluded_class == before.concluded_class
-        and after.concluded_expression == before.concluded_expression
-    )
-    if kind != "note" and unchanged:
-        found.append("changes nothing: it settles no open item and leaves the concluded license as it is")
-    return found
+def worsening(before: Mapping[str, Any], after: Mapping[str, Any], kind: str) -> list[str]:
+    """Return why a reading of a kind, which turns one outcome of a determination into another, is refused: it makes
+    a determined project undetermined, or, unless it is a note, it changes nothing."""
+    if before["status"] == "determined" and after["status"] == "undetermined":
+        return ["leaves the project undetermined, while without it the project is determined"]
+    if kind != "note" and before == after:
+        return ["changes nothing in the determination"]
+    return []
 
 
 def add_reading(evidence: ev.Evidence, data: Any, source: str, ruleset: rs.Ruleset, index: SourceIndex) -> ev.Evidence:
     """Return the evidence with a reading appended, raising DocumentError if the reading is not valid for it, is unfit
-    to add, or makes the determination under the ruleset worse or changes nothing in it."""
+    to add, makes a determined project undetermined under the ruleset, or changes nothing in its determination."""
     document = evidence.to_json()
     document["readings"].append(data)
     where = f"/readings/{len(evidence.readings)}"
@@ -485,7 +483,7 @@ def add_reading(evidence: ev.Evidence, data: Any, source: str, ruleset: rs.Rules
     if found:
         raise schema.DocumentError(source, found)
     updated = ev.Evidence.from_json(document)
-    found = worsening(dm.determine(evidence, ruleset, index), dm.determine(updated, ruleset, index), data["kind"])
+    found = worsening(outcome(evidence, ruleset, index), outcome(updated, ruleset, index), data["kind"])
     if found:
         raise schema.DocumentError(source, found)
     return updated

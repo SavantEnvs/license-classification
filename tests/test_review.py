@@ -359,34 +359,48 @@ def test_a_reading_that_makes_the_class_stricter_is_accepted() -> None:
 def test_a_reading_that_makes_a_determined_project_undetermined_is_refused() -> None:
     document = evidence({"LICENSE": ["MIT"]})
     assert _refusals(document, declared("r1", ["LICENSE"], "LicenseRef-Harbor AND MIT")) == [
-        "leaves the project undetermined, while without it the project is determined",
-        "raises an open item that is not open without it: Is LicenseRef-Harbor an open-source license?",
+        "leaves the project undetermined, while without it the project is determined"
     ]
 
 
-def test_a_reading_that_only_adds_a_name_no_source_classifies_is_refused() -> None:
-    document = evidence({"LICENSE": ["MIT"], "third_party/LICENSE": ["MIT"]}, [role("r0", "third_party", "unclear")])
-    assert _refusals(document, declared("r1", ["LICENSE"], "LicenseRef-Harbor AND MIT")) == [
-        "raises an open item that is not open without it: Is LicenseRef-Harbor an open-source license?"
-    ]
+def _undetermined(files: dict[str, Any]) -> dict[str, Any]:
+    """Return evidence of files that a role reading of an unclear file keeps undetermined."""
+    return evidence({**files, "third_party/LICENSE": ["MIT"]}, [role("r0", "third_party", "unclear")])
+
+
+def test_a_reading_that_adds_a_name_no_source_classifies_is_accepted_when_it_changes_the_open_items() -> None:
+    reading_data = declared("r1", ["LICENSE"], "LicenseRef-Harbor AND MIT")
+    assert _refusals(_undetermined({"LICENSE": ["MIT"]}), reading_data) == []
+
+
+def test_a_reading_that_changes_a_license_of_an_undetermined_project_is_accepted() -> None:
+    assert _refusals(_undetermined({"LICENSE": ["MIT"]}), declared("r1", ["LICENSE"], "Apache-2.0")) == []
+
+
+def test_a_reading_that_changes_only_how_a_file_combines_its_licenses_is_accepted() -> None:
+    document = _undetermined({"LICENSE": ["MIT AND GPL-2.0-only"]})
+    assert _refusals(document, declared("r1", ["LICENSE"], "MIT OR GPL-2.0-only")) == []
+
+
+def test_a_reading_that_names_the_text_of_a_silent_license_file_is_accepted() -> None:
+    document = evidence({"LICENSE": ["MIT"], "NOTICE": []})
+    reading_data = declared("r1", ["NOTICE"], f"LicenseRef-sha256-{text_of('NOTICE')}")
+    assert _refusals(document, reading_data) == []
 
 
 def test_a_reading_that_changes_nothing_is_refused() -> None:
-    nothing = ["changes nothing: it settles no open item and leaves the concluded license as it is"]
-    document = evidence({"LICENSE": ["MIT"], "vendor/LICENSE": ["MIT"]})
+    nothing = ["changes nothing in the determination"]
+    document = evidence({"LICENSE": ["MIT"], "vendor/LICENSE": ["MIT"]}, [role("r0", "vendor/LICENSE", "vendored")])
     assert _refusals(document, declared("r1", ["LICENSE"], "MIT")) == nothing
-    assert _refusals(document, role("r1", "vendor/LICENSE", "vendored")) == nothing
+    assert _refusals(document, role("r1", "vendor/LICENSE", "vendored", "2026-12-02")) == nothing
+    assert _refusals(document, role("r1", "vendor/LICENSE", "assets", "2026-12-02")) == []
     assert _refusals(document, reading("r1", "note", "2026-12-01", ["LICENSE"])) == []
 
 
 def test_a_reading_that_withdraws_the_reading_a_determination_rests_on_is_refused() -> None:
     document = evidence({"LICENSE": ["MIT"], "LICENSE.pdf": None}, [declared("r1", ["LICENSE.pdf"], "MIT")])
     note = reading("r2", "note", "2026-12-02", ["LICENSE.pdf"], supersedes=["r1"])
-    assert _refusals(document, note) == [
-        "leaves the project undetermined, while without it the project is determined",
-        "raises an open item that is not open without it: What license does LICENSE.pdf carry, since no provider "
-        "that the ruleset hears could read it?",
-    ]
+    assert _refusals(document, note) == ["leaves the project undetermined, while without it the project is determined"]
 
 
 def test_cli_refuses_a_reading_that_changes_nothing(
@@ -399,7 +413,7 @@ def test_cli_refuses_a_reading_that_changes_nothing(
     path = _reading_file(tmp_path, declared("r1", ["LICENSE"], "MIT"))
     assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_INVALID
     assert evidence_path.read_bytes() == original
-    assert f"{path}: changes nothing: it settles no open item" in capsys.readouterr().err
+    assert f"{path}: changes nothing in the determination" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("extra", [["--add-reading", "r.json", "--json"], ["-o", "out.json"]])

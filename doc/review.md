@@ -136,22 +136,59 @@ lists, and states in words what the file holds, in `harbor.json`:
 }
 ```
 
-Under the reference ruleset, `review` refuses to record it, and the evidence stays as it was:
-
 ```console
 $ license-classification review tiny.evidence.json --add-reading=harbor.json
-harbor.json: raises an open item that is not open without it: Is the license text with SHA-256 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?
+tiny.evidence.json: added reading r1
+$ license-classification review tiny.evidence.json --add-reading=harbor.json
+harbor.json: a second reading with the id 'r1'
 ```
 
-`review --add-reading` determines the evidence with and without the new reading, and it records a reading only when the
-reading settles something or changes the concluded license without making the determination worse
-([specification.md](specification.md#615-adding-a-reading)). This reading settles the item about `NOTICE`, but it
-raises another: the file would contribute the text, and nothing in the reference ruleset answers whether the text is an
-open-source license. Either a reader or the ruleset's owner can settle an item about a text: a reader by a declared
-reading that names the published license the text turns out to be, and the owner by a default on its digest. The
-Quiet Harbor License has no published name, so no reading can name it, and no source can answer for a text written for
-one project. Whether such terms are acceptable is not a fact about the project; it is a decision, and here it belongs
-to the owner of the ruleset.
+The second attempt is refused, because the id is taken. Readings are appended and never edited. If the reader later
+finds `r1` wrong, a new reading with its own id lists `"supersedes": ["r1"]`, and from then on only the new reading
+applies; [evidence.md](evidence.md#the-readings) gives the rules. `review --add-reading` also determines the evidence
+with and without a new reading, and refuses one that makes a determined project undetermined or changes nothing in the
+determination ([specification.md](specification.md#615-adding-a-reading)). This reading changes the determination, so
+it is recorded.
+
+The reading applies to `NOTICE`, so the file now contributes the text, and `review` lists the reading with what it
+replaced, which is nothing, since no provider found anything in the file:
+
+```console
+$ license-classification review tiny.evidence.json
+Evidence of https://github.com/example/tiny.git at fc542e17813a9f7e31cd6e2b32d20a0528a086c0
+
+Files that declare the license: 3
+  LICENSE (license 'licen[cs]e')
+    licensee: MIT, admitted by L1
+    scancode-toolkit: MIT, admitted by S2
+  NOTICE (license 'notice')
+    scancode-toolkit: nothing
+  README.md (readme '/readme[-_.]?*')
+    scancode-toolkit: nothing
+Files no heard provider read: 0
+Contested detections: 0
+License files in which nothing was found: 0
+Texts that match no published license: 0
+Files in which the providers found different licenses: 0
+Declared readings that apply: 1
+  NOTICE: reading r1, LicenseRef-sha256-10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68, replaces nothing
+
+Open items under the ruleset reference 1.0.0 that a reading can settle: 1
+  Is the license text with SHA-256 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?
+    read: NOTICE
+    record: a declared reading naming the license that the text turns out to be, or a default for the text in the ruleset
+Open items only the ruleset's owner can settle: 0
+Open items of a project that declares no license: 0
+```
+
+Under the reference ruleset the determination is still undetermined, with one open item, `Is the license text with
+SHA-256 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?`. The reading has
+moved the question from the reader to the ruleset: a reader has said what `NOTICE` holds, and what is left is whether
+those terms are acceptable. Either a reader or the ruleset's owner can settle an item about a text: a reader by a
+declared reading that names the published license the text turns out to be, and the owner by a default on its digest.
+The Quiet Harbor License has no published name, so no reading can name it, and no source can answer for a text written
+for one project. Whether such terms are acceptable is not a fact about the project; it is a decision, and here it
+belongs to the owner of the ruleset.
 
 ## The determination under two rulesets
 
@@ -192,59 +229,12 @@ with open("acme.json", "w") as file:
 EOF
 $ license-classification validate --ruleset=acme.json
 acme.json: valid
-```
-
-Under the Acme ruleset the reading settles the item about `NOTICE` and raises none, so `review` records it:
-
-```console
-$ license-classification review tiny.evidence.json --ruleset=acme.json --add-reading=harbor.json
-tiny.evidence.json: added reading r1
-$ license-classification review tiny.evidence.json --ruleset=acme.json --add-reading=harbor.json
-harbor.json: a second reading with the id 'r1'
-```
-
-The second attempt is refused, because the id is taken. Readings are appended and never edited. If the reader later
-finds `r1` wrong, a new reading with its own id lists `"supersedes": ["r1"]`, and from then on only the new reading
-applies; [evidence.md](evidence.md#the-readings) gives the rules.
-
-`review` now lists the reading among the declared readings that apply, with what it replaced, which is nothing, since
-no provider found anything in `NOTICE`:
-
-```console
-$ license-classification review tiny.evidence.json --ruleset=acme.json
-Evidence of https://github.com/example/tiny.git at fc542e17813a9f7e31cd6e2b32d20a0528a086c0
-
-Files that declare the license: 3
-  LICENSE (license 'licen[cs]e')
-    licensee: MIT, admitted by L1
-    scancode-toolkit: MIT, admitted by S2
-  NOTICE (license 'notice')
-    scancode-toolkit: nothing
-  README.md (readme '/readme[-_.]?*')
-    scancode-toolkit: nothing
-Files no heard provider read: 0
-Contested detections: 0
-License files in which nothing was found: 0
-Texts that match no published license: 0
-Files in which the providers found different licenses: 0
-Declared readings that apply: 1
-  NOTICE: reading r1, LicenseRef-sha256-10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68, replaces nothing
-
-Open items under the ruleset acme 2026.12.0 that a reading can settle: 0
-Open items only the ruleset's owner can settle: 0
-Open items of a project that declares no license: 0
-```
-
-The evidence now holds the reading, and the two rulesets determine it differently:
-
-```console
 $ license-classification determine --output=tiny.reference.json tiny.evidence.json
 $ license-classification determine --ruleset=acme.json --output=tiny.acme.json tiny.evidence.json
 ```
 
-Under the reference ruleset the determination is undetermined, with one open item, `Is the license text with SHA-256
-10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?`. Under the Acme ruleset it is
-determined:
+The reference ruleset leaves the evidence undetermined with the question of the text, and under the Acme ruleset the
+same evidence is determined:
 
 ```json
 "concluded": {
