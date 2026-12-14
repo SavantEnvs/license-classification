@@ -135,10 +135,11 @@ The **rules of evidence** live in each scanner's own config and are written in i
 configs, every license statement that ScanCode finds in a declaring file of the kind `license` or in a manifest's
 license field is admitted. In a README, or in another declaring file of the kind `readme` or `reference`, a statement
 that ScanCode flags as a license text, a license notice, or a tag such as `License: MIT` is admitted; a mere mention,
-such as "see LICENSE" or "we don't support the proprietary PSD format", is excluded; and a notice that ScanCode merged
-with a mention of another license, such as the words "Non Commercial" two lines below an Apache License notice, is
-contested and left for a reader. Excluded and contested detections stay in the evidence, and
-`review` shows them. [doc/evidence.md](doc/evidence.md#rules-of-evidence) lists the rules.
+such as "see LICENSE" or "we don't support the proprietary PSD format", is excluded, and so is a notice that ScanCode
+merged with a mention it could not identify, such as "see the LICENSE file", into an expression that names an unknown
+license; and a notice that ScanCode merged with a mention of another license, such as the words "Non Commercial" two
+lines below an Apache License notice, is contested and left for a reader. Excluded and contested detections stay in the
+evidence, and `review` shows them. [doc/evidence.md](doc/evidence.md#rules-of-evidence) lists the rules.
 
 ### Rulesets and their sources
 
@@ -325,7 +326,8 @@ container image; [doc/cli.md](doc/cli.md#the-github-action) describes it.
 - **A README counts only for license texts, notices, and tags.** A README that declares only by a bare mention, such as
   "licensed under the wxWindows Licence", declares nothing, and the project is undetermined unless another file
   declares. A README notice that ScanCode merged with a mention of another license is contested and waits for a
-  reader.
+  reader, and one that ScanCode merged with a pointer it could not identify, such as "see the LICENSE file", is
+  excluded.
 - **A mention of a license in a license file can be detected as that license.** Every statement of a license file
   counts, so a license file that only mentions the GPL can read as the GPL, and since the GPL is classified, no open
   item is raised. Check the files that each license lists under `paths`; a reader records such a file as `docs` with a
