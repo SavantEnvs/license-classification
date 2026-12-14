@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, cast
 
 from license_classification import determination as dt
 from license_classification import determine as dm
@@ -455,35 +455,43 @@ def outcome(evidence: ev.Evidence, ruleset: rs.Ruleset, index: SourceIndex) -> d
     return document
 
 
-def worsening(before: Mapping[str, Any], after: Mapping[str, Any], kind: str) -> list[str]:
-    """Return why a reading of a kind, which turns one outcome of a determination into another, is refused: it makes
-    a determined project undetermined, or, unless it is a note, it changes nothing."""
+def worsening(before: Mapping[str, Any], after: Mapping[str, Any], kinds: Sequence[str]) -> list[str]:
+    """Return why readings of the given kinds, which together turn one outcome of a determination into another, are
+    refused: they make a determined project undetermined, or, unless they are all notes, they change nothing."""
     if before["status"] == "determined" and after["status"] == "undetermined":
         return ["leaves the project undetermined, while without it the project is determined"]
-    if kind != "note" and before == after:
+    if any(k != "note" for k in kinds) and before == after:
         return ["changes nothing in the determination"]
     return []
 
 
-def add_reading(evidence: ev.Evidence, data: Any, source: str, ruleset: rs.Ruleset, index: SourceIndex) -> ev.Evidence:
-    """Return the evidence with a reading appended, raising DocumentError if the reading is not valid for it, is unfit
-    to add, makes a determined project undetermined under the ruleset, or changes nothing in its determination."""
-    document = evidence.to_json()
-    document["readings"].append(data)
-    where = f"/readings/{len(evidence.readings)}"
+def add_readings(evidence: ev.Evidence, data: Any, source: str, ruleset: rs.Ruleset, index: SourceIndex) -> ev.Evidence:
+    """Return the evidence with one reading, or a list of readings in order, appended, raising DocumentError if a
+    reading is not valid for the evidence before it or is unfit to add, or if the readings together make a determined
+    project undetermined under the ruleset or change nothing in its determination."""
+    batch = isinstance(data, list)
+    items: list[Any] = list(cast(list[Any], data)) if batch else [data]
+    if not items:
+        raise schema.DocumentError(source, ["holds no reading"])
+    current = evidence
+    for position, item in enumerate(items):
+        document = current.to_json()
+        document["readings"].append(item)
+        where = f"/readings/{len(current.readings)}"
+        here = f"/{position}" if batch else ""
 
-    def relative(problems: Sequence[str]) -> list[str]:
-        return [p[len(where) :].lstrip(":/ ") if p.startswith(where) else p for p in problems]
+        def located(problems: Sequence[str]) -> list[str]:
+            rests = [p[len(where) :] if p.startswith(where) else f": {p}" for p in problems]
+            return [here + r for r in rests] if batch else [r.lstrip(":/ ") for r in rests]
 
-    found = relative(schema.problems("license-evidence", document))
+        found = located(schema.problems("license-evidence", document))
+        if found:
+            raise schema.DocumentError(source, found)
+        found = located(ev.consistency_problems(document) + reading_problems(current, item))
+        if found:
+            raise schema.DocumentError(source, found)
+        current = ev.Evidence.from_json(document)
+    found = worsening(outcome(evidence, ruleset, index), outcome(current, ruleset, index), [i["kind"] for i in items])
     if found:
         raise schema.DocumentError(source, found)
-    found = relative(ev.consistency_problems(document))
-    found += reading_problems(evidence, data)
-    if found:
-        raise schema.DocumentError(source, found)
-    updated = ev.Evidence.from_json(document)
-    found = worsening(outcome(evidence, ruleset, index), outcome(updated, ruleset, index), data["kind"])
-    if found:
-        raise schema.DocumentError(source, found)
-    return updated
+    return current

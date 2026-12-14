@@ -295,7 +295,7 @@ fixture project from its first scan to a determined license, under two rulesets.
 - `scan TREE --commit=SHA` writes the evidence of a clean git checkout, from the files that declare its license.
 - `determine EVIDENCE` applies the ruleset to evidence and writes the determination.
 - `validate` checks that the configs are well formed, and that the ruleset is consistent with its sources' data.
-- `review EVIDENCE` lists what needs a reader; with `--add-reading=FILE`, it appends a reading.
+- `review EVIDENCE` lists what needs a reader; with `--add-reading=FILE`, it appends a reading or a list of readings.
 - `config` prints where each config file and the source data are found.
 
 Only `fetch` uses the network. [doc/cli.md](doc/cli.md) gives every option, the cache location, and exit statuses.

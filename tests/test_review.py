@@ -336,11 +336,12 @@ def test_cli_adds_a_reading_to_another_file_or_from_standard_input(
 # The determination with and without a new reading.
 
 
-def _refusals(document: dict[str, Any], data: dict[str, Any], source: FakeIndex | None = None) -> list[str]:
-    """Return why review --add-reading refuses a reading under the test ruleset, or nothing when it accepts it."""
+def _refusals(document: dict[str, Any], data: Any, source: FakeIndex | None = None) -> list[str]:
+    """Return why review --add-reading refuses a reading or a list of readings under the test ruleset, or nothing when
+    it accepts them."""
     evidence_model = ev.Evidence.from_json(document)
     try:
-        review.add_reading(evidence_model, data, "reading.json", rs.Ruleset.from_json(ruleset()), source or index())
+        review.add_readings(evidence_model, data, "reading.json", rs.Ruleset.from_json(ruleset()), source or index())
     except schema.DocumentError as error:
         return list(error.problems)
     return []
@@ -414,6 +415,58 @@ def test_cli_refuses_a_reading_that_changes_nothing(
     assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_INVALID
     assert evidence_path.read_bytes() == original
     assert f"{path}: changes nothing in the determination" in capsys.readouterr().err
+
+
+def _ignored_unread_file() -> dict[str, Any]:
+    """Return determined evidence with a file that no provider could read, which a role reading puts among the docs."""
+    return evidence({"LICENSE": ["MIT"], "LICENSE.pdf": None}, [role("r0", "LICENSE.pdf", "docs")])
+
+
+def test_readings_that_determine_a_project_only_together_are_accepted_together() -> None:
+    document = _ignored_unread_file()
+    counted = role("r1", "LICENSE.pdf", "vendored", "2026-12-02")
+    read = declared("r2", ["LICENSE.pdf"], "Apache-2.0", "2026-12-02")
+    undetermined = ["leaves the project undetermined, while without it the project is determined"]
+    assert _refusals(document, counted) == undetermined
+    assert _refusals(document, read) == ["changes nothing in the determination"]
+    assert _refusals(document, [counted, read]) == []
+    updated = review.add_readings(
+        ev.Evidence.from_json(document), [counted, read], "readings.json", rs.Ruleset.from_json(ruleset()), index()
+    )
+    assert [r.id for r in updated.readings] == ["r0", "r1", "r2"]
+
+
+def test_readings_that_together_change_nothing_are_refused() -> None:
+    document = _ignored_unread_file()
+    read = declared("r1", ["LICENSE.pdf"], "Apache-2.0", "2026-12-02")
+    note = reading("r2", "note", "2026-12-02", ["LICENSE"])
+    assert _refusals(document, [read, note]) == ["changes nothing in the determination"]
+    assert _refusals(document, [note]) == []
+
+
+def test_each_reading_of_a_list_is_checked_against_the_evidence_before_it() -> None:
+    document = _ignored_unread_file()
+    first = declared("r1", ["LICENSE.pdf"], "Apache-2.0", "2026-12-02")
+    again = declared("r1", ["LICENSE"], "MIT AND GPL-2.0-only", "2026-12-02")
+    assert _refusals(document, [first, again]) == ["/1: a second reading with the id 'r1'"]
+    assert _refusals(document, [first, reading("r2", "note", "2026-12-02", ["missing"])]) == [
+        "/1: cites 'missing', which is not a file of the evidence"
+    ]
+    assert _refusals(document, []) == ["holds no reading"]
+
+
+def test_cli_adds_a_list_of_readings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(sourcedata, "open_index", opener(index()))
+    evidence_path = tmp_path / "evidence.json"
+    canonical.write(evidence_path, _ignored_unread_file())
+    batch = [role("r1", "LICENSE.pdf", "vendored", "2026-12-02"), declared("r2", ["LICENSE.pdf"], "Apache-2.0")]
+    path = tmp_path / "readings.json"
+    canonical.write(path, batch)
+    assert cli.main(["review", str(evidence_path), "--add-reading", str(path)]) == cli.EXIT_OK
+    assert [r.id for r in ev.read(evidence_path).readings] == ["r0", "r1", "r2"]
+    assert f"{evidence_path}: added readings r1, r2" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("extra", [["--add-reading", "r.json", "--json"], ["-o", "out.json"]])

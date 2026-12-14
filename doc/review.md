@@ -150,6 +150,14 @@ with and without a new reading, and refuses one that makes a determined project 
 determination ([specification.md](specification.md#615-adding-a-reading)). This reading changes the determination, so
 it is recorded.
 
+Sometimes a project needs two readings that are refused one at a time. Suppose a reader finds that a file the evidence
+puts among the documentation is in fact a license of vendored code. A role reading that counts the file may leave the
+project undetermined, because nothing yet says what the file holds, and a declared reading of the file alone changes
+nothing, because the file is not counted. The reader then writes both readings into one file as a JSON array,
+`[{"id": "r2", "kind": "role", ...}, {"id": "r3", "kind": "declared", ...}]`, and adds them with one
+`review --add-reading`. The command appends them in order and judges them together, comparing the determination
+before the first with the determination after the last, and records both as separate readings or neither.
+
 The reading applies to `NOTICE`, so the file now contributes the text, and `review` lists the reading with what it
 replaced, which is nothing, since no provider found anything in the file:
 

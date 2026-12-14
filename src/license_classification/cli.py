@@ -215,7 +215,7 @@ def _add_reading(args: argparse.Namespace) -> int:
     if isinstance(court, int):
         return court
     try:
-        updated = review.add_reading(evidence, data, str(source), *court)
+        updated = review.add_readings(evidence, data, str(source), *court)
     except schema.DocumentError as error:
         return _report(error)
     output: Path = args.evidence if args.output is None else args.output
@@ -223,7 +223,8 @@ def _add_reading(args: argparse.Namespace) -> int:
         updated.write(output)
     except OSError as error:
         return _write_failed(output, error)
-    print(f"{output}: added reading {updated.readings[-1].id}")
+    added = ", ".join(r.id for r in updated.readings[len(evidence.readings) :])
+    print(f"{output}: added {'reading' if isinstance(data, dict) else 'readings'} {added}")
     return EXIT_OK
 
 
@@ -325,7 +326,7 @@ def parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         metavar="READING",
-        help="a JSON file holding one reading to append to the evidence, or '-' for standard input",
+        help="a JSON file holding a reading or a list of readings to append to the evidence, or '-' for standard input",
     )
     reviewer.add_argument(
         "-o",
