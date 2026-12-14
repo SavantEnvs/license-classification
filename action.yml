@@ -34,6 +34,11 @@ inputs:
   licensee:
     description: The path of licensee's config, relative to the workspace, or empty for the image's reference one.
     default: ''
+  readings-from:
+    description: >-
+      The path of earlier evidence of the project, relative to the workspace, whose readings are carried into the new
+      evidence before it is determined, each when the files it cites say the same; or empty to carry none.
+    default: ''
   evidence:
     description: Where to write the license evidence, relative to the workspace.
     default: license-evidence.json
@@ -74,6 +79,7 @@ runs:
         INPUT_CORE: ${{ inputs.core }}
         INPUT_SCANCODE: ${{ inputs.scancode }}
         INPUT_LICENSEE: ${{ inputs.licensee }}
+        INPUT_READINGS_FROM: ${{ inputs.readings-from }}
         INPUT_EVIDENCE: ${{ inputs.evidence }}
         INPUT_DETERMINATION: ${{ inputs.determination }}
         INPUT_IMAGE: ${{ inputs.image }}

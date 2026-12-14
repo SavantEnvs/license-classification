@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs scan and determine in the license-classification image and writes the step outputs of the action.
+# Runs scan, review --carry-readings when asked, and determine in the license-classification image and writes the step
+# outputs of the action.
 #
 # The image runs as the runner's user, because git refuses to read a checkout owned by another user, and sees the
 # workspace at the same path as the runner does, so that the paths it writes are the paths the outputs report.
@@ -27,6 +28,11 @@ evidence=$(inside_workspace "$INPUT_EVIDENCE") || fail "the evidence input leave
 determination=$(inside_workspace "$INPUT_DETERMINATION") \
     || fail "the determination input leaves the workspace: $INPUT_DETERMINATION"
 [ -d "$tree" ] || fail "the path input does not name a directory: $INPUT_PATH"
+if [ -n "$INPUT_READINGS_FROM" ]; then
+    record=$(inside_workspace "$INPUT_READINGS_FROM") \
+        || fail "the readings-from input leaves the workspace: $INPUT_READINGS_FROM"
+    [ -f "$record" ] || fail "the readings-from input does not name a file: $INPUT_READINGS_FROM"
+fi
 
 # Appends --NAME=PATH to the named array for a config input that is set, after checking that it names a file in the
 # workspace; an empty input leaves the image's reference config to apply.
@@ -61,6 +67,10 @@ cache="$RUNNER_TEMP/license-classification-sources"
 mkdir -p -- "$cache"
 cached=(--volume "$cache:$cache" --env "LICENSE_CLASSIFICATION_CACHE_DIR=$cache")
 "${run[@]}" "${cached[@]}" -- "$INPUT_IMAGE" fetch "${ruleset_options[@]}" || fail "fetch failed"
+if [ -n "$INPUT_READINGS_FROM" ]; then
+    "${offline[@]}" "${cached[@]}" -- "$INPUT_IMAGE" review "${ruleset_options[@]}" --carry-readings="$record" \
+        -- "$evidence" || fail "the readings of $INPUT_READINGS_FROM were not carried"
+fi
 "${offline[@]}" "${cached[@]}" -- "$INPUT_IMAGE" determine "${ruleset_options[@]}" --output="$determination" \
     -- "$evidence" || fail "determine failed"
 

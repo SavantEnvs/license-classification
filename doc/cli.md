@@ -181,7 +181,8 @@ byte-identical. To build the image from a clone, run `docker build -t license-cl
 
 ## The GitHub Action
 
-The repository is also a GitHub Action. It runs `scan`, `fetch`, and `determine` in the image and needs no
+The repository is also a GitHub Action. It runs `scan`, `fetch`, and `determine` in the image, and between them
+`review --carry-readings` when the input `readings-from` is set, and needs no
 credentials. It becomes usable with the first release, when the tag `v0.1.0` and the image are published. This
 workflow fails unless the concluded license is determined and permissive:
 
@@ -222,6 +223,7 @@ inputs, none of them required:
 | `core` | the image's reference `core.json` | The path of the core config for the scan, relative to the workspace. |
 | `scancode` | the image's reference `scancode.json` | The path of ScanCode Toolkit's config, relative to the workspace. |
 | `licensee` | the image's reference `licensee.json` | The path of licensee's config, relative to the workspace. |
+| `readings-from` | none | The path of earlier evidence of the project, relative to the workspace, whose readings `review --carry-readings` carries into the new evidence before `determine` runs. |
 | `evidence` | `license-evidence.json` | Where to write the evidence, relative to the workspace. |
 | `determination` | `license-determination.json` | Where to write the determination, relative to the workspace. |
 | `image` | `ghcr.io/savantenvs/license-classification:0.1.0` | The image to run. |
