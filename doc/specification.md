@@ -780,12 +780,12 @@ text(x, ℓ) =  dig(⟨h(m) | m ∈ Mu⟩)    if Mu ≠ ⟨⟩
 ```
 
 So the subject is the digest of the text that the match covers when one match carries the unknown identifier, as for
-"see COPYING" in a README; it is one digest that stands for all of them when several matches do; and it is the
+"see COPYING" in a `NOTICE`; it is one digest that stands for all of them when several matches do; and it is the
 detection's own digest `h(x)` when no match does, which happens when ScanCode writes an unknown identifier only in the
-expression of the detection, as for a reference to a file that it could not find. In a license file every match and
-the detection have the digest of the whole file (section 10.4), so the subject of an unknown license there is the text
-of the whole file, however ScanCode splits it, and a default on that digest keeps applying when a new version of
-ScanCode matches the file differently.
+expression of the detection, as for a reference to a file that it could not find. In a license file every match and the
+detection have the digest of the whole file (section 10.4), so the subject of an unknown license there is the text of
+the whole file, however ScanCode splits it, and a default on that digest keeps applying when a new version of ScanCode
+matches the file differently.
 
 The **tree** of an admitted detection replaces each unknown leaf by a text leaf and puts the result in normal form:
 
