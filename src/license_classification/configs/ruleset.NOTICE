@@ -1,0 +1,85 @@
+Third-party data used by the reference ruleset
+
+The reference ruleset reads the data files listed below. license-classification
+downloads them into its cache and reads from each only the value it gives for a
+license. The source repository and the Python package contain none of these
+files; the tests use invented data in the same formats. The container image
+ghcr.io/savantenvs/license-classification carries the files under
+/usr/share/license-classification/sources and this notice at
+/usr/share/doc/license-classification/reference.NOTICE. Whoever redistributes
+the files must keep the notices that follow.
+
+----------------------------------------------------------------------------
+SPDX License List 3.29.0
+https://github.com/spdx/license-list-data (json/licenses.json, json/exceptions.json)
+Copyright The Linux Foundation and its contributors.
+Licensed under the Creative Commons Attribution 3.0 Unported License (CC-BY-3.0),
+https://creativecommons.org/licenses/by/3.0/
+license-classification reads only the identifiers and the OSI-approval flag.
+The data is provided as is, without warranties of any kind.
+
+----------------------------------------------------------------------------
+FSF license list, as published by spdx/fsf-api at commit 21306f84f7f9
+https://github.com/spdx/fsf-api (licenses-full.json)
+The data is scraped from the Free Software Foundation's list at
+https://www.gnu.org/licenses/license-list.html.
+
+Copyright (c) 2021 fsf-api contributors
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+----------------------------------------------------------------------------
+Fedora License Data 1.76
+https://forge.fedoraproject.org/legal/fedora-license-data
+By the Fedora Project Authors, dedicated to the public domain under CC0-1.0.
+No attribution is required; it is given as a courtesy.
+
+----------------------------------------------------------------------------
+Blue Oak Council copyleft guide (version 11) and license list (version 16)
+https://blueoakcouncil.org/copyleft.json, https://blueoakcouncil.org/list.json
+(read from Internet Archive captures of 2026-06-11)
+By the Blue Oak Council, which publishes this data under CC0-1.0, as its npm
+packages @blueoak/copyleft and @blueoak/list state. No attribution is required;
+it is given as a courtesy.
+
+----------------------------------------------------------------------------
+OSADL Open Source License Obligations Checklist, copyleft data of 2026-10-22
+https://www.osadl.org/fileadmin/checklists/copyleft.json
+(read from an Internet Archive capture of 2026-12-08)
+A project by the Open Source Automation Development Lab (OSADL) eG. For further
+information about the project see the description at www.osadl.org/checklists.
+(C) 2017 - 2024 Open Source Automation Development Lab (OSADL) eG and
+contributors, info@osadl.org
+Licensed under the Creative Commons Attribution 4.0 International license
+(CC-BY-4.0), https://creativecommons.org/licenses/by/4.0/
+license-classification reads only the copyleft value of each license. The
+authors do not warrant the data's correctness, usefulness, merchantability, or
+fitness for a particular purpose.
+
+----------------------------------------------------------------------------
+ScanCode LicenseDB, as of ScanCode Toolkit 33.0.0
+https://github.com/aboutcode-org/scancode-licensedb (docs/index.json at commit 20f5e051b8ae)
+Copyright (c) nexB Inc. and others. ScanCode is a trademark of nexB Inc.
+ScanCode LicenseDB data is licensed under the Creative Commons Attribution
+License 4.0 (CC-BY-4.0), https://creativecommons.org/licenses/by/4.0/
+license-classification reads only the license keys, their SPDX identifiers, their
+categories, and whether each is an exception or deprecated. The database and its contents are provided on an "AS IS"
+basis, without warranties or conditions of any kind, either express or implied.
+No content from ScanCode LicenseDB should be considered or used as legal advice.

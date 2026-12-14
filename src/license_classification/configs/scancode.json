@@ -1,0 +1,77 @@
+{
+  "declaring_flags": [
+    "is_license_text",
+    "is_license_notice",
+    "is_license_tag"
+  ],
+  "license_score": 0,
+  "memory_limit": 4294967296,
+  "rules_of_evidence": [
+    {
+      "id": "S1",
+      "own_matches": "none",
+      "reason": "Every match of the detection was copied from another file, which is judged on its own",
+      "verdict": "excluded"
+    },
+    {
+      "id": "S2",
+      "kinds": [
+        "license",
+        "manifest"
+      ],
+      "reason": "Every statement in a license file or in a manifest's license field declares",
+      "verdict": "admitted"
+    },
+    {
+      "id": "S3",
+      "kinds": [
+        "readme",
+        "reference"
+      ],
+      "own_matches": "all-declaring",
+      "reason": "A license text, a license notice, or a license tag declares",
+      "verdict": "admitted"
+    },
+    {
+      "id": "S4",
+      "kinds": [
+        "readme",
+        "reference"
+      ],
+      "own_matches": "none-declaring",
+      "reason": "A mention of a license, or a pointer to another file, does not declare",
+      "verdict": "excluded"
+    },
+    {
+      "id": "S5",
+      "kinds": [
+        "readme",
+        "reference"
+      ],
+      "reason": "A text that the provider could not identify, such as its reading of \"see the LICENSE file\", is neither a notice nor a license text, and the verdict covers the whole detection",
+      "unknown": true,
+      "verdict": "excluded"
+    },
+    {
+      "id": "S6",
+      "kinds": [
+        "readme",
+        "reference"
+      ],
+      "own_matches": "repeating",
+      "reason": "A declaration that also mentions its own licenses adds nothing to them",
+      "verdict": "admitted"
+    },
+    {
+      "id": "S7",
+      "kinds": [
+        "readme",
+        "reference"
+      ],
+      "reason": "A declaration merged with a mention of another license needs a reader",
+      "verdict": "contested"
+    }
+  ],
+  "schema_version": 1,
+  "timeout": 600
+}

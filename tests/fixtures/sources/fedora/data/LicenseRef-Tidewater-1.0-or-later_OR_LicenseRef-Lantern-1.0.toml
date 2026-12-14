@@ -1,0 +1,13 @@
+[license]
+
+expression = "LicenseRef-Tidewater-1.0-or-later OR LicenseRef-Lantern-1.0"
+status = [ "allowed" ]
+usage = '''
+An invented record of an expression, which the reader skips.
+'''
+
+[fedora]
+
+legacy-name = [
+    "Tidewater Shared License v1.0 or later or Lantern License"
+]

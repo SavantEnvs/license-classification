@@ -1,0 +1,115 @@
+{
+  "$id": "https://github.com/savantenvs/license-classification/schemas/scancode.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The options of ScanCode Toolkit that change what it reports, and its rules of evidence.",
+  "properties": {
+    "declaring_flags": {
+      "description": "The flags of ScanCode's rules that make a match declaring: a match is declaring when its rule has one of them.",
+      "items": {
+        "enum": [
+          "is_license_text",
+          "is_license_notice",
+          "is_license_reference",
+          "is_license_tag",
+          "is_license_intro",
+          "is_license_clue"
+        ]
+      },
+      "minItems": 1,
+      "type": "array",
+      "uniqueItems": true
+    },
+    "license_score": {
+      "description": "The minimum score of a license match that ScanCode reports, ScanCode's --license-score.",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "memory_limit": {
+      "description": "The address space, in bytes, of the process that scans one file: a file whose scan needs more gets an error instead of findings.",
+      "minimum": 1,
+      "type": "integer"
+    },
+    "rules_of_evidence": {
+      "description": "The rules of evidence, tried in order: the first rule whose conditions all hold gives a detection its verdict, and a detection to which no rule applies is contested.",
+      "items": {
+        "additionalProperties": false,
+        "description": "A rule of evidence for ScanCode Toolkit's detections.",
+        "properties": {
+          "id": {
+            "description": "The rule's identifier, unique within the rules of evidence, which the evidence records with each verdict that the rule gives.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "kinds": {
+            "description": "A condition that holds when the kind of the detection's file is in the list.",
+            "items": {
+              "enum": [
+                "license",
+                "readme",
+                "manifest",
+                "reference"
+              ]
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "own_matches": {
+            "description": "A condition on the detection's own matches, those that cover its file's own text: none means that it has none; all-declaring, that it has one and every one is declaring; none-declaring, that it has one and none is declaring; repeating, that it has one and every license that a non-declaring own match names is named by a declaring own match or is unknown.",
+            "enum": [
+              "none",
+              "all-declaring",
+              "none-declaring",
+              "repeating"
+            ]
+          },
+          "reason": {
+            "description": "Why detections to which the rule applies get its verdict.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "unknown": {
+            "description": "A condition that holds, when true, if the detection's expression names a license that is unknown in the provider's unknown identifiers, and, when false, if it names none.",
+            "type": "boolean"
+          },
+          "verdict": {
+            "description": "The verdict that the rule gives a detection to which it applies.",
+            "enum": [
+              "admitted",
+              "excluded",
+              "contested"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "verdict",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1
+    },
+    "timeout": {
+      "description": "The seconds ScanCode may spend on one file before the scan records an error for the file, ScanCode's --timeout.",
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "schema_version",
+    "license_score",
+    "timeout",
+    "memory_limit",
+    "declaring_flags",
+    "rules_of_evidence"
+  ],
+  "title": "ScanCode Toolkit config",
+  "type": "object"
+}

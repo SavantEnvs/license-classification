@@ -1,0 +1,78 @@
+{
+  "files": [
+    {
+      "detected_license_expression_spdx": null,
+      "license_clues": [],
+      "license_detections": [],
+      "package_data": [],
+      "path": "see-missing-copying-tree",
+      "scan_errors": [],
+      "type": "directory"
+    },
+    {
+      "detected_license_expression_spdx": "LicenseRef-scancode-unknown-license-reference",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "unknown_license_reference-dab706a7-6d75-da04-1c45-b28f7c27e9a5",
+          "license_expression": "unknown-license-reference",
+          "license_expression_spdx": "LicenseRef-scancode-unknown-license-reference",
+          "matches": [
+            {
+              "end_line": 1,
+              "from_file": "see-missing-copying-tree/LICENSE",
+              "license_expression": "unknown-license-reference",
+              "license_expression_spdx": "LicenseRef-scancode-unknown-license-reference",
+              "match_coverage": 100.0,
+              "matched_length": 5,
+              "matcher": "1-hash",
+              "rule_identifier": "unknown-license-reference_20.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/unknown-license-reference_20.RULE",
+              "score": 100.0,
+              "start_line": 1
+            }
+          ]
+        }
+      ],
+      "package_data": [],
+      "path": "see-missing-copying-tree/LICENSE",
+      "scan_errors": [],
+      "type": "file"
+    }
+  ],
+  "headers": [
+    {
+      "errors": [],
+      "tool_name": "scancode-toolkit",
+      "tool_version": "33.0.0"
+    }
+  ],
+  "license_references": [
+    {
+      "category": "Unstated License",
+      "is_unknown": true,
+      "key": "unknown-license-reference",
+      "spdx_license_key": "LicenseRef-scancode-unknown-license-reference"
+    }
+  ],
+  "license_rule_references": [
+    {
+      "identifier": "unknown-license-reference_20.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": true,
+      "is_license_tag": false,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "unknown-license-reference",
+      "referenced_filenames": [
+        "COPYING"
+      ]
+    }
+  ],
+  "summary": {
+    "declared_license_expression": "unknown-license-reference"
+  }
+}

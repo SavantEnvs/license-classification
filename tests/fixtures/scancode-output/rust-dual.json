@@ -1,0 +1,197 @@
+{
+  "files": [
+    {
+      "detected_license_expression_spdx": null,
+      "license_clues": [],
+      "license_detections": [],
+      "package_data": [],
+      "path": "rust-dual-tree",
+      "scan_errors": [],
+      "type": "directory"
+    },
+    {
+      "detected_license_expression_spdx": "Apache-2.0",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "apache_2_0-ab23f79b-ec38-9a8a-9b23-85059407f34d",
+          "license_expression": "apache-2.0",
+          "license_expression_spdx": "Apache-2.0",
+          "matches": [
+            {
+              "end_line": 202,
+              "from_file": "rust-dual-tree/LICENSE-APACHE",
+              "license_expression": "apache-2.0",
+              "license_expression_spdx": "Apache-2.0",
+              "match_coverage": 100.0,
+              "matched_length": 1584,
+              "matcher": "1-hash",
+              "rule_identifier": "apache-2.0.LICENSE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/licenses/apache-2.0.LICENSE",
+              "score": 100.0,
+              "start_line": 2
+            }
+          ]
+        }
+      ],
+      "package_data": [],
+      "path": "rust-dual-tree/LICENSE-APACHE",
+      "scan_errors": [],
+      "type": "file"
+    },
+    {
+      "detected_license_expression_spdx": "MIT",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "mit-ac40beba-5702-f54d-755f-333441314bb0",
+          "license_expression": "mit",
+          "license_expression_spdx": "MIT",
+          "matches": [
+            {
+              "end_line": 1,
+              "from_file": "rust-dual-tree/LICENSE-MIT",
+              "license_expression": "mit",
+              "license_expression_spdx": "MIT",
+              "match_coverage": 100.0,
+              "matched_length": 2,
+              "matcher": "2-aho",
+              "rule_identifier": "mit_14.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/mit_14.RULE",
+              "score": 100.0,
+              "start_line": 1
+            },
+            {
+              "end_line": 21,
+              "from_file": "rust-dual-tree/LICENSE-MIT",
+              "license_expression": "mit",
+              "license_expression_spdx": "MIT",
+              "match_coverage": 100.0,
+              "matched_length": 161,
+              "matcher": "2-aho",
+              "rule_identifier": "mit.LICENSE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/licenses/mit.LICENSE",
+              "score": 100.0,
+              "start_line": 5
+            }
+          ]
+        }
+      ],
+      "package_data": [],
+      "path": "rust-dual-tree/LICENSE-MIT",
+      "scan_errors": [],
+      "type": "file"
+    },
+    {
+      "detected_license_expression_spdx": "Apache-2.0 OR MIT",
+      "license_clues": [],
+      "license_detections": [
+        {
+          "identifier": "apache_2_0_or_mit-4bdfc647-43c2-5700-d16c-336176bf3bb4",
+          "license_expression": "apache-2.0 OR mit",
+          "license_expression_spdx": "Apache-2.0 OR MIT",
+          "matches": [
+            {
+              "end_line": 10,
+              "from_file": "rust-dual-tree/README.md",
+              "license_expression": "apache-2.0 OR mit",
+              "license_expression_spdx": "Apache-2.0 OR MIT",
+              "match_coverage": 100.0,
+              "matched_length": 38,
+              "matcher": "2-aho",
+              "rule_identifier": "apache-2.0_or_mit_13.RULE",
+              "rule_relevance": 100,
+              "rule_url": "https://github.com/nexB/scancode-toolkit/tree/develop/src/licensedcode/data/rules/apache-2.0_or_mit_13.RULE",
+              "score": 100.0,
+              "start_line": 3
+            }
+          ]
+        }
+      ],
+      "package_data": [],
+      "path": "rust-dual-tree/README.md",
+      "scan_errors": [],
+      "type": "file"
+    }
+  ],
+  "headers": [
+    {
+      "errors": [],
+      "tool_name": "scancode-toolkit",
+      "tool_version": "33.0.0"
+    }
+  ],
+  "license_references": [
+    {
+      "category": "Permissive",
+      "is_unknown": false,
+      "key": "apache-2.0",
+      "spdx_license_key": "Apache-2.0"
+    },
+    {
+      "category": "Permissive",
+      "is_unknown": false,
+      "key": "mit",
+      "spdx_license_key": "MIT"
+    }
+  ],
+  "license_rule_references": [
+    {
+      "identifier": "apache-2.0.LICENSE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": false,
+      "is_license_text": true,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "apache-2.0_or_mit_13.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": true,
+      "is_license_reference": false,
+      "is_license_tag": false,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "apache-2.0 OR mit",
+      "referenced_filenames": [
+        "LICENSE-APACHE",
+        "LICENSE-MIT"
+      ]
+    },
+    {
+      "identifier": "mit.LICENSE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": false,
+      "is_license_tag": false,
+      "is_license_text": true,
+      "is_synthetic": false,
+      "license_expression": "mit",
+      "referenced_filenames": []
+    },
+    {
+      "identifier": "mit_14.RULE",
+      "is_license_clue": false,
+      "is_license_intro": false,
+      "is_license_notice": false,
+      "is_license_reference": true,
+      "is_license_tag": false,
+      "is_license_text": false,
+      "is_synthetic": false,
+      "license_expression": "mit",
+      "referenced_filenames": []
+    }
+  ],
+  "summary": {
+    "declared_license_expression": "apache-2.0 OR mit"
+  }
+}

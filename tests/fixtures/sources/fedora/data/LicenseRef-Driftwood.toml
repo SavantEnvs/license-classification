@@ -1,0 +1,18 @@
+[license]
+
+expression = "LicenseRef-Driftwood"
+status = [ "not-allowed" ]
+
+url = '''
+https://example.org/driftwood/license.html
+'''
+
+[fedora]
+
+legacy-name = [
+    "Driftwood License"
+]
+
+notes = '''
+An invented record whose status is not-allowed.
+'''

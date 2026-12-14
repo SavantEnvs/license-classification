@@ -1,0 +1,3 @@
+from typing import Any
+
+def get_results(codebase: Any, as_list: bool = ..., **kwargs: Any) -> dict[str, Any]: ...

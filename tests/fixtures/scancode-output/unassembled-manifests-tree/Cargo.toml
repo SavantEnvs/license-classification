@@ -1,0 +1,10 @@
+[package]
+name = "zola"
+version.workspace = true
+license = "EUPL-1.2"
+
+[workspace]
+members = ["components/*"]
+
+[workspace.package]
+version = "0.23.6"

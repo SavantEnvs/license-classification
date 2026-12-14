@@ -1,0 +1,46 @@
+{
+  "licenseListVersion": "0.1.0",
+  "releaseDate": "2000-01-01T00:00:00Z",
+  "licenses": [
+    {
+      "reference": "https://example.org/licenses/LicenseRef-Tidewater-2.0-only.html",
+      "isDeprecatedLicenseId": false,
+      "detailsUrl": "https://example.org/licenses/LicenseRef-Tidewater-2.0-only.json",
+      "referenceNumber": 2,
+      "name": "Tidewater Shared License v2.0 only",
+      "licenseId": "LicenseRef-Tidewater-2.0-only",
+      "seeAlso": [
+        "https://example.org/tidewater/2.0/license.html",
+        "https://example.org/tidewater/2.0/license.txt"
+      ],
+      "isOsiApproved": true,
+      "isFsfLibre": true
+    },
+    {
+      "reference": "https://example.org/licenses/LicenseRef-Driftwood.html",
+      "isDeprecatedLicenseId": false,
+      "detailsUrl": "https://example.org/licenses/LicenseRef-Driftwood.json",
+      "referenceNumber": 3,
+      "name": "Driftwood License",
+      "licenseId": "LicenseRef-Driftwood",
+      "seeAlso": [
+        "https://example.org/driftwood/license.html"
+      ],
+      "isOsiApproved": false,
+      "isFsfLibre": false
+    },
+    {
+      "reference": "https://example.org/licenses/LicenseRef-Lantern-1.0.html",
+      "isDeprecatedLicenseId": false,
+      "detailsUrl": "https://example.org/licenses/LicenseRef-Lantern-1.0.json",
+      "referenceNumber": 1,
+      "name": "Lantern License 1.0",
+      "licenseId": "LicenseRef-Lantern-1.0",
+      "seeAlso": [
+        "https://example.org/lantern/1.0"
+      ],
+      "isOsiApproved": true,
+      "isFsfLibre": true
+    }
+  ]
+}

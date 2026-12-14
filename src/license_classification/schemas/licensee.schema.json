@@ -1,0 +1,84 @@
+{
+  "$id": "https://github.com/savantenvs/license-classification/schemas/licensee.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "The options of licensee that change what it reports, and its rules of evidence.",
+  "properties": {
+    "confidence": {
+      "description": "The least confidence at which licensee reports a match, licensee's --confidence.",
+      "maximum": 100,
+      "minimum": 0,
+      "type": "integer"
+    },
+    "rules_of_evidence": {
+      "description": "The rules of evidence, tried in order: the first rule whose conditions all hold gives a detection its verdict, and a detection to which no rule applies is contested.",
+      "items": {
+        "additionalProperties": false,
+        "description": "A rule of evidence for licensee's detections.",
+        "properties": {
+          "id": {
+            "description": "The rule's identifier, unique within the rules of evidence, which the evidence records with each verdict that the rule gives.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "kinds": {
+            "description": "A condition that holds when the kind of the detection's file is in the list.",
+            "items": {
+              "enum": [
+                "license",
+                "readme",
+                "manifest",
+                "reference"
+              ]
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "matchers": {
+            "description": "A condition that holds when the name of licensee's matcher, in the description of the detection's match, is in the list. licensee's names of its matchers are lowercase, such as exact and dice.",
+            "items": {
+              "minLength": 1,
+              "pattern": "^[^A-Z]+(?![\\s\\S])",
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array",
+            "uniqueItems": true
+          },
+          "reason": {
+            "description": "Why detections to which the rule applies get its verdict.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "verdict": {
+            "description": "The verdict that the rule gives a detection to which it applies.",
+            "enum": [
+              "admitted",
+              "excluded",
+              "contested"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "verdict",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "schema_version": {
+      "const": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "confidence",
+    "rules_of_evidence"
+  ],
+  "title": "licensee config",
+  "type": "object"
+}

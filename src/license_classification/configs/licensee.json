@@ -1,0 +1,32 @@
+{
+  "confidence": 70,
+  "rules_of_evidence": [
+    {
+      "id": "L1",
+      "matchers": [
+        "exact",
+        "dice",
+        "cabal",
+        "cargo",
+        "cran",
+        "distzilla",
+        "gemspec",
+        "npmbower",
+        "nuget",
+        "pyproject",
+        "spdx"
+      ],
+      "reason": "licensee matched a license text, or read the license field of a package manifest",
+      "verdict": "admitted"
+    },
+    {
+      "id": "L2",
+      "matchers": [
+        "reference"
+      ],
+      "reason": "licensee found only the name of a license in a README, which mentions the license without declaring it",
+      "verdict": "excluded"
+    }
+  ],
+  "schema_version": 1
+}

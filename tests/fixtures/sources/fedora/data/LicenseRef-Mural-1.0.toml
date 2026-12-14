@@ -1,0 +1,14 @@
+[license]
+
+expression = "LicenseRef-Mural-1.0"
+status = [ "allowed-documentation", "allowed-content" ]
+
+[fedora]
+
+legacy-name = [
+    "Mural Content License 1.0"
+]
+
+legacy-abbreviation = [
+    "Mural"
+]

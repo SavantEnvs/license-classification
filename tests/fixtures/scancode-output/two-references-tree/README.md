@@ -1,0 +1,3 @@
+# free
+
+This is Free Software.  See LICENSE and COPYING for details.

@@ -1,0 +1,86 @@
+[
+  {
+    "license_key": "example-commercial",
+    "category": "Commercial",
+    "spdx_license_key": "LicenseRef-scancode-example-commercial",
+    "other_spdx_license_keys": [
+      "LicenseRef-Example-Commercial"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "example-commercial.json",
+    "yaml": "example-commercial.yml",
+    "html": "example-commercial.html",
+    "license": "example-commercial.LICENSE"
+  },
+  {
+    "license_key": "example-public-domain",
+    "category": "Public Domain",
+    "spdx_license_key": "LicenseRef-scancode-example-public-domain",
+    "other_spdx_license_keys": [
+      "LicenseRef-Example-PublicDomain",
+      "LicenseRef-Other-Public-Domain"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "example-public-domain.json",
+    "yaml": "example-public-domain.yml",
+    "html": "example-public-domain.html",
+    "license": "example-public-domain.LICENSE"
+  },
+  {
+    "license_key": "harbor-interface-exception",
+    "category": "Copyleft Limited",
+    "spdx_license_key": "LicenseRef-scancode-harbor-exception",
+    "other_spdx_license_keys": [],
+    "is_exception": true,
+    "is_deprecated": false,
+    "json": "harbor-interface-exception.json",
+    "yaml": "harbor-interface-exception.yml",
+    "html": "harbor-interface-exception.html",
+    "license": "harbor-interface-exception.LICENSE"
+  },
+  {
+    "license_key": "lantern",
+    "category": "Permissive",
+    "spdx_license_key": "LicenseRef-Lantern-1.0",
+    "other_spdx_license_keys": [
+      "LicenseRef-Lantern-Variant-A",
+      "LicenseRef-Lantern-Variant-B"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "lantern.json",
+    "yaml": "lantern.yml",
+    "html": "lantern.html",
+    "license": "lantern.LICENSE"
+  },
+  {
+    "license_key": "tidewater-2.0",
+    "category": "Copyleft",
+    "spdx_license_key": "LicenseRef-Tidewater-2.0-only",
+    "other_spdx_license_keys": [
+      "LicenseRef-Tidewater-2.0",
+      "Tidewater 2.0",
+      "LicenseRef-Old-Tidewater-2.0"
+    ],
+    "is_exception": false,
+    "is_deprecated": false,
+    "json": "tidewater-2.0.json",
+    "yaml": "tidewater-2.0.yml",
+    "html": "tidewater-2.0.html",
+    "license": "tidewater-2.0.LICENSE"
+  },
+  {
+    "license_key": "tidewater-3.0-harbor",
+    "category": "Copyleft",
+    "spdx_license_key": null,
+    "other_spdx_license_keys": [],
+    "is_exception": true,
+    "is_deprecated": true,
+    "json": "tidewater-3.0-harbor.json",
+    "yaml": "tidewater-3.0-harbor.yml",
+    "html": "tidewater-3.0-harbor.html",
+    "license": "tidewater-3.0-harbor.LICENSE"
+  }
+]
