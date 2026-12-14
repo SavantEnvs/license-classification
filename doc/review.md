@@ -92,7 +92,7 @@ Each declaring file is listed with its kind and the pattern of the core config t
 provider that the ruleset hears answered: each detection with its verdict and the rule of evidence that gave it, `nothing` when the provider
 read the file and found nothing, and `could not read` when it failed. A provider that did not examine the file is left
 out, as licensee is for `README.md` here. A README whose detection merges a notice of Apache-2.0 with the words "Non
-Commercial" is listed as `scancode-toolkit: Apache-2.0 AND LicenseRef-scancode-proprietary-license, contested by S6`,
+Commercial" is listed as `scancode-toolkit: Apache-2.0 AND LicenseRef-scancode-proprietary-license, contested by S7`,
 and it appears again under the contested detections, with the lines it covers, so that a reader can find it. Each
 declared reading that applies to a file is listed under the declared readings that apply, with the file, the reading's
 id and expression, and the licenses that it **replaces**: those that the providers the ruleset hears admitted or

@@ -48,12 +48,22 @@
         "readme",
         "reference"
       ],
+      "reason": "A text that the provider could not identify, such as its reading of \"see the LICENSE file\", is neither a notice nor a license text, and the verdict covers the whole detection",
+      "unknown": true,
+      "verdict": "excluded"
+    },
+    {
+      "id": "S6",
+      "kinds": [
+        "readme",
+        "reference"
+      ],
       "own_matches": "repeating",
       "reason": "A declaration that also mentions its own licenses adds nothing to them",
       "verdict": "admitted"
     },
     {
-      "id": "S6",
+      "id": "S7",
       "kinds": [
         "readme",
         "reference"

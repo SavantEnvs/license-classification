@@ -33,9 +33,11 @@ SCANCODE_CONFIG: dict[str, Any] = {
          "reason": "a text, a notice, or a tag declares"},
         {"id": "S4", "kinds": ["readme", "reference"], "own_matches": "none-declaring", "verdict": "excluded",
          "reason": "a mention does not declare"},
-        {"id": "S5", "kinds": ["readme", "reference"], "own_matches": "repeating", "verdict": "admitted",
+        {"id": "S5", "kinds": ["readme", "reference"], "unknown": True, "verdict": "excluded",
+         "reason": "an unidentified text does not declare"},
+        {"id": "S6", "kinds": ["readme", "reference"], "own_matches": "repeating", "verdict": "admitted",
          "reason": "a declaration that mentions its own licenses"},
-        {"id": "S6", "kinds": ["readme", "reference"], "verdict": "contested", "reason": "a declaration and a mention"},
+        {"id": "S7", "kinds": ["readme", "reference"], "verdict": "contested", "reason": "a declaration and a mention"},
     ],
 }
 LICENSEE_CONFIG: dict[str, Any] = {

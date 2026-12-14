@@ -124,7 +124,7 @@ def test_the_reference_configs_ship_in_canonical_form_with_their_digests() -> No
     digests = {
         "ruleset": "04ac7b419d85453d1f266a9b0c63d3c2609a32d5fa29722ff2a7921ce0d96aef",
         "core": "d26fe7fed97c736fd69b179caad3ce9080501aed2603c070c4df71b574a20257",
-        "scancode": "31902a7146cdea379469efcb532192d4758f9ec5b36e7ecc9e670853bbc088b5",
+        "scancode": "691a43c6cff4cc752b3da75ee7d04ad0eda8bfbe754225d7e9b422cb946dbb90",
         "licensee": "31e2f1a510567a89e48f023c40e6c53095f200f2484f317522e92ff85c3c8875",
     }
     for name in configs.CONFIG_NAMES:

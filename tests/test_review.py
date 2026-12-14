@@ -70,7 +70,7 @@ def test_lists_each_declaring_file_with_what_each_provider_answered() -> None:
             {
                 "provider": "scancode-toolkit",
                 "detections": [
-                    {"expression": CONTESTED, "verdict": "contested", "rule_of_evidence": "S6"},
+                    {"expression": CONTESTED, "verdict": "contested", "rule_of_evidence": "S7"},
                     {"expression": "GPL-2.0-only", "verdict": "excluded", "rule_of_evidence": "S4"},
                 ],
             }
@@ -99,7 +99,7 @@ def test_lists_what_needs_a_reader() -> None:
             "path": "README.md",
             "provider": "scancode-toolkit",
             "expression": CONTESTED,
-            "rule_of_evidence": "S6",
+            "rule_of_evidence": "S7",
             "lines": [3, 6],
         }
     ]

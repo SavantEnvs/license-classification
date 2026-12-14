@@ -435,6 +435,7 @@ def is_unknown(license_name: str, unknown: frozenset[str]) -> bool:
 def scancode_holds(
     path: str,
     kind: evidence.Kind,
+    expression: str,
     matches: Sequence[evidence.Match],
     flags: Sequence[str],
     unknown: frozenset[str],
@@ -451,6 +452,8 @@ def scancode_holds(
     def holds(condition: str, value: Any) -> bool:
         if condition == "kinds":
             return kind in value
+        if condition == "unknown":
+            return any(is_unknown(name, unknown) for name in spdx.licenses(expression)) is value
         if value == "none":
             return not own
         if value == "all-declaring":
@@ -659,11 +662,12 @@ def scancode_answers(
         detections: list[evidence.Detection] = []
         for item in items:
             matches = tuple(_match(context, path, m) for m in item["matches"])
-            holds = scancode_holds(path, files[path].kind, matches, config["declaring_flags"], unknown)
+            expression = check_expression(item["license_expression_spdx"], path, SCANCODE)
+            holds = scancode_holds(path, files[path].kind, expression, matches, config["declaring_flags"], unknown)
             verdict, rule_id = judge(config["rules_of_evidence"], holds)
             detections.append(
                 evidence.Detection(
-                    expression=check_expression(item["license_expression_spdx"], path, SCANCODE),
+                    expression=expression,
                     text_sha256=detection_digest(path, matches, source, license_files),
                     verdict=verdict,
                     rule_of_evidence=rule_id,

@@ -129,7 +129,7 @@ the provider's `config`. With the rules of evidence shortened:
         "schema_version": 1,
         "timeout": 600
       },
-      "sha256": "31902a7146cdea379469efcb532192d4758f9ec5b36e7ecc9e670853bbc088b5"
+      "sha256": "691a43c6cff4cc752b3da75ee7d04ad0eda8bfbe754225d7e9b422cb946dbb90"
     },
     "declared_expression": "MIT",
     "name": "scancode-toolkit",
@@ -471,11 +471,12 @@ license tag, the `declaring_flags` of `scancode.json`, and they are applied in t
 | S2 | the file is of the kind `license` or `manifest` | admitted |
 | S3 | the file is of the kind `readme` or `reference`, and every match of the file is declaring | admitted |
 | S4 | the file is of the kind `readme` or `reference`, and no match of the file is declaring, as in "see LICENSE" or "we don't support the proprietary PSD format" | excluded |
-| S5 | the file is of the kind `readme` or `reference`, and every license that a match of the file mentions without declaring is also declared by another of its matches, or is unknown, as a notice that also names its own license | admitted |
-| S6 | the file is of the kind `readme` or `reference` | contested |
+| S5 | the file is of the kind `readme` or `reference`, and the detection's expression names a license that ScanCode marks as unknown, as when it merges a notice with its reading of "see the LICENSE file" into `Apache-2.0 AND LicenseRef-scancode-unknown-license-reference` | excluded |
+| S6 | the file is of the kind `readme` or `reference`, and every license that a match of the file mentions without declaring is also declared by another of its matches, or is unknown, as a notice that also names its own license | admitted |
+| S7 | the file is of the kind `readme` or `reference` | contested |
 
 The rules test the file's kind, not its name. A file whose name is a license file's but that `declaring_files` selects
-below the root, such as `docs/licence.txt`, has the kind `readme` and is judged by S3 to S6.
+below the root, such as `docs/licence.txt`, has the kind `readme` and is judged by S3 to S7.
 
 So a README whose notice of the Apache License 2.0 ScanCode merged with the words "Non Commercial" two lines below, as
 `Apache-2.0 AND LicenseRef-scancode-proprietary-license`, has a contested detection: a person has to read whether those

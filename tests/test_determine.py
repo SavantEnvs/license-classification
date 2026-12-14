@@ -179,7 +179,7 @@ def match(
 
 
 RULES_OF_EVIDENCE: Mapping[str, Mapping[str, str]] = {
-    "scancode-toolkit": {"admitted": "S2", "excluded": "S4", "contested": "S6"},
+    "scancode-toolkit": {"admitted": "S2", "excluded": "S4", "contested": "S7"},
     "licensee": {"admitted": "L1", "excluded": "L2"},
 }
 

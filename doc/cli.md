@@ -38,7 +38,7 @@ The reference configs are the reference ruleset, which hears ScanCode and then l
 match the conventional names of license files, such as `LICENSE`, `COPYING`, and `NOTICE`, and leave out source files
 such as `license.py`, and which takes the root's license files, README files, and package manifests as the files that
 declare the project's license; `scancode.json` with a minimum license score of 0, a timeout of 600 seconds per file,
-and the rules of evidence S1 to S6; and `licensee.json` with a confidence threshold of 70 and the rules of evidence L1
+and the rules of evidence S1 to S7; and `licensee.json` with a confidence threshold of 70 and the rules of evidence L1
 and L2 ([evidence.md](evidence.md#rules-of-evidence)).
 
 `config` shows where each file a command would use is, with the step that found it in parentheses: `option`, `user`,

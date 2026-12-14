@@ -70,6 +70,10 @@
             "minLength": 1,
             "type": "string"
           },
+          "unknown": {
+            "description": "A condition that holds, when true, if the detection's expression names a license that is unknown in the provider's unknown identifiers, and, when false, if it names none.",
+            "type": "boolean"
+          },
           "verdict": {
             "description": "The verdict that the rule gives a detection to which it applies.",
             "enum": [

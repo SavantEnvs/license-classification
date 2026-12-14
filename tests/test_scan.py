@@ -286,13 +286,13 @@ def test_a_copied_match_of_a_license_field_has_no_lines_and_the_digest_of_the_fi
     [
         ([("Apache-2.0", "apache-2.0_7.RULE")], ("admitted", "S3")),
         ([("Apache-2.0", "apache-2.0_ref.RULE")], ("excluded", "S4")),
-        ([("Apache-2.0", "apache-2.0_7.RULE"), ("Apache-2.0", "apache-2.0_ref.RULE")], ("admitted", "S5")),
-        ([("Apache-2.0", "apache-2.0_7.RULE"), (UNKNOWN_REF, "license-intro_2.RULE")], ("admitted", "S5")),
+        ([("Apache-2.0", "apache-2.0_7.RULE"), ("Apache-2.0", "apache-2.0_ref.RULE")], ("admitted", "S6")),
+        ([("Apache-2.0", "apache-2.0_7.RULE"), (UNKNOWN_REF, "unknown-license-reference_9.RULE")], ("excluded", "S5")),
         (
             [("Apache-2.0", "apache-2.0_7.RULE"), ("LicenseRef-scancode-proprietary-license", "proprietary_ref.RULE")],
-            ("contested", "S6"),
+            ("contested", "S7"),
         ),
-        ([("MIT WITH Classpath-exception-2.0", "mit.LICENSE"), ("MIT", "apache-2.0_ref.RULE")], ("contested", "S6")),
+        ([("MIT WITH Classpath-exception-2.0", "mit.LICENSE"), ("MIT", "apache-2.0_ref.RULE")], ("contested", "S7")),
     ],
 )
 def test_the_reference_rules_judge_a_readme_detection_by_its_own_matches(
@@ -303,6 +303,35 @@ def test_the_reference_rules_judge_a_readme_detection_by_its_own_matches(
     output = _output(_entry("README.md", _detection(" AND ".join(e for e, _ in matches), *found)))
     answers = _answers(output, _files(("README.md", "readme")), source)
     assert _verdicts(answers, "README.md") == [verdict]
+
+
+@pytest.mark.parametrize(
+    ("expression", "verdict"),
+    [("Apache-2.0", ("admitted", "S6")), (f"Apache-2.0 AND {UNKNOWN_REF}", ("excluded", "S5"))],
+)
+def test_an_unknown_match_excludes_a_readme_detection_only_when_its_expression_names_it(
+    tmp_path: Path, expression: str, verdict: tuple[str, str]
+) -> None:
+    source = _tree(tmp_path, {"README.md": "Licensed as follows:\nApache-2.0\n"})
+    intro = _match(UNKNOWN_REF, 1, 1, rule="license-intro_2.RULE")
+    notice = _match("Apache-2.0", 2, 2, rule="apache-2.0_7.RULE")
+    output = _output(_entry("README.md", _detection(expression, intro, notice)))
+    answers = _answers(output, _files(("README.md", "readme")), source)
+    assert _verdicts(answers, "README.md") == [verdict]
+
+
+def test_an_unknown_part_does_not_exclude_a_license_file_or_a_manifest(tmp_path: Path) -> None:
+    source = _tree(tmp_path, {"LICENSE": "Apache-2.0\nSee NOTICE.\n", "package.json": '{"license": "see NOTICE"}\n'})
+    notice = _match("Apache-2.0", 1, 1, rule="apache-2.0_7.RULE")
+    see = _match(UNKNOWN_REF, 2, 2, rule="unknown-license-reference_9.RULE")
+    field = _match(UNKNOWN_REF, 1, 1, rule="unknown-license-reference_9.RULE", from_file="tiny/package.json")
+    package = {"extracted_license_statement": "see NOTICE", "license_detections": [_detection(UNKNOWN_REF, field)]}
+    output = _output(
+        _entry("LICENSE", _detection(f"Apache-2.0 AND {UNKNOWN_REF}", notice, see)),
+        _entry("package.json", package_data=[package]),
+    )
+    answers = _answers(output, _files(("LICENSE", "license"), ("package.json", "manifest")), source)
+    assert _verdicts(answers, "LICENSE") == _verdicts(answers, "package.json") == [("admitted", "S2")]
 
 
 def test_no_applying_rule_makes_a_detection_contested_without_a_rule(tmp_path: Path) -> None:
@@ -519,7 +548,7 @@ def test_the_evidence_records_both_providers_with_their_configs(tmp_path: Path) 
     document = result.to_json()
     assert [(p["name"], p["version"], p["config"]["sha256"]) for p in document["providers"]] == [
         ("licensee", "10.1.0", "31e2f1a510567a89e48f023c40e6c53095f200f2484f317522e92ff85c3c8875"),
-        ("scancode-toolkit", "33.0.0", "31902a7146cdea379469efcb532192d4758f9ec5b36e7ecc9e670853bbc088b5"),
+        ("scancode-toolkit", "33.0.0", "691a43c6cff4cc752b3da75ee7d04ad0eda8bfbe754225d7e9b422cb946dbb90"),
     ]
     assert document["producer"]["name"] == "license-classification"
     assert document["producer"]["version"] == license_classification.__version__

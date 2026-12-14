@@ -1773,12 +1773,12 @@ Here the evidence has two counted files: `LICENSE`, with an admitted ScanCode de
 
 | Detection | Its expression | Its own matches | Verdict |
 | --- | --- | --- | --- |
-| `x₁`, lines 3–4 | `Apache-2.0` | a notice of `Apache-2.0` on line 3 and a reference to `Apache-2.0` on line 4 | S5, admitted |
-| `x₂`, lines 10–12 | `Apache-2.0 AND LicenseRef-scancode-proprietary-license` | a notice of `Apache-2.0` on line 10, from the rule `apache-2.0_23.RULE`, and a reference to `LicenseRef-scancode-proprietary-license` on line 12, from the rule `proprietary-license_544.RULE`, which matched the words "Non Commercial" | S6, contested |
+| `x₁`, lines 3–4 | `Apache-2.0` | a notice of `Apache-2.0` on line 3 and a reference to `Apache-2.0` on line 4 | S6, admitted |
+| `x₂`, lines 10–12 | `Apache-2.0 AND LicenseRef-scancode-proprietary-license` | a notice of `Apache-2.0` on line 10, from the rule `apache-2.0_23.RULE`, and a reference to `LicenseRef-scancode-proprietary-license` on line 12, from the rule `proprietary-license_544.RULE`, which matched the words "Non Commercial" | S7, contested |
 
 In `x₁`, the one non-declaring match names `Apache-2.0`, which the notice names too, so the detection repeats its own
-license and S5 admits it. In `x₂`, the non-declaring match names a license that no declaring match names and that is
-not unknown, so neither S3, S4, nor S5 applies, and S6 contests it.
+license and S6 admits it. In `x₂`, the non-declaring match names a license that no declaring match names and that is
+not unknown, and the expression names no unknown license, so none of S3 to S6 applies, and S7 contests it.
 
 So `Lic(README.md) = {lic(Apache-2.0)}`, from `x₁`, and `C(README.md) = {x₂}`, which gives no license. The only subject
 is `Apache-2.0`, found in `LICENSE` and `README.md`, and its class is permissive, but the contested detection raises a
@@ -2328,15 +2328,18 @@ holds when the kind of the detection's file is in the list. The other conditions
 | ScanCode Toolkit | `"own_matches": "all-declaring"` | it has an own match, and every own match is declaring |
 | ScanCode Toolkit | `"own_matches": "none-declaring"` | it has an own match, and no own match is declaring |
 | ScanCode Toolkit | `"own_matches": "repeating"` | it has an own match, and every license that a non-declaring own match names is named by a declaring own match, or is unknown in the provider's `unknown` (section 3.2) |
+| ScanCode Toolkit | `"unknown": true` | the detection's expression `e(x)` names a license that is unknown in the provider's `unknown` |
+| ScanCode Toolkit | `"unknown": false` | it names none |
 | licensee | `"matchers": [...]` | the `name` of licensee's matcher, in the `raw` of the detection's match, is in the list |
 
 An own match is **declaring** when its `raw` has one of the flags of `declaring_flags` true, where `declaring_flags`,
 a member of `scancode.json`, is a nonempty list without repetition of ScanCode's six flags. The licenses that a match
-names are `leaves(parse(e(m)))`, compared as exact strings, so a pair is one license and no expression is built: S5
-below compares the licenses that matches name one by one, and it never combines them. A `matchers` list is nonempty,
-without repetition, and holds licensee's own names of its matchers, which are lowercase, such as `exact` and `dice`.
-No rule is fixed in the code: the scan applies whatever rules the configuration states, in this form, and the evidence
-records them, so a reader of the evidence finds every rule that gave a verdict in the configuration it holds.
+names are `leaves(parse(e(m)))`, and those that a detection's expression names are `leaves(parse(e(x)))`, compared
+as exact strings, so a pair is one license and no expression is built: S6 below compares the licenses that matches
+name one by one, and it never combines them. A `matchers` list is nonempty, without repetition, and holds licensee's
+own names of its matchers, which are lowercase, such as `exact` and `dice`. No rule is fixed in the code: the scan
+applies whatever rules the configuration states, in this form, and the evidence records them, so a reader of the
+evidence finds every rule that gave a verdict in the configuration it holds.
 
 **The reference rules for ScanCode.** Call the flags `is_license_text`, `is_license_notice`, and `is_license_tag` the
 declaring flags. The reference rules are applied in this order:
@@ -2347,26 +2350,31 @@ declaring flags. The reference rules are applied in this order:
 | S2, license files and manifests | kind `license` or `manifest` | admitted | Every statement in these files is a declaration |
 | S3, README declaration | kind `readme` or `reference`, and every own match is declaring | admitted | A license text, notice, or tag declares |
 | S4, README mention | kind `readme` or `reference`, and no own match is declaring | excluded | A mention or a pointer, such as "we don't support the proprietary PSD format" or "see LICENSE", does not declare |
-| S5, README repetition | kind `readme` or `reference`, and every license that a non-declaring own match names is named by a declaring own match or is unknown | admitted | A notice that also mentions its own license adds nothing, as `X AND X` is `X` |
-| S6, README mixture | kind `readme` or `reference` | contested | A notice merged with a mention of another license, such as a mention of `GPL-3.0-only` or of "non commercial" next to the notice, needs a reader |
+| S5, README unknown text | kind `readme` or `reference`, and the expression names an unknown license | excluded | A text that ScanCode could not identify, as its reading of "see the LICENSE file", is neither a notice nor a license text; the verdict covers the whole detection, so a notice that ScanCode merged with such a text leaves with it |
+| S6, README repetition | kind `readme` or `reference`, and every license that a non-declaring own match names is named by a declaring own match or is unknown | admitted | A notice that also mentions its own license adds nothing, as `X AND X` is `X` |
+| S7, README mixture | kind `readme` or `reference` | contested | A notice merged with a mention of another license, such as a mention of `GPL-3.0-only` or of "non commercial" next to the notice, needs a reader |
 
-S3 to S6 judge a file of kind `reference` like a README, because a file that is a declaring file only because another
+S3 to S7 judge a file of kind `reference` like a README, because a file that is a declaring file only because another
 names it may be source code, whose statements are not all declarations. A referenced file whose name is a license
-file's has the kind `license` and is judged by S2 (section 10.3). The unknown licenses that S5 lets a non-declaring
-match name are those of an introduction such as "licensed as follows", which ScanCode reads as an unknown reference
-next to the notice it introduces.
+file's has the kind `license` and is judged by S2 (section 10.3). S5 tests the detection's expression, not its
+matches, because only an unknown license that the expression names becomes a text (section 6.3). So the unknown
+licenses that S6 lets a non-declaring match name are those that ScanCode leaves out of the detection's expression, as it
+may for an introduction such as "licensed as follows", which it reads as an unknown reference next to the notice it
+introduces. S5 comes after S3, so a README detection whose own matches all declare is admitted even when its expression
+names an unknown license, as a notice that ScanCode could not identify is (section 9.6), and the unknown license
+becomes a text subject.
 
 The rules of evidence decide only whether a detection is heard, and they never change what it says. An unknown
 identifier in a provider's expression of an admitted detection becomes a text subject (section 6.3), whichever rule
-admitted the detection, S5 included. Under ScanCode 33.0.0, among the scans of real projects that the reference rules
-were checked against, none of the 86 detections that S5 admits has an unknown identifier in its expression. That is
-observed behavior of ScanCode and not a property that the rules rely on: when a detection that S5 admits does have
-one, as a later version of ScanCode or another project may give, the detection gives a text subject, as any admitted
-detection does. ScanCode's minimum score, `license_score`, is where a rule on reliability would go,
-and its reference value is 0, which filters nothing.
+admitted the detection. Without S5, S6 would admit a README detection such as fastjson's `Apache-2.0 AND
+LicenseRef-scancode-unknown-license-reference`, a notice merged with ScanCode's reading of "see the LICENSE file", and
+its unknown part would become a text whose license nobody has named, which leaves the project undetermined. S5 excludes
+such a detection instead, so neither S6 nor S7 sees a detection whose expression names an unknown license. ScanCode's
+minimum score, `license_score`, is where a rule on reliability would go, and its reference value is 0, which filters
+nothing.
 
 This is the reference `scancode.json`, whose digest is
-`31902a7146cdea379469efcb532192d4758f9ec5b36e7ecc9e670853bbc088b5`:
+`691a43c6cff4cc752b3da75ee7d04ad0eda8bfbe754225d7e9b422cb946dbb90`:
 
 ```json
 {
@@ -2384,9 +2392,11 @@ This is the reference `scancode.json`, whose digest is
      "reason": "A license text, a license notice, or a license tag declares"},
     {"id": "S4", "kinds": ["readme", "reference"], "own_matches": "none-declaring", "verdict": "excluded",
      "reason": "A mention of a license, or a pointer to another file, does not declare"},
-    {"id": "S5", "kinds": ["readme", "reference"], "own_matches": "repeating", "verdict": "admitted",
+    {"id": "S5", "kinds": ["readme", "reference"], "unknown": true, "verdict": "excluded",
+     "reason": "A text that the provider could not identify, such as its reading of \"see the LICENSE file\", is neither a notice nor a license text, and the verdict covers the whole detection"},
+    {"id": "S6", "kinds": ["readme", "reference"], "own_matches": "repeating", "verdict": "admitted",
      "reason": "A declaration that also mentions its own licenses adds nothing to them"},
-    {"id": "S6", "kinds": ["readme", "reference"], "verdict": "contested",
+    {"id": "S7", "kinds": ["readme", "reference"], "verdict": "contested",
      "reason": "A declaration merged with a mention of another license needs a reader"}
   ]
 }
@@ -2400,8 +2410,9 @@ These are verdicts that ScanCode's real output receives under these rules:
 | `package.json` with an empty license field that ScanCode filled from `COPYING` | none | S1, excluded |
 | README: "Licensed under the Apache License 2.0" | one notice | S3, admitted |
 | README: "This is Free Software. See LICENSE and COPYING for details." | one clue; two copied text matches | S4, excluded; `LICENSE` and `COPYING` declare for themselves |
-| README with a notice and a reference, both `Apache-2.0` | a notice and a reference | S5, admitted |
-| README with a notice of `Apache-2.0` and the words "Non Commercial" two lines below, which ScanCode merges into one detection, `Apache-2.0 AND LicenseRef-scancode-proprietary-license` | a notice of `Apache-2.0` and a reference to `LicenseRef-scancode-proprietary-license` | S6, contested |
+| README with a notice of `Apache-2.0` followed by "see the LICENSE file", which ScanCode merges into one detection, `Apache-2.0 AND LicenseRef-scancode-unknown-license-reference` | a notice of `Apache-2.0` and a reference to the unknown license | S5, excluded |
+| README with a notice and a reference, both `Apache-2.0` | a notice and a reference | S6, admitted |
+| README with a notice of `Apache-2.0` and the words "Non Commercial" two lines below, which ScanCode merges into one detection, `Apache-2.0 AND LicenseRef-scancode-proprietary-license` | a notice of `Apache-2.0` and a reference to `LicenseRef-scancode-proprietary-license` | S7, contested |
 
 **The reference rules for licensee.** licensee reports at most one license per file, with the matcher that found it:
 
