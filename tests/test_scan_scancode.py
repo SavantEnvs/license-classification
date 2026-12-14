@@ -182,6 +182,14 @@ def test_a_file_whose_name_with_backslashes_as_separators_is_a_declaring_file_st
         _scan(root)
 
 
+def test_a_declaring_file_whose_name_holds_a_backslash_stops_the_scan(tmp_path: Path) -> None:
+    root = tmp_path / "declaring"
+    root.mkdir()
+    (root / "LICENSE-a\\b").write_bytes((FIXTURE / "LICENSE").read_bytes())
+    with pytest.raises(scan.ScannerDefect, match=r"declaring file LICENSE-a\\b as a separator"):
+        _scan(root)
+
+
 def _allocate(_: tuple[str, str]) -> Any:
     return bytearray(1 << 30)
 

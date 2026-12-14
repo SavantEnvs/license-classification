@@ -41,8 +41,9 @@ class SessionError(Exception):
     """An error of ScanCode Toolkit that concerns the scan as a whole rather than one file."""
 
 
-class NameCollision(Exception):
-    """A file whose name, with its backslashes read as separators, is the path of a file that the scan reads."""
+class BackslashName(Exception):
+    """A file that the scan reads and that ScanCode Toolkit cannot tell apart, because it reads a backslash in a name
+    as a separator: a file whose own name holds a backslash, or whose path another file's name gives."""
 
 
 class Session:
@@ -92,12 +93,17 @@ class Session:
         return f"{self.root}/{relative}"
 
     def _location(self, relative: str) -> str:
-        """Return the location of the file at a path relative to the root, or raise NameCollision when ScanCode's
-        resource at that path is another file."""
+        """Return the location of the file at a path relative to the root, or raise BackslashName when the file's name
+        holds a backslash or ScanCode's resource at that path is another file."""
+        if "\\" in relative:
+            raise BackslashName(
+                f"ScanCode Toolkit reads the backslash in the name of the declaring file {relative} as a separator, so "
+                "it cannot scan the file"
+            )
         location = Path(self.codebase.get_resource(self._path(relative)).location)
         if location != self.location / relative:
             other = location.relative_to(self.location).as_posix()
-            raise NameCollision(
+            raise BackslashName(
                 f"ScanCode Toolkit reads the backslashes in the name of the file {other} as separators, which gives it "
                 f"the path of the file {relative} that the scan reads"
             )

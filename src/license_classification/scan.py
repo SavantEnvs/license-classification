@@ -337,7 +337,7 @@ def run_scancode(
         results = session.finish()
     except scancode_session.SessionError as error:
         raise ScanError(str(error)) from None
-    except scancode_session.NameCollision as error:
+    except scancode_session.BackslashName as error:
         raise ScannerDefect(str(error)) from None
     finally:
         scancode_session.remove_temporary_files()

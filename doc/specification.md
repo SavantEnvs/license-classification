@@ -2226,12 +2226,12 @@ at the end of the text. This is how ScanCode numbers the lines of a text file. T
   own match, it is `dig(⟨h(m) | m ∈ M(x)⟩)` of section 6.3. So a detection in a manifest's license field, whose own
   matches have no lines, has the digest of the field.
 
-**ScanCode Toolkit.** The scan runs ScanCode with its license, classification, license-reference, summary, and
-package scans, with the minimum score, the per-file timeout, and the per-file memory limit of `scancode.json`
-(section 11.1), over the declaring files, and lets ScanCode's own post-scan step copy the matches of the files that references find. Of a declaring file,
-it records ScanCode's license detections of the file's text, and, for a manifest, the license detections of the
-package data that ScanCode reads from it, which section 10.3 restricts to the license field. It records no license
-clues, which ScanCode reports apart from its detections. Each detection is recorded with:
+**ScanCode Toolkit.** The scan runs ScanCode with its license, classification, license-reference, summary, and package
+scans, with the minimum score, the per-file timeout, and the per-file memory limit of `scancode.json` (section 11.1),
+over the declaring files, and lets ScanCode's own post-scan step copy the matches of the files that references find. Of
+a declaring file, it records ScanCode's license detections of the file's text, and, for a manifest, the license
+detections of the package data that ScanCode reads from it, which section 10.3 restricts to the license field. It
+records no license clues, which ScanCode reports apart from its detections. Each detection is recorded with:
 
 | Member | Value |
 | --- | --- |
@@ -2265,6 +2265,11 @@ work on the whole codebase, run in one more child process under the same memory 
 scan as a whole, as when ScanCode cannot load its license index or its post-scan steps exceed those limits, writes no
 evidence. With ScanCode 33.0.0, a license file whose detections refer to the file itself can make the post-scan steps
 grow without bound, so such a tree ends with this error.
+
+ScanCode reads a backslash in a file's name as a directory separator. So it cannot scan a declaring file whose name
+contains a backslash, such as `LICENSE-a\b`, and it cannot tell a declaring file apart from another file whose name,
+read that way, is the declaring file's path, such as `LICENSES\MIT.txt` beside `LICENSES/MIT.txt`. In either case the
+scan stops, writes no evidence, and exits with status 3, the status of an internal error ([cli.md](cli.md)).
 
 **licensee.** licensee examines the files it chooses itself, among the declaring files at the root of the tree and in a
 `LICENSES` directory there, and reports each by its name alone. The scan resolves a report to a file by looking the
