@@ -18,8 +18,9 @@ READING_FOR: Mapping[dt.OpenItemKind, str] = {
     "text": "declared",
 }
 OWNER_NOTE = (
-    "  A reading cannot settle these: they ask how to classify a license that no authoritative source classifies. "
-    "The ruleset's owner answers them with entries under defaults in the ruleset."
+    "  These ask how to classify a license that no authoritative source classifies. The ruleset's owner settles them "
+    "with entries under defaults in the ruleset. A reader can also settle one by a declared reading that reads the "
+    "files it was found in differently."
 )
 NO_LICENSE_NOTE = (
     "  The project declares no license in its declaring files. A declared reading settles this when it applies to a "
@@ -304,7 +305,7 @@ class Review:
             lines.append(f"    read: {', '.join(entry.item.paths)}")
             lines.append(f"    record: {entry.hint()}")
         owner = self.open.for_ruleset_owner
-        lines.append(f"Open items only the ruleset's owner can settle: {len(owner)}")
+        lines.append(f"Open items for the ruleset's owner: {len(owner)}")
         if owner:
             lines.append(OWNER_NOTE)
         for item in owner:

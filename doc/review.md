@@ -84,7 +84,7 @@ Open items under the ruleset reference 1.0.0 that a reading can settle: 1
   What license does NOTICE carry, since no provider that the ruleset hears found one in it?
     read: NOTICE
     record: a declared reading citing this file
-Open items only the ruleset's owner can settle: 0
+Open items for the ruleset's owner: 0
 Open items of a project that declares no license: 0
 ```
 
@@ -185,7 +185,7 @@ Open items under the ruleset reference 1.0.0 that a reading can settle: 1
   Is the license text with SHA-256 10ed24832076234f0002464f021c9a64aa4ebdede88a45c22993ab61bb028a68 an open-source license?
     read: NOTICE
     record: a declared reading naming the license that the text turns out to be, or a default for the text in the ruleset
-Open items only the ruleset's owner can settle: 0
+Open items for the ruleset's owner: 0
 Open items of a project that declares no license: 0
 ```
 
@@ -364,7 +364,9 @@ with the members it has in the determination (`kind`, `subject`, `topic`, `paths
   answer ([specification.md](specification.md#53-defaults)). Each item has one more member, `reading`, the kind of
   reading that would settle it: `role` for a role item, and `declared` for the others. The ruleset's owner can also
   settle an item about an unknown text, with a default on its digest, as the walk-through above does.
-- `for_ruleset_owner` holds the items about licenses, which the ruleset's owner settles with a default.
+- `for_ruleset_owner` holds the other items about licenses. The ruleset's owner settles them with a default, and a
+  reader can also settle one by reading the files it was found in differently, with a declared reading whose
+  expression does not name the license.
 - `no_license` holds the item of a project that declares no license, whose subject is `NONE`, which a reading or a new
   scan settles. A declared reading settles it when it applies to a counted file and gives that file a license, and a
   role reading settles it when it gives a role whose treatment is `count` to a declaring file that has a license.

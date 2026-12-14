@@ -259,7 +259,7 @@ def test_the_first_review_of_the_walk_through() -> None:
         "  What license does NOTICE carry, since no provider that the ruleset hears found one in it?\n"
         "    read: NOTICE\n"
         "    record: a declared reading citing this file\n"
-        "Open items only the ruleset's owner can settle: 0\n"
+        "Open items for the ruleset's owner: 0\n"
         "Open items of a project that declares no license: 0\n"
     )
 
