@@ -514,17 +514,17 @@ How readings take effect:
 - For each declaring file, the active role reading with the most specific location covering it gives its role. Among
   equally specific ones, the reading with the latest `date` wins, and among those with the same date, the one recorded
   last. The role reading replaces the role `project` that the file has without one, and so decides whether the file
-  counts. - An active declared reading is considered for each declaring file it cites that lies within its scope and
-  that has something to restate: an admitted or a contested detection, no provider the ruleset hears that read it, or,
-  for a file of the kind `license`, nothing that those providers admitted or contested. Among the readings considered
-  for a file, the one with the latest `date`, or the last recorded among those with the same date, is the file's
-  **candidate**, and no other is tried. The candidate **applies** as written: its expression replaces the licenses and
-  unknown texts of the file, whatever names it writes and whatever the providers found. So a reading can restate,
-  complete, or correct what the providers found, and say what a contested statement means. A file with nothing to
-  restate, such as a README whose only detection was excluded, has no candidate, so a declared reading that cites it
-  changes nothing there. A reading that cites several declaring files can state a choice that the files make together:
-  cited on `LICENSE-GPL` and `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the `AND` that the two files
-  would otherwise give.
+  counts.
+- An active declared reading is considered for each declaring file it cites that lies within its scope and that has
+  something to restate: an admitted or a contested detection, no provider the ruleset hears that read it, or, for a file
+  of the kind `license`, nothing that those providers admitted or contested. Among the readings considered for a file,
+  the one with the latest `date`, or the last recorded among those with the same date, is the file's **candidate**, and
+  no other is tried. The candidate **applies** as written: its expression replaces the licenses and unknown texts of the
+  file, whatever names it writes and whatever the providers found. So a reading can restate, complete, or correct what
+  the providers found, and say what a contested statement means. A file with nothing to restate, such as a README whose
+  only detection was excluded, has no candidate, so a declared reading that cites it changes nothing there. A reading
+  that cites several declaring files can state a choice that the files make together: cited on `LICENSE-GPL` and
+  `LICENSE-MIT`, the expression `GPL-3.0-only OR MIT` replaces the `AND` that the two files would otherwise give.
 - A declared reading may name a text as `LicenseRef-sha256-` followed by its digest, the `text_sha256` that the
   evidence records for a file, a detection, or a match. For example, it names the whole text of a license file in which
   no provider found anything because its terms were written for the project alone, or an unknown text that a provider
