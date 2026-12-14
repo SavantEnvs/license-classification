@@ -10,7 +10,7 @@ GitHub Action that runs it. The [README](../README.md) shows how to install the 
 | `scan TREE --commit=SHA [--repository=URL] [-o FILE] [--processes=N] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Writes the evidence of a source tree's declaring files, by default to `license-evidence.json`. |
 | `determine EVIDENCE [--ruleset=FILE] [-o FILE]` | Applies the ruleset to evidence and writes the determination, by default to standard output. |
 | `review EVIDENCE [--ruleset=FILE] [--json]` | Lists what in the evidence needs a reader, such as contested detections and license files in which nothing was found, and the open items of the determination under the ruleset in three lists: the items a reading settles, the items the ruleset's owner settles with a default, and the item of a project that declares no license. |
-| `review EVIDENCE --add-reading=FILE [--ruleset=FILE] [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given. |
+| `review EVIDENCE --add-reading=FILE [--ruleset=FILE] [-o FILE]` | Appends one reading, from a file or from standard input (`-`), to the evidence, in place unless `-o` is given, and refuses one that makes the determination worse or changes nothing in it. |
 | `validate [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Checks that the files named by the options are valid, or, with no option, every config file the commands would use. |
 | `fetch [--ruleset=FILE]` | Downloads the data of the ruleset's sources that no local copy holds, checking each file against its pinned SHA-256 digest. |
 | `config [--ruleset=FILE] [--core=FILE] [--scancode=FILE] [--licensee=FILE]` | Prints where each config file and the source data are found. |
